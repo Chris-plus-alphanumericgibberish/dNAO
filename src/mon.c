@@ -6268,7 +6268,7 @@ whirling_sword_credit(struct monst *mtmp)
 		return;
 	if(hates_only_holy_mon(mtmp))
 		artinstance[ART_WHIRLING_SWORD].WSwordDevotion += monstr[mtmp->mtyp] + 1;
-	if(whirling_sword_penetration_target(mtmp))
+	if(Insight >= WSWORD_MIN_INSIGHT && whirling_sword_penetration_target(mtmp))
 		artinstance[ART_WHIRLING_SWORD].WSwordPenDevotion += monstr[mtmp->mtyp] + 1;
 	if(wizard)
 		pline("WSwordDevotion = %ld, WSwordPenDevotion = %ld",

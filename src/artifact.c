@@ -8881,7 +8881,8 @@ boolean printmessages; /* print generic elemental damage messages */
 	}
 
 	if(oartifact == ART_WHIRLING_SWORD && !youdef){
-		boolean devotion_target = hates_only_holy_mon(mdef) || whirling_sword_penetration_target(mdef);
+		boolean devotion_target = ((Insight >= WSWORD_MIN_INSIGHT || Inhell) && hates_only_holy_mon(mdef))
+			|| (Insight >= WSWORD_MIN_INSIGHT && whirling_sword_penetration_target(mdef));
 		boolean offering_target = (artinstance[ART_WHIRLING_SWORD].WSwordUpgrades&WSPROP_OFFERING) && is_animal(mdef->data);
 		if(devotion_target || offering_target){
 			/* a devotion mark takes priority over an offering mark */
@@ -10088,7 +10089,7 @@ whirling_sword_menu(struct obj *obj)
 	boolean any_standard = FALSE;
 	char inclet = 'a';
 
-	if(Insight < 7){
+	if(Insight < WSWORD_MIN_INSIGHT){
 		pline("%s glimmers faintly.", The(xname(obj)));
 		return MOVE_CANCELLED;
 	}
@@ -10150,8 +10151,13 @@ whirling_sword_menu(struct obj *obj)
 			tier = standard_upgrades[i].tier;
 	wsword->WSwordUpgrades |= picked;
 	u.ucultsval += tier;
-	if(picked&WSPROP_PENETRATION)
+	if(picked&WSPROP_PENETRATION){
+		long pen_cost = min(wsword->WSwordPenDevotion, WSWORD_UPGRADE_COST);
 		wsword->WSwordPenCultsval += tier;
+		wsword->WSwordPenDevotion -= pen_cost;
+		wsword->WSwordDevotion -= WSWORD_UPGRADE_COST - pen_cost;
+	}
+	else wsword->WSwordDevotion -= WSWORD_UPGRADE_COST;
 	/* upgrades may grant wielded/carried properties; reapply them */
 	if(obj == uwep)
 		set_artifact_intrinsic(obj, TRUE, W_WEP);

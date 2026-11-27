@@ -329,6 +329,8 @@ struct artinstance{
 #define	WSPROP_AVENGER	0x00000080L
 #define	WSPROP_OFFERING	0x00000100L
 #define	WSPROP_NOARROW	0x00000200L
+#define	WSWORD_UPGRADE_COST	50L	/* devotion spent per Whirling Sword upgrade */
+#define	WSWORD_MIN_INSIGHT	7	/* Insight needed to buy upgrades, gain penetration devotion, and mark outside Gehennom */
 #define ZerthUpgrades avar1
 #define	ZPROP_WRATH		0x00000001L
 #define	ZPROP_STEEL		0x00000002L
