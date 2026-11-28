@@ -234,7 +234,8 @@ struct monst {
 	Bitfield(mastral_hits,2); /* weapon hits toward the hero's astral astra's next stunning strike */
 	Bitfield(mwhirling_sword_marked,2); /* CULT_MARK_*: struck by the whirling sword */
 	Bitfield(mwhirling_sword_offering,1); /* the whirling sword mark is for a corpse offering, not devotion */
-	/*160*/
+	Bitfield(morcus,1); /* affected by clutch of Orcus */
+	/*161*/
 
 	unsigned long long int 	seenmadnesses;	/* monster has seen these madnesses */
 	

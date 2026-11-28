@@ -488,10 +488,14 @@
 #define NEAN                   LUAHV+1
 #define NOOH                   NEAN+1
 #define UNMK                   NOOH+1
+#define CLUTCH_OF_ORCUS        UNMK+1
+#define ENERVATION             CLUTCH_OF_ORCUS+1
+//125
+#define BLASPHEMY              ENERVATION+1
 
 #define is_anti_syllable_spell(spell)	((spell) >= OWRK && (spell) <= UNMK)
 
-#define MON_LASTSPELL          UNMK
+#define MON_LASTSPELL          BLASPHEMY
 //Not yet implemented
 // #define MON_FIRE               STRANGLE+1
 // #define MON_BLIZZARD           MON_FIRAGA+1

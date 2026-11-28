@@ -3742,12 +3742,16 @@ karemade:
 
 		    /* when immobile, count is in turns */
 		    if(multi < 0) {
-			if (++multi == 0) {	/* finished yet? */
-			    unmul((char *)0);
-			    /* if unmul caused a level change, take it now */
-			    if (u.utotype) deferred_goto();
-			}
+				if (youmonst.morcus)
+					losehp(rnd(12), "the lingering clutch of Orcus", KILLED_BY);
+				if (++multi == 0) {	/* finished yet? */
+					unmul((char *)0);
+					youmonst.morcus = FALSE;
+					/* if unmul caused a level change, take it now */
+					if (u.utotype) deferred_goto();
+				}
 		    }
+			else youmonst.morcus = FALSE; //paralysis may have ended early
 		}
 	    } while (youmonst.movement<NORMAL_SPEED); /* hero can't move loop */
 

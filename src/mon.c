@@ -1847,6 +1847,14 @@ mcalcdistress()
 			continue;
 	}
 
+	if (mtmp->morcus) {
+		if (!mtmp->mcanmove && mtmp->mfrozen) {
+			if (m_losehp(mtmp, rnd(12), FALSE, "lingering clutch of Orcus"))
+				continue;
+		}
+		else mtmp->morcus = FALSE; //paralysis may have ended early
+	}
+
 	timeout_problems(mtmp);
 	
 	/* FIXME: mtmp->mlstmv ought to be updated here */
@@ -2008,6 +2016,8 @@ struct monst *mtmp;
 	    mtmp->mnotlaugh = 1;
 	if (mtmp->mfrozen && !--mtmp->mfrozen)
 	    mtmp->mcanmove = 1;
+	if (mtmp->mcanmove)
+	    mtmp->morcus = FALSE;
 	if (mtmp->mfleetim && !--mtmp->mfleetim)
 	    mtmp->mflee = 0;
 	if (mtmp->mequipping)
@@ -11255,7 +11265,25 @@ switch_stance(struct monst *mon, boolean reaction)
 {
 	boolean changed = FALSE;
 
-	if (mon->mstance == MSTANCE_MAGIC) {
+	if (mon->mtyp == PM_ORCUS) {
+		if (mon->mstance == MSTANCE_MAGIC) {
+			if (mon->mcan || (!reaction && mtarget_adjacent(mon))) {
+				mon->mstance = MSTANCE_DEFAULT;
+				changed = TRUE;
+				if(canseemon(mon)){
+					pline("%s snorts in anger and readies %s claws!", Monnam(mon), mhis(mon));
+				}
+			}
+		}
+		else if (!mon->mcan && !reaction && !mtarget_adjacent(mon) && rn2(2)) {
+			mon->mstance = MSTANCE_MAGIC;
+			changed = TRUE;
+			if(canseemon(mon)){
+				pline("%s draws back and begins to chant!", Monnam(mon));
+			}
+		}
+	}
+	else if (mon->mstance == MSTANCE_MAGIC) {
 		/* Cancellation makes magic stance impossible; always react */
 		if (mon->mcan) {
 			mon->mstance = MSTANCE_MELEE;

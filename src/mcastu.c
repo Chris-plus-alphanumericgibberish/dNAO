@@ -20,6 +20,8 @@ STATIC_DCL boolean FDECL(is_summon_spell		 ,(int));
 STATIC_DCL boolean FDECL(is_debuff_spell		 ,(int));
 STATIC_DCL boolean FDECL(spell_would_be_useless, (struct monst *, struct monst *, int, int, int));
 STATIC_DCL int FDECL(lich_spell, (struct monst *, struct monst *, struct attack *, int, int));
+STATIC_DCL boolean FDECL(blasphemy_targetable, (struct monst *, struct monst *));
+STATIC_DCL int FDECL(blasphemy_affect, (struct monst *, struct monst *, struct attack *, int, int));
 STATIC_DCL void FDECL(anti_syllable_miss_msg, (struct monst *, struct monst *, int, int, boolean, const char *));
 STATIC_DCL void FDECL(anti_syllable_hit_msg, (struct monst *, struct monst *, boolean, boolean, boolean, const char *));
 STATIC_DCL void FDECL(unmk_miss_msg, (struct monst *, struct monst *, int, int, boolean));
@@ -2163,7 +2165,7 @@ choose_magic_special(struct monst *mtmp, struct monst *mdef, unsigned int type, 
 				return choose_magic_spell(wzrd_spell_power, mtmp->m_id,!(mtmp->mpeaceful));
 			break;
 			case 1:
-				// return BLASPHEMY;
+				return BLASPHEMY;
 			break;
 			case 2:
 				return GREATER_DRAIN_ENERGY;
@@ -2195,7 +2197,7 @@ choose_magic_special(struct monst *mtmp, struct monst *mdef, unsigned int type, 
 				return choose_magic_spell(wzrd_spell_power, mtmp->m_id,!(mtmp->mpeaceful));
 			break;
 			case 1:
-				// return BLASPHEMY;
+				return BLASPHEMY;
 			break;
 			case 2:
 				return GREATER_DRAIN_ENERGY;
@@ -2227,7 +2229,7 @@ choose_magic_special(struct monst *mtmp, struct monst *mdef, unsigned int type, 
 				return choose_magic_spell(wzrd_spell_power, mtmp->m_id,!(mtmp->mpeaceful));
 			break;
 			case 1:
-				// return BLASPHEMY;
+				return BLASPHEMY;
 			break;
 			case 2:
 				return GREATER_DRAIN_ENERGY;
@@ -2259,7 +2261,7 @@ choose_magic_special(struct monst *mtmp, struct monst *mdef, unsigned int type, 
 				return choose_magic_spell(wzrd_spell_power, mtmp->m_id,!(mtmp->mpeaceful));
 			break;
 			case 1:
-				// return BLASPHEMY;
+				return BLASPHEMY;
 			break;
 			case 2:
 				return GREATER_DRAIN_ENERGY;
@@ -2282,6 +2284,22 @@ choose_magic_special(struct monst *mtmp, struct monst *mdef, unsigned int type, 
 			break;
 			case 8:
 				return (mtmp->permspeed == MFAST) ? ACID_BLAST :  HASTE_SELF;
+			break;
+		}
+	break;
+	case PM_ORCUS:
+		switch(rn2(4)){
+			case 0:
+				return CLUTCH_OF_ORCUS;
+			break;
+			case 1:
+				return ENERVATION;
+			break;
+			case 2:
+				return BLASPHEMY;
+			break;
+			case 3:
+				return SAN_BOLT;
 			break;
 		}
 	break;
@@ -2656,7 +2674,11 @@ const char * spellname[] =
 	//120
 	"NEAN",
 	"NOOH",
-	"UNMK"
+	"UNMK",
+	"CLUTCH_OF_ORCUS",
+	"ENERVATION",
+	//125
+	"BLASPHEMY"
 };
 
 /* Returns the word the monster uses when casting a psionic spell */
@@ -3862,6 +3884,195 @@ unmaking_drain(struct monst *magr, struct monst *mdef)
 		mdef->mhp = min(mdef->mhpmax, mdef->mhp);
 	}
 	return MM_HIT;
+}
+
+/* Returns TRUE if mdef (a monster or &youmonst) is hostile to magr and within range of magr's Blasphemy. */
+STATIC_OVL boolean
+blasphemy_targetable(struct monst *magr, struct monst *mdef)
+{
+	boolean youagr = (magr == &youmonst);
+	boolean youdef = (mdef == &youmonst);
+	int range;
+
+	if (mdef == magr)
+		return FALSE;
+	if (youdef) {
+		if (youagr || magr->mpeaceful)
+			return FALSE;
+		range = couldsee(x(magr), y(magr)) ? BOLT_LIM : BOLT_LIM/2;
+	}
+	else {
+		if (DEADMONSTER(mdef) || !isok(x(mdef), y(mdef)))
+			return FALSE;
+		if (youagr ? mdef->mpeaceful : (mdef->mpeaceful == magr->mpeaceful && !mm_grudge(magr, mdef, FALSE)))
+			return FALSE;
+		range = clear_path(x(mdef), y(mdef), x(magr), y(magr)) ? BOLT_LIM : BOLT_LIM/2;
+	}
+	return (distmin(x(mdef), y(mdef), x(magr), y(magr)) <= range);
+}
+
+/* Applies magr's Blasphemy to mdef (a monster or &youmonst); dmn and dmd are magr's spell damage dice.
+ * Returns MM_* flags for mdef.
+ */
+STATIC_OVL int
+blasphemy_affect(struct monst *magr, struct monst *mdef, struct attack *attk, int dmn, int dmd)
+{
+	boolean youagr = (magr == &youmonst);
+	boolean youdef = (mdef == &youmonst);
+	int starthp = *hp(mdef);
+	int dmg;
+	int result = MM_HIT;
+
+	/* curse items */
+	if (youdef) {
+		if (rndcurse())
+			You_feel("as if you need some help.");
+	}
+	else {
+		if (mrndcurse(mdef, FALSE) && (youagr || canseemon(mdef)))
+			You_feel("as though %s needs some help.", mon_nam(mdef));
+	}
+	if (!youdef && mindless_mon(mdef)) {
+		return result;
+	}
+
+	/* kill (parasites are alive even in an unliving host) */
+	if (starthp <= 100 && mlev(magr) >= mlev(mdef) + 9) {
+		if (youagr || youdef){
+			IMPURITY_UP(u.uimp_death_magic)
+		}
+		if (ward_at(x(mdef), y(mdef)) == CIRCLE_OF_ACHERON) {
+			if (youdef || canseemon(mdef)) {
+				pline("%s %s already beyond Acheron.",
+					youdef ? "You" : Monnam(mdef),
+					youdef ? "are" : "is"
+					);
+			}
+		}
+		else if (!is_delouseable(mdef->data) && (nonliving(mdef->data) || is_demon(mdef->data))) {
+			if (youdef || canseemon(mdef)) {
+				pline("%s seem%s no deader than before.",
+					youdef ? "You" : Monnam(mdef),
+					youdef ? "" : "s"
+					);
+			}
+		}
+		else if (!is_delouseable(mdef->data) && ((youdef && (u.sealsActive & SEAL_OSE)) || resists_death(mdef))) {
+			shieldeff(x(mdef), y(mdef));
+		}
+		else if (Magic_res(mdef)) {
+			shieldeff(x(mdef), y(mdef));
+			if (youdef)
+				Your("%s flutters!", body_part(HEART));
+			else if (youagr || canseemon(mdef))
+				pline("%s %s flutters!", s_suffix(Monnam(mdef)), mbodypart(mdef, HEART));
+		}
+		else if (!youdef && is_delouseable(mdef->data)) {
+			if (youagr || canseemon(mdef))
+				pline("The parasite is killed!");
+			delouse(mdef, AD_DEAD);
+		}
+		else if (youdef) {
+			killer_format = KILLED_BY_AN;
+			killer = "word of blasphemy";
+			result = xdamagey(magr, mdef, attk, *hp(mdef));
+			if (result & (MM_DEF_DIED | MM_DEF_LSVD))
+				return result;
+		}
+		else {
+			mdef->mhp = -1;
+			if (youagr) killed(mdef);
+			else monkilled(mdef, "", AD_SPEL);
+			return ((*hp(mdef)>0 ? MM_DEF_LSVD : MM_DEF_DIED) | MM_HIT);
+		}
+	}
+
+	/* fainting */
+	if (starthp <= 200 && mlev(magr) > mlev(mdef)) {
+		if (youdef) {
+			if (!Free_action) {
+				You("faint from the blasphemy!");
+				fall_asleep(Sleep_res(mdef) ? -3 : -9, TRUE);
+			}
+		}
+		else if (!mon_resistance(mdef, FREE_ACTION)) {
+			if (youagr || canseemon(mdef))
+				pline("%s faints from the blasphemy!", Monnam(mdef));
+			if (Sleep_res(mdef)) {
+				mdef->msleeping = 1;
+			}
+			else {
+				mdef->mcanmove = 0;
+				mdef->mfrozen = max(mdef->mfrozen, 9);
+			}
+		}
+	}
+
+	/* stun and confusion */
+	if (starthp <= 300) {
+		if (youdef) {
+			boolean oldprop = !!Confusion;
+
+			You(Stunned ? "struggle to keep your balance." : "reel...");
+			make_stunned(HStun + d(ACURR(A_DEX) < 12 ? 2 : 1, 4), FALSE);
+			make_confused(HConfusion + rnd(10) + rnd(mlev(magr)), TRUE);
+			if (Hallucination)
+				You_feel("%s!", oldprop ? "trippier" : "trippy");
+			else
+				You_feel("%sconfused!", oldprop ? "more " : "");
+		}
+		else {
+			if (youagr || canseemon(mdef)) {
+				if (mdef->mstun)
+					pline("%s struggles to keep %s balance.", Monnam(mdef), mhis(mdef));
+				else
+					pline("%s reels...", Monnam(mdef));
+				pline("%s seems %sconfused!", Monnam(mdef), mdef->mconf ? "more " : "");
+			}
+			mdef->mstun = 1;
+			mdef->mconf = 1;
+		}
+	}
+
+	/* pain */
+	if (starthp <= 400 && !Catapsi) {
+		dmg = d(dmn, dmd);
+		dmg = (dmg + 1) / 2;
+		if (dmg > 75)
+			dmg = 75;
+		if (!youdef && mm_resist(mdef, magr, 0, FALSE)) {
+			shieldeff(x(mdef), y(mdef));
+			dmg = (dmg + 1) / 2;
+		}
+		if (Magic_res(mdef))
+			dmg = (dmg + 1) / 2;
+		dmg = reduce_dmg(mdef,dmg,FALSE,TRUE);
+		if (youdef) {
+			if (!is_silent(mdef->data)){
+				You("%s from the pain!", humanoid_torso(mdef->data) ? "scream" : "shriek");
+			}
+			else {
+				You("writhe in pain!");
+			}
+			HScreaming += (dmg+9)/10;
+		}
+		else {
+			if (!is_silent_mon(mdef)){
+				if (canseemon(mdef))
+					pline("%s %s in pain!", Monnam(mdef), humanoid_torso(mdef->data) ? "screams" : "shrieks");
+				else You_hear("%s %s in pain!", mdef->mtame ? noit_mon_nam(mdef) : mon_nam(mdef), humanoid_torso(mdef->data) ? "screaming" : "shrieking");
+			}
+			else {
+				if (canseemon(mdef))
+					pline("%s writhes in pain!", Monnam(mdef));
+			}
+			mdef->movement -= 6+(dmg+9)/10;
+		}
+		result = xdamagey(magr, mdef, attk, dmg);
+	}
+	if (youdef && !(result & MM_DEF_DIED))
+		stop_occupation();
+	return result;
 }
 
 /* cast_spell
@@ -5242,8 +5453,8 @@ int tary;
 			if(youagr || youdef){
 				IMPURITY_UP(u.uimp_death_magic)
 			}
-			/* check resistance cases and do effects */
-			if (nonliving(mdef->data) || is_demon(mdef->data)) {
+			/* check resistance cases and do effects (parasites are alive even in an unliving host) */
+			if (!is_delouseable(mdef->data) && (nonliving(mdef->data) || is_demon(mdef->data))) {
 				if (youdef || canseemon(mdef)) {
 					pline("%s seem%s no deader than before.",
 						youdef ? "You" : Monnam(mdef),
@@ -5261,7 +5472,7 @@ int tary;
 				}
 				dmg = 0; 
 			}
-			else if ((youdef && (u.sealsActive & SEAL_OSE)) || resists_death(mdef)) {
+			else if (!is_delouseable(mdef->data) && ((youdef && (u.sealsActive & SEAL_OSE)) || resists_death(mdef))) {
 				shieldeff(x(mdef), y(mdef));
 				dmg = 0;
 			}
@@ -5294,18 +5505,18 @@ int tary;
 					/* monster */
 					boolean resisted = FALSE;
 
-					if (!(resisted = (Magic_res(mdef) || resists_death(mdef) || mm_resist(mdef, magr, 0, FALSE))) &&
+					if (!(resisted = (Magic_res(mdef) || (!is_delouseable(mdef->data) && resists_death(mdef)) || mm_resist(mdef, magr, 0, FALSE))) &&
 						rn2(mlev(magr)) > 12
 						){
 						if (is_delouseable(mdef->data)){
-							pline("The parasite is killed!");
+							if (youagr || canseemon(mdef))
+								pline("The parasite is killed!");
 							delouse(mdef, AD_DEAD);
+							return MM_HIT;
 						}
-						else {
-							mdef->mhp = -1;
-							if (youagr) killed(mdef);
-							else monkilled(mdef, "", AD_SPEL);
-						}
+						mdef->mhp = -1;
+						if (youagr) killed(mdef);
+						else monkilled(mdef, "", AD_SPEL);
 						return ((*hp(mdef)>0 ? MM_DEF_LSVD : MM_DEF_DIED) | MM_HIT);
 					}
 					else {
@@ -5323,6 +5534,178 @@ int tary;
 			}
 		}
 		return xdamagey(magr, mdef, attk, dmg);
+
+	case BLASPHEMY:{
+		struct monst *tmpm, *nmon;
+		int subresult;
+
+		result = MM_HIT;
+		if (youagr)
+			You("speak a word of blasphemy!");
+		else if (canspotmon(magr))
+			pline("%s speaks a word of blasphemy!", Monnam(magr));
+		else
+			You_hear("a word of blasphemy!");
+		for (tmpm = fmon; tmpm; tmpm = nmon) {
+			nmon = tmpm->nmon;
+			if (!blasphemy_targetable(magr, tmpm))
+				continue;
+			subresult = blasphemy_affect(magr, tmpm, attk, dmn, dmd);
+			if (tmpm == mdef)
+				result = subresult;
+			if (subresult & MM_AGR_DIED)
+				return (result | MM_AGR_DIED);
+		}
+		/* the player goes last, since this may kill them outright */
+		if (blasphemy_targetable(magr, &youmonst)) {
+			subresult = blasphemy_affect(magr, &youmonst, attk, dmn, dmd);
+			if (youdef)
+				result = subresult;
+		}
+		return result;
+	}
+
+	case CLUTCH_OF_ORCUS:
+		/* needs direct target */
+		if (!foundem) {
+			impossible("clutch of orcus with no mdef?");
+			return MM_MISS;
+		}
+		else if (youagr && (u.sealsActive & SEAL_BUER)) {
+			/* no death magic -- substitute psi bolt */
+			return cast_spell(magr, mdef, attk, PSI_BOLT, tarx, tary);
+		}
+		else if (dist2(x(magr), y(magr), tarx, tary) <= 2) {
+			int pdmg;
+			/* message */
+			char heshe[BUFSZ];
+			if (!youagr)
+				Strcpy(heshe, mhe(magr));	/* need to allocate a buffer for upstart to modify */
+
+			/* the Circle of Acheron blocks both halves */
+			if (ward_at(x(mdef), y(mdef)) == CIRCLE_OF_ACHERON) {
+				if (youdef || canseemon(mdef)) {
+					pline("%s %s to grab %s %s, but %s %s already beyond Acheron.",
+						youagr ? "You" : upstart(heshe),
+						youagr ? "try" : "tries",
+						youdef ? "your" : s_suffix(mon_nam(mdef)),
+						mbodypart(mdef, HEART),
+						youdef ? "you" : mon_nam(mdef),
+						youdef ? "are" : "is"
+						);
+				}
+				return MM_HIT;
+			}
+			if (youagr)
+				pline("You grab %s %s!", youdef ? "your" : s_suffix(mon_nam(mdef)), mbodypart(mdef, HEART));
+			else if (youdef || (canseemon(mdef) && mdef->mtame))
+				pline("%s grabs %s %s!", upstart(heshe), youdef ? "your" : s_suffix(mon_nam(mdef)), mbodypart(mdef, HEART));
+			else if (canseemon(mdef))
+				pline("%s grabs %s %s!", upstart(heshe), s_suffix(mon_nam(mdef)), mbodypart(mdef, HEART));
+
+			if(youagr || youdef){
+				IMPURITY_UP(u.uimp_death_magic)
+			}
+			/* death half (parasites are alive even in an unliving host) */
+			if (!is_delouseable(mdef->data) && (nonliving(mdef->data) || is_demon(mdef->data))) {
+				if (youdef || canseemon(mdef)) {
+					pline("%s seem%s no deader than before.",
+						youdef ? "You" : Monnam(mdef),
+						youdef ? "" : "s"
+						);
+				}
+				dmg = 0;
+			}
+			else if (!is_delouseable(mdef->data) && ((youdef && (u.sealsActive & SEAL_OSE)) || resists_death(mdef))) {
+				shieldeff(x(mdef), y(mdef));
+				dmg = 0;
+			}
+			else if (!Magic_res(mdef) && (rn2(mlev(magr)) > 12)) {
+				if (!youdef && is_delouseable(mdef->data)) {
+					if (youagr || canseemon(mdef))
+						pline("The parasite is killed!");
+					delouse(mdef, AD_DEAD);
+					dmg = 0;
+				}
+				else if (*hp(mdef) >= 100){
+					if (youdef)
+						Your("%s stops!  When it finally beats again, it is weak and thready.", body_part(HEART));
+					else if (youagr || canseemon(mdef))
+						pline("%s %s stops!  When it finally beats again, it is weak and thready.",
+							s_suffix(Monnam(mdef)), mbodypart(mdef, HEART));
+					*hp(mdef) -= d(8, 12); //8 to 96 damage
+					dmg = 0;
+				}
+				else if (youdef) {
+					killer_format = KILLED_BY_AN;
+					killer = "touch of death";
+					dmg = *hp(mdef);
+				}
+				else {
+					mdef->mhp = -1;
+					if (youagr) killed(mdef);
+					else monkilled(mdef, "", AD_SPEL);
+					return ((*hp(mdef)>0 ? MM_DEF_LSVD : MM_DEF_DIED) | MM_HIT);
+				}
+			}
+			else {
+				if (Magic_res(mdef))
+					shieldeff(x(mdef), y(mdef));
+				if (youdef)
+					Your("%s flutters!", body_part(HEART));
+				else if (youagr || canseemon(mdef))
+					pline("%s %s flutters!", s_suffix(Monnam(mdef)), mbodypart(mdef, HEART));
+				dmg = 8+rnd(12);
+			}
+			if (dmg > 0) {
+				result = xdamagey(magr, mdef, attk, dmg);
+				if (result & (MM_DEF_DIED | MM_DEF_LSVD))
+					return result;
+			}
+			/* paralysis half */
+			if (Magic_res(mdef) || (youdef ? Free_action : (mon_resistance(mdef, FREE_ACTION) || mm_resist(mdef, magr, 0, FALSE)))) {
+				shieldeff(x(mdef), y(mdef));
+				if (youdef) {
+					if (multi >= 0){
+						You("stiffen briefly.");
+						if (!Free_action){
+							nomul(-1, "paralyzed by the clutch of Orcus");
+							youmonst.morcus = TRUE;
+						}
+					}
+				}
+				else if (mdef->mcanmove) {
+					if (youagr || canseemon(mdef)) {
+						pline("%s stiffens briefly.", Monnam(mdef));
+					}
+					if (!mon_resistance(mdef, FREE_ACTION)) {
+						mdef->mcanmove = 0;
+						mdef->mfrozen = 1;
+						mdef->morcus = TRUE;
+					}
+				}
+			}
+			else {
+				pdmg = min(youdef ? rnd(4) : rnd(30), mlev(magr));	/* much less effective vs player */
+				pdmg = reduce_dmg(mdef,pdmg,FALSE,TRUE);
+				if (youdef) {
+					if (multi >= 0) You("are frozen in place!");
+					nomul(-pdmg, "paralyzed by the clutch of Orcus");
+					youmonst.morcus = TRUE;
+				}
+				else {
+					if (youagr || canseemon(mdef)) {
+						pline("%s is frozen in place!", Monnam(mdef));
+					}
+					mdef->mcanmove = 0;
+					mdef->mfrozen = max(mdef->mfrozen, pdmg);
+					mdef->morcus = TRUE;
+				}
+			}
+			if (youdef)
+				stop_occupation();
+		}
+		return MM_HIT;
 
 
 	case EARTH_CRACK:
@@ -5626,6 +6009,71 @@ int tary;
 			}
 			/* interrupt player */
 			nomul(0, (const char *)0);
+		}
+		return MM_HIT;
+
+	case ENERVATION:
+		/* needs direct target */
+		if (!foundem) {
+			impossible("enervation with no mdef?");
+			return MM_MISS;
+		}
+		else {
+			int levels;
+
+			if (!zap_hit(mdef, 0, TRUE)){
+				if (youagr || youdef || canseemon(mdef))
+					pline("A black ray whizzes past %s!",
+					youdef ? "you" : mon_nam(mdef));
+				return MM_MISS;
+			}
+			if (youagr || youdef || canseemon(mdef))
+				pline("%s %s struck by a ray of enervation!",
+				youdef ? "You" : Monnam(mdef), youdef ? "are" : "is");
+			/* note: magic resistance doesn't protect against enervation */
+			if (Drain_res(mdef)) {
+				shieldeff(x(mdef), y(mdef));
+				if (youdef)
+					You_feel("momentarily frail.");
+				return MM_HIT;
+			}
+			levels = d(1, 4);
+			if (youdef) {
+				int oldmort = u.umortality;
+				exercise(A_CON, FALSE);
+				for (; levels > 0; levels--) {
+					losexp("ray of enervation", levels == 1, FALSE, FALSE);
+					/* stop draining after a lifesaved death */
+					if (u.umortality != oldmort)
+						break;
+				}
+				stop_occupation();
+			}
+			else {
+				/* print message first -- this should happen before the victim is drained/dies */
+				if (youagr || canseemon(mdef))
+					pline("%s suddenly seems weaker!", Monnam(mdef));
+				for (; levels > 0; levels--) {
+					/* for monsters, we need to make something up -- drain up to *two* HD worth maxhp per level (one on average) */
+					dmg = d(2, hd_size(mdef->data));
+
+					/* kill if this will level-drain below 0 m_lev, or lifedrain below 1 maxhp */
+					if (mlev(mdef) == 0 || *hpmax(mdef) <= dmg) {
+						if (youagr)
+							killed(mdef);
+						else
+							monkilled(mdef, "", attk->adtyp);
+						/* is it dead, or was it lifesaved? */
+						if (mdef->mhp > 0)
+							return (MM_HIT | MM_DEF_LSVD);	/* lifesaved */
+						else
+							return (MM_HIT | MM_DEF_DIED | ((youagr || grow_up(magr, mdef)) ? 0 : MM_AGR_DIED));
+					}
+					mdef->m_lev--;
+					mdef->mhpmax -= dmg;
+					mdef->mhp = min(mdef->mhpmax, mdef->mhp);
+				}
+			}
 		}
 		return MM_HIT;
 
@@ -8260,7 +8708,8 @@ int spellnum;
 		spellnum == RAISE_DEAD ||
 		spellnum == TIME_DUPLICATE ||
 		spellnum == FORCE_SPHERES ||
-		spellnum == CLONE_WIZ
+		spellnum == CLONE_WIZ ||
+		spellnum == BLASPHEMY
 		)
 		return TRUE;
 	return FALSE;
@@ -8306,12 +8755,14 @@ int spellnum;
 	case GOD_RAY:
 	case MOON_BEAM:
 	case DEATH_TOUCH:
+	case CLUTCH_OF_ORCUS:
 	case PLAGUE:
 	case FILTH:
 	case TURN_TO_STONE:
 	case SLIMIFY:
 	case STRANGLE:
 	case SILVER_RAYS:
+	case ENERVATION:
 	case GOLDEN_WAVE:
 	case MON_WARP:
 	case MON_WARP_THROW:
@@ -8357,6 +8808,7 @@ int spellnum;
 	case EARTHQUAKE:
 	case TREMOR:
 	case EARTH_CRACK:
+	case BLASPHEMY:
 	/* also directed attack spells */
 	case MAGIC_MISSILE:
 	case CONE_OF_COLD:
@@ -8512,6 +8964,17 @@ int tary;
 	if (!clearpath && !is_undirected_spell(spellnum))
 		return TRUE;
 
+	/* Blasphemy needs at least one target in range */
+	if (spellnum == BLASPHEMY) {
+		struct monst *tmpm;
+		boolean anytarget = blasphemy_targetable(magr, &youmonst);
+		for (tmpm = fmon; tmpm && !anytarget; tmpm = tmpm->nmon)
+			if (blasphemy_targetable(magr, tmpm))
+				anytarget = TRUE;
+		if (!anytarget)
+			return TRUE;
+	}
+
 	/* Don't cast directed attack or debuff spells at warded spaces */
 	/* (anti-syllable spells are exempt: the word of unmaking doesn't respect wards) */
 	if (!youagr
@@ -8583,7 +9046,7 @@ int tary;
 		return TRUE;
 
 	/* don't cast drain life, death touch, whisper word if not in melee range */
-	if ((spellnum == DRAIN_LIFE || spellnum == DEATH_TOUCH || spellnum == MON_RED_WORD)
+	if ((spellnum == DRAIN_LIFE || spellnum == DEATH_TOUCH || spellnum == CLUTCH_OF_ORCUS || spellnum == MON_RED_WORD)
 		&& !(dist2(x(magr), y(magr), tarx, tary) <= 2))
 		return TRUE;
 
@@ -8753,6 +9216,13 @@ int tary;
 		spellnum == DEATH_TOUCH
 		))
 		return TRUE;
+	/* Clutch of Orcus needs at least one half to be able to land */
+	if (spellnum == CLUTCH_OF_ORCUS && (
+		wardAt == CIRCLE_OF_ACHERON
+		|| (!is_delouseable(mdef->data) && (nonliving(mdef->data) || is_demon(mdef->data) || resists_death(mdef) || (youdef && (u.sealsActive & SEAL_OSE)))
+			&& (Magic_res(mdef) || (youdef && Free_action)))
+		))
+		return TRUE;
 	/* Magic Resistance */
 	if (Magic_res(mdef) && (
 		(spellnum == MAGIC_MISSILE || spellnum == DESTRY_ARMR ||
@@ -8785,7 +9255,7 @@ int tary;
 		))
 		return TRUE;
 	if (Drain_res(mdef) && (
-		spellnum == DRAIN_LIFE
+		spellnum == DRAIN_LIFE || spellnum == ENERVATION
 		))
 		return TRUE;
 	if (Sick_res(mdef) && (
