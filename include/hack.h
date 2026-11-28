@@ -336,6 +336,8 @@ struct hurtle_state {
 #define BUC_UNCURSED 0x200
 #define BUC_UNKNOWN  0x400
 #define BUC_ALLBKNOWN (BUC_BLESSED|BUC_CURSED|BUC_UNCURSED)
+#define NOT_FULLY_IDED 0x800
+#define NOT_TYPE_IDED  0x1000
 #define ALL_TYPES_SELECTED -2
 
 /* Flags to control find_mid() */

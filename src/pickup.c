@@ -352,6 +352,8 @@ allow_category(struct obj *obj, int qflags)
     if (KNOWS_BUC) obj->bknown = TRUE;
 	else if (obj->cursed && KNOWS_CURSES) obj->bknown = TRUE;
 	else if (obj->blessed && KNOWS_BLESSINGS) obj->bknown = TRUE;
+	if (!Blind) obj->dknown = TRUE;
+	if (u.sealsActive&SEAL_ANDROMALIUS) obj->sknown = TRUE;
 
 	if (((index(valid_menu_classes,'u') != (char *)0) && obj->unpaid) ||
 	(index(valid_menu_classes, obj->oclass) != (char *)0))
@@ -367,6 +369,12 @@ allow_category(struct obj *obj, int qflags)
 	return TRUE;
     else if (((index(valid_menu_classes,'X') != (char *)0) &&
 	(obj->oclass != COIN_CLASS && !obj->bknown)))
+	return TRUE;
+    else if (((index(valid_menu_classes,'I') != (char *)0) &&
+	(obj->oclass != COIN_CLASS && not_fully_identified(obj))))
+	return TRUE;
+    else if (((index(valid_menu_classes,'T') != (char *)0) &&
+	(obj->oclass != COIN_CLASS && not_type_identified(obj))))
 	return TRUE;
     else
 	return FALSE;
@@ -906,6 +914,7 @@ int how;			/* type of query */
 	boolean do_unpaid = FALSE;
 	boolean do_blessed = FALSE, do_cursed = FALSE, do_uncursed = FALSE,
 	    do_buc_unknown = FALSE;
+	boolean do_not_fully_ided = FALSE, do_not_type_ided = FALSE;
 	int num_buc_types = 0;
 
 	*pick_list = (menu_item *) 0;
@@ -927,10 +936,16 @@ int how;			/* type of query */
 	    do_buc_unknown = TRUE;
 	    num_buc_types++;
 	}
+	if ((qflags & NOT_FULLY_IDED) && count_unided(olist, NOT_FULLY_IDED))
+	    do_not_fully_ided = TRUE;
+	if ((qflags & NOT_TYPE_IDED) && count_unided(olist, NOT_TYPE_IDED))
+	    do_not_type_ided = TRUE;
 
 	ccount = count_categories(olist, qflags);
 	/* no point in actually showing a menu for a single category */
-	if (ccount == 1 && !do_unpaid && num_buc_types <= 1 && !(qflags & BILLED_TYPES)) {
+	if (ccount == 1 && !do_unpaid && num_buc_types <= 1 && !(qflags & BILLED_TYPES)
+		&& !do_not_fully_ided && !do_not_type_ided
+	) {
 	    for (curr = olist; curr; curr = FOLLOW(curr, qflags)) {
 		if ((qflags & WORN_TYPES) &&
 		    !(curr->owornmask & (W_ARMOR|W_RING|W_AMUL|W_BELT|W_TOOL|W_WEP|W_SWAPWEP|W_QUIVER)))
@@ -1041,6 +1056,22 @@ int how;			/* type of query */
 		any.a_int = 'X';
 		add_menu(win, NO_GLYPH, &any, invlet, 0, ATR_NONE,
 			"Items of unknown B/C/U status",
+			MENU_UNSELECTED);
+	}
+	if (do_not_fully_ided) {
+		invlet = 'I';
+		any.a_void = 0;
+		any.a_int = 'I';
+		add_menu(win, NO_GLYPH, &any, invlet, 0, ATR_NONE,
+			"Items that are not fully identified",
+			MENU_UNSELECTED);
+	}
+	if (do_not_type_ided) {
+		invlet = 'T';
+		any.a_void = 0;
+		any.a_int = 'T';
+		add_menu(win, NO_GLYPH, &any, invlet, 0, ATR_NONE,
+			"Items that are not type-identified",
 			MENU_UNSELECTED);
 	}
 	end_menu(win, qstr);
@@ -4408,8 +4439,10 @@ boolean put_in;
     } else if (flags.menu_style == MENU_FULL) {
 	all_categories = FALSE;
 	Sprintf(buf,"%s what type of objects?", put_in ? putin : takeout);
-	mflags = put_in ? ALL_TYPES | BUC_ALLBKNOWN | BUC_UNKNOWN :
-		          ALL_TYPES | CHOOSE_ALL | BUC_ALLBKNOWN | BUC_UNKNOWN;
+	mflags = put_in ? ALL_TYPES | BUC_ALLBKNOWN | BUC_UNKNOWN |
+		          NOT_FULLY_IDED | NOT_TYPE_IDED :
+		          ALL_TYPES | CHOOSE_ALL | BUC_ALLBKNOWN | BUC_UNKNOWN |
+		          NOT_FULLY_IDED | NOT_TYPE_IDED;
 	if (put_in) {
 	    otmp = invent;
 	} else {

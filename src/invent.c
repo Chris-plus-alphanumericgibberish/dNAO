@@ -1758,7 +1758,7 @@ unsigned *resultflags;
 #else
 	int oletct, iletct, unpaid, oc_of_sym;
 #endif
-	char sym, *ip, olets[MAXOCLASSES+5], ilets[MAXOCLASSES+5];
+	char sym, *ip, olets[MAXOCLASSES+5], ilets[MAXOCLASSES+12];
 	char extra_removeables[3+1];	/* uwep,uswapwep,uquiver */
 	char buf[BUFSZ], qbuf[QBUFSZ];
 
@@ -1801,6 +1801,8 @@ unsigned *resultflags;
 	    if (count_buc(invent, BUC_UNCURSED)) ilets[iletct++] = 'U';
 	    if (count_buc(invent, BUC_CURSED))   ilets[iletct++] = 'C';
 	    if (count_buc(invent, BUC_UNKNOWN))  ilets[iletct++] = 'X';
+	    if (count_unided(invent, NOT_FULLY_IDED)) ilets[iletct++] = 'I';
+	    if (count_unided(invent, NOT_TYPE_IDED))  ilets[iletct++] = 'T';
 	    if (invent) ilets[iletct++] = 'a';
 	} else if (takeoff && invent) {
 	    ilets[iletct++] = ' ';
@@ -1888,6 +1890,12 @@ unsigned *resultflags;
 		ckfn = ckvalidcat;
 	    } else if (sym == 'X') {
 	    	add_valid_menu_class('X');
+		ckfn = ckvalidcat;
+	    } else if (sym == 'I') {
+		add_valid_menu_class('I');
+		ckfn = ckvalidcat;
+	    } else if (sym == 'T') {
+		add_valid_menu_class('T');
 		ckfn = ckvalidcat;
 	    } else if (sym == 'm') {
 		m_seen = TRUE;
@@ -5623,6 +5631,43 @@ count_buc(list, type)
 	list = list->nobj;
     }
     return count;
+}
+
+/*
+ * Returns the number of items within the given list that are not fully
+ * identified (type NOT_FULLY_IDED) or whose object type is not known
+ * (type NOT_TYPE_IDED).  Updates the knowledge flags the hero would
+ * learn by looking at each item.
+ */
+int
+count_unided(struct obj *list, int type)
+{
+	int count = 0;
+
+	for (; list; list = list->nobj) {
+		if (KNOWS_BUC) list->bknown = TRUE;
+		else if (list->cursed && KNOWS_CURSES) list->bknown = TRUE;
+		else if (list->blessed && KNOWS_BLESSINGS) list->bknown = TRUE;
+		if (!Blind) list->dknown = TRUE;
+		if (u.sealsActive&SEAL_ANDROMALIUS) list->sknown = TRUE;
+
+		if (list->oclass == COIN_CLASS)
+			continue;
+		switch (type) {
+			case NOT_FULLY_IDED:
+				if (not_fully_identified(list))
+					count++;
+				break;
+			case NOT_TYPE_IDED:
+				if (not_type_identified(list))
+					count++;
+				break;
+			default:
+				impossible("need count of unidentified type %d?", type);
+				return 0;
+		}
+	}
+	return count;
 }
 
 STATIC_OVL void

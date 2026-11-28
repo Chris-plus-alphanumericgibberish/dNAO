@@ -842,7 +842,8 @@ int retry;
 	n = query_category("Drop what type of items?",
 			invent,
 			UNPAID_TYPES | ALL_TYPES | CHOOSE_ALL |
-			BUC_BLESSED | BUC_CURSED | BUC_UNCURSED | BUC_UNKNOWN,
+			BUC_BLESSED | BUC_CURSED | BUC_UNCURSED | BUC_UNKNOWN |
+			NOT_FULLY_IDED | NOT_TYPE_IDED,
 			&pick_list, PICK_ANY);
 	if (!n) goto drop_done;
 	for (i = 0; i < n; i++) {

@@ -2875,6 +2875,14 @@ not_fully_identified_dummy_flags(struct obj *otmp, int qflags)
 	return not_fully_identified(otmp);
 }
 
+boolean
+not_type_identified(struct obj *otmp)
+{
+	if (otmp->oclass == COIN_CLASS)
+		return FALSE;
+	return (!otmp->dknown || !objects[otmp->otyp].oc_name_known);
+}
+
 /* used from invent.c */
 boolean
 not_fully_identified(struct obj *otmp)
