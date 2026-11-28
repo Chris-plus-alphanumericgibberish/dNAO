@@ -10094,7 +10094,7 @@ whirling_sword_menu(struct obj *obj)
 		return MOVE_CANCELLED;
 	}
 
-	if(wizard)
+	if(TRUE)
 		pline("%ld needed (%ld for penetration), %ld standard and %ld penetration accumulated",
 			threshold, whirling_sword_upgrade_threshold(u.ucultsval), wsword->WSwordDevotion, wsword->WSwordPenDevotion);
 
@@ -10182,7 +10182,7 @@ whirling_sword_menu(struct obj *obj)
 			pline("A fine white rain of salt drifts from the blade.");
 		break;
 		case WSPROP_AVENGER:
-			pline("Winged shadows fly with the blade.");
+			pline("Winged shadows fly within the blade.");
 		break;
 		case WSPROP_OFFERING:
 			pline("The scent of woodsmoke rises from the blade.");
