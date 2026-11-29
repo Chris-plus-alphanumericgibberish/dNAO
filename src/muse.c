@@ -1702,6 +1702,7 @@ struct monst *mtmp;
 {
 	int i;
 	struct obj *otmp = m.offensive;
+	struct zapdata *zapdat;
 	boolean oseen;
 
 	/* offensive potions are not drunk, they're thrown */
@@ -1757,8 +1758,13 @@ struct monst *mtmp;
 		if (oseen) makeknown(otmp->otyp);
 		m_using = TRUE;
 		
-		zap(mtmp, mtmp->mx, mtmp->my, sgn(tbx), sgn(tby), rn1(7, 7),
-			basiczap(0, wand_adtype(otmp->otyp), ZAP_WAND, (otmp->otyp == WAN_MAGIC_MISSILE) ? 2 : 6));
+		zapdat = basiczap(0, wand_adtype(otmp->otyp), ZAP_WAND, (otmp->otyp == WAN_MAGIC_MISSILE) ? 2 : 6);
+		if (otmp->oartifact == ART_WAND_OF_ORCUS) {
+			zapdat->enhanced_wan_death = TRUE;
+			zapdat->damn += 2;
+			zapdat->damd += 2;
+		}
+		zap(mtmp, mtmp->mx, mtmp->my, sgn(tbx), sgn(tby), rn1(7, 7), zapdat);
 
 		m_using = FALSE;
 		if(u.ux != mtmp->mux || u.uy != mtmp->muy){

@@ -2986,14 +2986,23 @@ boolean ordinary;
 			//Shooting yourself with a death effect while inside a Circle of Acheron doesn't protect you, since the spell originates inside the ward.
 			if(u.sealsActive&SEAL_BUER) unbind(SEAL_BUER,TRUE);
 		    if (nonliving(youracedata) || is_demon(youracedata) || is_angel(youracedata)) {
-			pline((obj->otyp == WAN_DEATH) ?
+			if (obj->oartifact == ART_WAND_OF_ORCUS) {
+				pline("The wand shoots a searing beam at you!");
+				damage = d(wand_damage_die(P_SKILL(P_WAND_POWER)) + 2, 8);
+			}
+			else pline((obj->otyp == WAN_DEATH) ?
 			  "The wand shoots an apparently harmless beam at you."
 			  : "You seem no deader than before.");
 			break;
 		    } else if(u.sealsActive&SEAL_OSE || resists_death(&youmonst)){
-				(obj->otyp == WAN_DEATH) ? 
+				if (obj->oartifact == ART_WAND_OF_ORCUS) {
+					pline("The wand shoots a searing beam at you!");
+					damage = d(wand_damage_die(P_SKILL(P_WAND_POWER)) + 2, 8);
+				}
+				else (obj->otyp == WAN_DEATH) ? 
 					pline("The wand shoots an apparently harmless beam at you."):
 					You("shoot yourself with an apparently harmless beam.");
+				break;
 			}
 		    Sprintf(buf, "shot %sself with a death ray", uhim());
 		    killer = buf;
@@ -3658,6 +3667,11 @@ register struct	obj	*obj;
 
 	    } else if (otyp >= WAN_MAGIC_MISSILE && otyp <= WAN_LIGHTNING){
 			basiczap(&zapdat, wand_adtype(otyp), ZAP_WAND, wand_damage_die(P_SKILL(P_WAND_POWER)) / ((otyp == WAN_MAGIC_MISSILE) ? 2 : 1));
+			if (obj->oartifact == ART_WAND_OF_ORCUS) {
+				zapdat.enhanced_wan_death = TRUE;
+				zapdat.damn += 2;
+				zapdat.damd += 2;
+			}
 			use_skill(P_WAND_POWER, wandlevel(otyp));
 			zap(&youmonst, u.ux, u.uy, u.dx, u.dy, range, &zapdat);
 	    } else
@@ -5060,7 +5074,8 @@ struct zapdata * zapdata;
 	case AD_DEAD:
 		/* some creatures have special interactions with death beams */
 		if (is_metroid(mdef->data)) {
-			dmg = 0;
+			if (!zapdata->enhanced_wan_death)
+				dmg = 0;
 			domsg();	/* bud_metroid() prints messages */
 			if (!youdef)
 				bud_metroid(mdef);
@@ -5093,23 +5108,29 @@ struct zapdata * zapdata;
 		}
 		/* standard creatures */
 		else {
+			boolean deadly = FALSE;
 			if (resists_death(mdef) || (youdef && u.sealsActive&SEAL_OSE)) {
-				doshieldeff = TRUE;
-				if (youdef)
-					addmsg("You don't seem affected.");
-				dmg = 0;
+				if (!zapdata->enhanced_wan_death) {
+					doshieldeff = TRUE;
+					if (youdef)
+						addmsg("You don't seem affected.");
+					dmg = 0;
+				}
 			}
 			else if (Magic_res(mdef)) {
-				doshieldeff = TRUE;
-				if (youdef)
-					addmsg("You aren't affected.");
-				dmg = 0;
+				if (!zapdata->enhanced_wan_death) {
+					doshieldeff = TRUE;
+					if (youdef)
+						addmsg("You aren't affected.");
+					dmg = 0;
+				}
 			}
 			else {
+				deadly = TRUE;
 				dmg = *hp(mdef) + 1;
 			}
 			domsg();
-			if (dmg > 0) {
+			if (deadly) {
 				if (youdef) {
 					killer_format = KILLED_BY_AN;
 					killer = flash_type(zapdata->adtyp, zapdata->ztyp);
@@ -5118,6 +5139,10 @@ struct zapdata * zapdata;
 					return MM_DEF_LSVD; /* or, lifesaved */
 				}
 			}
+		}
+		if (youdef && zapdata->enhanced_wan_death && dmg > 0) {
+			killer_format = KILLED_BY_AN;
+			killer = "death ray from the Wand of Orcus";
 		}
 		return xdamagey(magr, mdef, &attk, dmg);
 

@@ -35,6 +35,7 @@ struct zapdata {
 	Bitfield(no_hit_wall, 1);	/* stops just short of walls */
 	Bitfield(leaves_clouds, 1);	/* leaves a trail of adtyp-appropriate clouds */
 	Bitfield(blinding, 1);	/* has a blinding flash (AD_ELEC always does this) */
+	Bitfield(enhanced_wan_death, 1);	/* death ray that also deals its damage (Wand of Orcus) */
 };
 
 
