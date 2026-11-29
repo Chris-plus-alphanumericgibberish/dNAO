@@ -7770,9 +7770,8 @@ boolean printmessages; /* print generic elemental damage messages */
 	
 	if (arti_attack_prop(otmp, ARTA_BLIND) && !resists_blnd(mdef) && !rn2(3)) {
 		long rnd_tmp;
-		wepdesc = "brilliant light";
 		if ((vis&VIS_MAGR && vis&VIS_MDEF) && mdef->mcansee)
-			pline_The("%s blinds %s!", wepdesc, hittee);
+			pline_The("brilliant light blinds %s!", hittee);
 		rnd_tmp = rn2(5) + otmp->spe;
 		if (rnd_tmp<2) rnd_tmp = 2;
 		if (youdef) {
