@@ -87,13 +87,14 @@ struct monst {
 			atemp,		/* used for temporary loss/gain */
 			atime;		/* used for loss/gain countdown */
 
-	Bitfield(mferal,1);	/* was once tame */ /*1*/
+	Bitfield(mferal,1);	/* was once tame */
 	
-	Bitfield(female,1);	/* is female */ /*2*/
-	Bitfield(minvis,1);	/* currently invisible */ /*3*/
-	Bitfield(invis_blkd,1); /* invisibility blocked */ /*4*/
-	Bitfield(perminvis,1);	/* intrinsic minvis value */ /*5*/
-	Bitfield(cham,4);	/* shape-changer */ /*9*/
+	Bitfield(female,1);	/* is female */
+	Bitfield(minvis,1);	/* currently invisible */
+	Bitfield(invis_blkd,1); /* invisibility blocked */
+	Bitfield(perminvis,1);	/* intrinsic minvis value */
+	/*5*/
+	Bitfield(cham,4);	/* shape-changer */
 /* note: lychanthropes are handled elsewhere */
 #define CHAM_ORDINARY		0	/* not a shapechanger */
 #define CHAM_CHAMELEON		1	/* animal */
@@ -101,141 +102,163 @@ struct monst {
 #define CHAM_SANDESTIN		3	/* demon */
 #define CHAM_DREAM			4	/* anything */
 #define CHAM_MAX_INDX		CHAM_DREAM
-	Bitfield(mundetected,1);	/* not seen in present hiding place */ /*10*/
+	Bitfield(mundetected,1);	/* not seen in present hiding place */
 				/* implies one of MT_CONCEAL or MT_HIDE,
 				 * but not mimic (that is, snake, spider,
 				 * trapper, piercer, eel)
 				 */
+	/*10*/
 
-	Bitfield(mcan,1);	/* has been cancelled */ /*11*/
-	Bitfield(mburied,1);	/* has been buried */ /*12*/
-	Bitfield(mspeed,2);	/* current speed */ /*14*/
-	Bitfield(permspeed,2);	/* intrinsic mspeed value */ /*16*/
-	Bitfield(mrevived,1);	/* has been revived from the dead */ /*17*/
-	Bitfield(mavenge,1);	/* did something to deserve retaliation */ /*18*/
+	Bitfield(mcan,1);	/* has been cancelled */
+	Bitfield(mburied,1);	/* has been buried */
+	Bitfield(mspeed,2);	/* current speed */
+	Bitfield(permspeed,2);	/* intrinsic mspeed value */
+	/*16*/
+	Bitfield(mrevived,1);	/* has been revived from the dead */
+	Bitfield(mavenge,1);	/* did something to deserve retaliation */
 	
-	Bitfield(mflee,1);	/* fleeing */ /*19*/
-	Bitfield(mfleetim,7);	/* timeout for mflee */ /*26*/
+	Bitfield(mflee,1);	/* fleeing */
+	Bitfield(mfleetim,7);	/* timeout for mflee */
+	/*26*/
 	
-	Bitfield(mcrazed,1);	/* monster is crazed */ /*27*/
+	Bitfield(mcrazed,1);	/* monster is crazed */
 	
-	Bitfield(mberserk,1);	/* monster is crazed */ /*28*/
+	Bitfield(mberserk,1);	/* monster is crazed */
 	
-	Bitfield(mcansee,1);	/* cansee 1, temp.blinded 0, blind 0 */ /*29*/
-	Bitfield(mblinded,7);	/* cansee 0, temp.blinded n, blind 0 */ /*36*/
+	Bitfield(mcansee,1);	/* cansee 1, temp.blinded 0, blind 0 */
+	Bitfield(mblinded,7);	/* cansee 0, temp.blinded n, blind 0 */
+	/*36*/
 
-	Bitfield(mcanhear,1);	/* cansee 1, temp.blinded 0, blind 0 */ /*37*/
-	Bitfield(mdeafened,7);	/* cansee 0, temp.blinded n, blind 0 */ /*44*/
+	Bitfield(mcanhear,1);	/* cansee 1, temp.blinded 0, blind 0 */
+	Bitfield(mdeafened,7);	/* cansee 0, temp.blinded n, blind 0 */
+	/*44*/
 
-	Bitfield(mcanmove,1);	/* paralysis, similar to mblinded */ /*45*/
-	Bitfield(mfrozen,7); /*52*/
+	Bitfield(mcanmove,1);	/* paralysis, similar to mblinded */
+	/*45*/
+	Bitfield(mfrozen,7);
+	/*52*/
 	
-	Bitfield(mnotlaugh,1);	/* collapsed from laughter, similar to mblinded */ /*53*/
-	Bitfield(mlaughing,7); /*60*/
+	Bitfield(mnotlaugh,1);	/* collapsed from laughter, similar to mblinded */
+	Bitfield(mlaughing,7);
+	/*60*/
 	
-	Bitfield(msleeping,1);	/* asleep until woken */ /*61*/
-	Bitfield(mstun,1);	/* stunned (off balance) */ /*62*/
-	Bitfield(mconf,1);	/* confused */ /*63*/
-	Bitfield(mpeaceful,1);	/* does not attack unprovoked */ /*64*/
-	Bitfield(mtrapped,1);	/* trapped in a pit, web or bear trap */ /*65*/
-	Bitfield(mleashed,1);	/* monster is on a leash */ /*66*/
-	Bitfield(mtraitor,1);	/* Former pet that turned traitor */ /*67*/
-	Bitfield(isshk,1);	/* is shopkeeper */ /*68*/
-	Bitfield(isminion,1);	/* is a minion */ /*69*/
+	Bitfield(msleeping,1);	/* asleep until woken */
+	Bitfield(mstun,1);	/* stunned (off balance) */
+	Bitfield(mconf,1);	/* confused */
+	Bitfield(mpeaceful,1);	/* does not attack unprovoked */
+	Bitfield(mtrapped,1);	/* trapped in a pit, web or bear trap */
+	/*65*/
+	Bitfield(mleashed,1);	/* monster is on a leash */
+	Bitfield(mtraitor,1);	/* Former pet that turned traitor */
+	Bitfield(isshk,1);	/* is shopkeeper */
+	Bitfield(isminion,1);	/* is a minion */
 	
-	Bitfield(isgd,1);	/* is guard */ /*70*/
-	Bitfield(ispriest,1);	/* is a priest */ /*71*/
-	Bitfield(iswiz,1);	/* is the Wizard of Yendor */ /*72*/
-	Bitfield(wormno,5);	/* at most 31 worms on any level */ /*77*/
+	Bitfield(isgd,1);	/* is guard */
+	/*70*/
+	Bitfield(ispriest,1);	/* is a priest */
+	Bitfield(iswiz,1);	/* is the Wizard of Yendor */
+	Bitfield(wormno,5);	/* at most 31 worms on any level */
 #define MAX_NUM_WORMS	32	/* should be 2^(wormno bitfield size) */
-	Bitfield(moccupation,1);/* linked to your occupation */ /*78*/
-	Bitfield(mclone,1);		/* is a clone of another monster (don't make death drop) */ /*79*/
-	Bitfield(uhurtm,1);		/* injured by you */ /*80*/
-	Bitfield(mhurtu,1);		/* has injured you */ /*81*/
-	Bitfield(mattackedu,1);	/* attacked you on it's last turn */ /*82*/
-	Bitfield(housealert,1);	/* won't accept house-based pacification */ /*83*/
-	Bitfield(mspiritual,1);	/* Created by spirit power, doesn't count towards pet limit */ /*84*/
-	Bitfield(artnum,2);		/* Created from an artifact. */ /*86*/
+	/*77*/
+	Bitfield(moccupation,1);/* linked to your occupation */
+	Bitfield(mclone,1);		/* is a clone of another monster (don't make death drop) */
+	Bitfield(uhurtm,1);		/* injured by you */
+	/*80*/
+	Bitfield(mhurtu,1);		/* has injured you */
+	Bitfield(mattackedu,1);	/* attacked you on it's last turn */
+	Bitfield(housealert,1);	/* won't accept house-based pacification */
+	Bitfield(mspiritual,1);	/* Created by spirit power, doesn't count towards pet limit */
+	Bitfield(artnum,2);		/* Created from an artifact. */
 #define ART_PYGMALION	1
 #define ART_GALATEA		2
-	Bitfield(notame,1);/* can't be tamed */ /*87*/
-	Bitfield(zombify,1);/* should rise as zombie */ /*88*/
-	Bitfield(ispolyp,1);/* is a polypoid being */ /*89*/
-	Bitfield(mdisrobe,1);/* disrobing */ /*90*/
-	Bitfield(mgoatmarked,2);/* CULT_MARK_*: will be eaten by the goat if it dies this turn */ /*92*/
-	Bitfield(mflamemarked,2); /* CULT_MARK_*: monster was damaged by a silver flame weapon and will be sacced if they die */ /*94*/
+	/*86*/
+	Bitfield(notame,1);/* can't be tamed */
+	Bitfield(zombify,1);/* should rise as zombie */
+	Bitfield(ispolyp,1);/* is a polypoid being */
+	Bitfield(mdisrobe,1);/* disrobing */
+	/*90*/
+	Bitfield(mgoatmarked,2);/* CULT_MARK_*: will be eaten by the goat if it dies this turn */
+	Bitfield(mflamemarked,2); /* CULT_MARK_*: monster was damaged by a silver flame weapon and will be sacced if they die */
 #define CULT_MARK_NONE		0
 #define CULT_MARK_OTHER		1	/* marked by someone not acting for you */
 #define CULT_MARK_FOR_YOU	2	/* marked by something acting for you; credits you but never punishes you */
 #define CULT_MARK_YOU		3	/* marked by you */
 	Bitfield(mlaidtorest,1); /* should not come back under any circumstances (save riders), mortal blade*/
-	Bitfield(mpetitioner,1);/* already dead (shouldn't leave a corpse) */ /*94*/
-	Bitfield(mdoubt,1);/* clerical spellcasting blocked */ /*95*/
-	Bitfield(menvy,1);/* wants only others stuff */ /*96*/
+	/*95*/
+	Bitfield(mpetitioner,1);/* already dead (shouldn't leave a corpse) */
+	Bitfield(mdoubt,1);/* clerical spellcasting blocked */
+	Bitfield(menvy,1);/* wants only others stuff */
 	/*Monster madnesses*/
-	Bitfield(msanctity,1);/* can't attack women */ /*97*/
-	/** Needs improvement **/ Bitfield(mgluttony,1);/* eats food */ /*98*/
-	Bitfield(mfrigophobia,1);/* won't cross ice */ /*99*/
-	Bitfield(mcannibal,1);/* attacks same race, eats corpses */ /*100*/
-	Bitfield(mrage,1);/* berserk plus morale*/ /*101*/
-	Bitfield(margent,1);/* can't attack men, distracted by mirrors */ /*102*/
-	Bitfield(msuicide,1);/* doesn't defend self */ /*103*/
-	Bitfield(mnudist,1);/* takes off clothing */ /*104*/
-	Bitfield(mophidio,1);/* attacked by snakes */ /*105*/
-	Bitfield(marachno,1);/* attacked by spiders, can't attack women */ /*106*/
-	Bitfield(mentomo,1);/* attacked by insects */ /*107*/
-	Bitfield(mthalasso,1);/* attacked by seamonsters */ /*108*/
-	Bitfield(mhelmintho,1);/* attacked by wormy things */ /*109*/
-	Bitfield(mparanoid,1);/* attacks the wrong squares */ /*110*/
-	Bitfield(mtalons,1);/* won't use items */ /*111*/
-	Bitfield(mdreams,1);/* blasted by cthulhu while asleep */ /*112*/
-	Bitfield(msciaphilia,1);/* elevated spell failure and lowered accuracy while not in shadows */ /*113*/
-	Bitfield(mforgetful,1);/* can't use wizard spellcasting */ /*114*/
-	Bitfield(mapostasy,1);/* can't use priest spellcasting */ /*115*/
-	Bitfield(mtoobig,1);/* elevated spell failure */ /*116*/
-	Bitfield(mrotting,1);/* spreads poison clouds */ /*117*/
-	Bitfield(mspores,1); /* monster is being consumed by Zuggutmoy's spores */ /*118*/
-	Bitfield(mformication,1); /* monster is covered in imaginary insects */ /*119*/
-	Bitfield(mscorpions,1); /* monster is covered in stinging scorpions */ /*120*/
-	Bitfield(mvermin,1); /* monster is swarmed by stinging vermin */ /*121*/
-	Bitfield(mamnesia,1); /* monster is about to forget it hates the PC */ /*122*/
+	Bitfield(msanctity,1);/* can't attack women */
+	/** Needs improvement **/ Bitfield(mgluttony,1);/* eats food */
+	/*100*/
+	Bitfield(mfrigophobia,1);/* won't cross ice */
+	Bitfield(mcannibal,1);/* attacks same race, eats corpses */
+	Bitfield(mrage,1);/* berserk plus morale*/
+	Bitfield(margent,1);/* can't attack men, distracted by mirrors */
+	Bitfield(msuicide,1);/* doesn't defend self */
+	/*105*/
+	Bitfield(mnudist,1);/* takes off clothing */
+	Bitfield(mophidio,1);/* attacked by snakes */
+	Bitfield(marachno,1);/* attacked by spiders, can't attack women */
+	Bitfield(mentomo,1);/* attacked by insects */
+	Bitfield(mthalasso,1);/* attacked by seamonsters */
+	/*110*/
+	Bitfield(mhelmintho,1);/* attacked by wormy things */
+	Bitfield(mparanoid,1);/* attacks the wrong squares */
+	Bitfield(mtalons,1);/* won't use items */
+	Bitfield(mdreams,1);/* blasted by cthulhu while asleep */
+	Bitfield(msciaphilia,1);/* elevated spell failure and lowered accuracy while not in shadows */
+	/*115*/
+	Bitfield(mforgetful,1);/* can't use wizard spellcasting */
+	Bitfield(mapostasy,1);/* can't use priest spellcasting */
+	Bitfield(mtoobig,1);/* elevated spell failure */
+	Bitfield(mrotting,1);/* spreads poison clouds */
+	Bitfield(mspores,1); /* monster is being consumed by Zuggutmoy's spores */
+	/*120*/
+	Bitfield(mformication,1); /* monster is covered in imaginary insects */
+	Bitfield(mscorpions,1); /* monster is covered in stinging scorpions */
+	Bitfield(mvermin,1); /* monster is swarmed by stinging vermin */
+	Bitfield(mamnesia,1); /* monster is about to forget it hates the PC */
 	
-	Bitfield(deadmonster,2); /* is DEADMONSTER */ /*124*/
+	Bitfield(deadmonster,2); /* is DEADMONSTER */
 #define DEADMONSTER_DEAD	0x1
 #define DEADMONSTER_PURGE	0x2
 #define DEADMONSTER(mon)	((mon) != &youmonst && (mon)->deadmonster)
-	Bitfield(mnoise,1); /* made noise in the last turn (dochug) */ /*126*/
-	Bitfield(marriving,1); /* monster is arriving on the level and should be placed when there's space */ /*127*/
-	Bitfield(brainblooms,1);/* should rise as brainblossom */ /*128*/
-	Bitfield(mibitemarked,2); /* CULT_MARK_*: monster was damaged by the ibite arm and will be sacced if they die */ /*129*/
-	Bitfield(mpassive,1); /* if tame, won't attack monsters ever */ /*130*/
+	/*126*/
+	Bitfield(mnoise,1); /* made noise in the last turn (dochug) */
+	Bitfield(marriving,1); /* monster is arriving on the level and should be placed when there's space */
+	Bitfield(brainblooms,1);/* should rise as brainblossom */
+	Bitfield(mibitemarked,2); /* CULT_MARK_*: monster was damaged by the ibite arm and will be sacced if they die */
+	/*131*/
+	Bitfield(mpassive,1); /* if tame, won't attack monsters ever */
 	Bitfield(mopen,2);/* open to sneak attacks */
 
 	Bitfield(mequipping,7);
-	/*139*/
+	/*141*/
 
 	Bitfield(mironmarked,1);/* recently hit by an iron weapon (elves/fey/rage-walker) */
-	/*140*/
 	Bitfield(mcaterpillars,1); /* monster is covered in rot scorpions */
 	Bitfield(momud,1); /* monster is covered in orc-mud */
 	Bitfield(mubled,1); /* You inflicted bleed damage on this monster and will be blamed if it dies */
+	/*145*/
 	Bitfield(mtecpatlmarked,1); /* the Tecpatl of Huehueteotl can sacrifice low-enough-health monsters */
 	Bitfield(mpunctured,4); /* This monster may take double damage from puncture attacks */
-	/*148*/
+	/*150*/
 	Bitfield(mprobed,1); /* monster has been probed by Magicbane et al, will display at end of attack if it lives */
 	Bitfield(mmired,1); /* monster was created in the mire */
-	/*150*/
 	Bitfield(mnopickup,1); /* pet will leave items on the ground */
 	Bitfield(mcombat,1); /* pet is currently engaged in combat */
 	Bitfield(mgroup_summoned,1); /* monster has used its group summon ability */
+	/*155*/
 	Bitfield(mprone,1); /* monster is prone after being knocked down */
 	Bitfield(mrecruitable,1); /* monster can be recruited for quest reasons */
-	/*155*/
 	Bitfield(mastral_hits,2); /* weapon hits toward the hero's astral astra's next stunning strike */
 	Bitfield(mwhirling_sword_marked,2); /* CULT_MARK_*: struck by the whirling sword */
+	/*161*/
 	Bitfield(mwhirling_sword_offering,1); /* the whirling sword mark is for a corpse offering, not devotion */
 	Bitfield(morcus,1); /* affected by clutch of Orcus */
-	/*161*/
+	/*163*/
 
 	unsigned long long int 	seenmadnesses;	/* monster has seen these madnesses */
 	
