@@ -247,29 +247,33 @@ msummon(struct monst *mon, struct permonst *ptr)
 
 /* Create one standard (non-summon-tracked) monster of dtype at (x, y),
  * propagating faction from summoner if non-NULL.
- * If summoner is itself a summoned monster, the new monster is registered
- * as a summon of summoner's summoner so the grandparent-kill-dismisses chain
- * remains intact.
+ * If summoner is itself a summoned monster (and dtype is not unique), the new
+ * monster is registered as a permanent summon of summoner's summoner, or of
+ * summoner itself if summoner has no summoner, so that killing the owner
+ * dismisses it.
  * Returns the new monster, or NULL if extinct or placement fails. */
 struct monst *
 msummon_place(int dtype, int x, int y, struct monst *summoner)
 {
 	struct monst *spawned;
-	struct monst *grandparent = (struct monst *)0;
+	struct monst *owner = (struct monst *)0;
 
 	if (mvitals[dtype].mvflags & G_GONE)
 		return (struct monst *)0;
 
-	if (summoner && get_mx(summoner, MX_ESUM) && !(mons[dtype].geno & G_UNIQ))
-		grandparent = summoner->mextra_p->esum_p->summoner;
+	if (summoner && get_mx(summoner, MX_ESUM) && !(mons[dtype].geno & G_UNIQ)) {
+		owner = summoner->mextra_p->esum_p->summoner;
+		if (!owner)
+			owner = summoner;
+	}
 
-	spawned = makemon(&mons[dtype], x, y, grandparent ? MM_ESUM : NO_MM_FLAGS);
+	spawned = makemon(&mons[dtype], x, y, owner ? MM_ESUM : NO_MM_FLAGS);
 	if (spawned) {
 		if (summoner && summoner->mfaction)
 			set_faction(spawned, summoner->mfaction);
 		spawned->mgroup_summoned = TRUE;
-		if (grandparent)
-			mark_mon_as_summoned(spawned, grandparent, ESUMMON_PERMANENT, 0);
+		if (owner)
+			mark_mon_as_summoned(spawned, owner, ESUMMON_PERMANENT, 0);
 	}
 	return spawned;
 }
