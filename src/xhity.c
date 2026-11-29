@@ -29338,7 +29338,16 @@ bleeding_void_invoke(struct obj *obj)
 	struct weapon_dice wdice;
 	struct obj *jian;
 	int dice;
-
+	if(!(Role_if(PM_MONK) || Role_if(PM_KENSEI))
+	|| (Role_if(PM_KENSEI) && !is_kensei_weapon(obj))
+	){
+		pline("It is impossible to draw the jian from its scabbard.");
+		return MOVE_CANCELLED;
+	}
+	if(Upolyd){
+		You("cannot draw the jian while in this form.");
+		return MOVE_CANCELLED;
+	}
 	if(obj != uwep){
 		You("must be wielding %s to draw its jian.", the(xname(obj)));
 		return MOVE_CANCELLED;
@@ -29355,10 +29364,7 @@ bleeding_void_invoke(struct obj *obj)
 		pline_The("jian will not leave the bar here.");
 		return MOVE_CANCELLED;
 	}
-	if(!(Role_if(PM_MONK) || Role_if(PM_KENSEI)) || Upolyd
-		|| (Role_if(PM_KENSEI) && !is_kensei_weapon(obj))
-		|| !(u.prev_dir.x || u.prev_dir.y) || u.did_move
-	){
+	if(!(u.prev_dir.x || u.prev_dir.y) || u.did_move){
 		You("aren't ready to draw the jian.");
 		return MOVE_CANCELLED;
 	}
