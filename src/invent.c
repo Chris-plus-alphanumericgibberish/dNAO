@@ -6245,9 +6245,9 @@ mergable_traits(otmp, obj)	/* returns TRUE if obj  & otmp can be merged */
 
 	/* if they have names, make sure they're the same */
 	if ((get_ox(obj, OX_ENAM) || get_ox(otmp, OX_ENAM)) &&
-		(get_ox(obj, OX_ENAM) && get_ox(otmp, OX_ENAM))
+		((get_ox(obj, OX_ENAM) && get_ox(otmp, OX_ENAM))
 			? strcmp(ONAME(obj), ONAME(otmp))	/* both named; stack unless different names */
-			: obj->otyp == CORPSE				/* one named; stack unless corpse */
+			: obj->otyp == CORPSE)				/* one named; stack unless corpse */
 	)
 		return FALSE;
 
