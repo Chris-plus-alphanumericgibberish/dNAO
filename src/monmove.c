@@ -1515,6 +1515,7 @@ register struct monst *mtmp;
 		mtmp->mgroup_summoned = FALSE;
 	}
 	if(is_greater_demon(mtmp->data) && spotted && !mtmp->mpeaceful && !mtmp->mgroup_summoned && !mtmp->mcan
+		&& !get_mx(mtmp, MX_ESUM)
 		&& distmin(mtmp->mx, mtmp->my, u.ux, u.uy) <= BOLT_LIM
 		&& !NoDemonGating
 	){
