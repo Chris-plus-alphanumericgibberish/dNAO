@@ -6404,10 +6404,16 @@ typfnd:
 			if (otmp->oartifact) {
 				isartifact = TRUE;
 			} else {
+				int arti = get_already_exists_byname(otmp->otyp, aname);
+				if (!arti) {
+					/* artifact doesn't exist; the base item can't become it */
+					obfree(otmp, (struct obj *) 0);
+					*wishreturn = WISH_ARTMISMATCH;
+					return &zeroobj;
+				}
 				/* Bad kludge that seems to go against the design of this function to print where an arti was created, because I don't want to rewrite this function to return arbitrary wish context. */
 				if(!(wishflags&WISH_QUIET)){
 					char tbuf[BUFSZ];
-					int arti = get_already_exists_byname(otmp->otyp, aname);
 					d_level lev;
 					lev.dnum = artinstance[arti].spawn_dnum;
 					lev.dlevel = artinstance[arti].spawn_dlevel;

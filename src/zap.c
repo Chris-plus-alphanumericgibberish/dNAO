@@ -6371,6 +6371,16 @@ retry:
 		if (++tries < 5)
 			goto retry;
 	}
+	if (wishreturn & WISH_ARTMISMATCH)
+	{
+		/* wish named an artifact on a base item that can't become that artifact */
+		if (wishflags & WISH_VERBOSE)
+			verbalize("I don't know what that is.");
+		else
+			pline("That artifact can't be made from that item.");
+		if (++tries < 5)
+			goto retry;
+	}
 	if (wishreturn & WISH_SUCCESS)
 	{
 		/* an allowable wish was read */
