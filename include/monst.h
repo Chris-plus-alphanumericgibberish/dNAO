@@ -414,6 +414,12 @@ struct monst {
 #define	mvar_tanninType	mvar1
 #define	mvar_ancient_breath_cooldown	mvar1
 #define	mvar_deminymph_role	mvar1
+#define	mvar_erinys_role	mvar1
+#define ERINYS_PRODIGY	1
+#define ERINYS_DARK_KNIGHT	2
+#define ERINYS_WARRIOR	3
+#define ERINYS_ASSASSIN	4
+#define ERINYS_LADY	5
 #define	mvar_flask_charges	mvar1
 #define MAX_FLASK_CHARGES(mtmp) (mtmp->m_lev/3)
 #define	mvar_yellow_lifesaved	mvar1

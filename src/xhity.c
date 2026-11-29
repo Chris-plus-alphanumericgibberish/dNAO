@@ -2296,6 +2296,15 @@ int * tohitmod;					/* some attacks are made with decreased accuracy */
 	if((youagr && attk->lev_req > 0) || attk->lev_req > mlev(magr)){
 		GETNEXT
 	}
+	/*Erinyes' level-gated attacks depend on their role*/
+	if(!youagr && attk->lev_req > 0 && pa->mtyp == PM_ERINYS && magr->mtyp == PM_ERINYS){
+		int role = magr->mvar_erinys_role;
+		boolean caster = (role == ERINYS_PRODIGY || role == ERINYS_LADY);
+		boolean warrior = (role == ERINYS_PRODIGY || role == ERINYS_WARRIOR);
+		if(attk->aatyp == AT_MAGC ? !caster : !warrior){
+			GETNEXT
+		}
+	}
 	/*Some attacks have insight requirements*/
 	/*PCs can gain monster insight attacks, since insight is always about the PC's perceptions*/
 	if(attk->ins_req > Insight){
@@ -5235,7 +5244,7 @@ int *shield_margin;
 			/* martial-trained foes are accurate */
 			if(magr->mformication || magr->mscorpions || magr->mcaterpillars)
 				bons_acc -= 2;
-			else switch(m_martial_skill(pa)) {
+			else switch(m_martial_skill(pa, magr)) {
 			case P_UNSKILLED: bons_acc += 0; break;
 			case P_BASIC:     bons_acc += 1; break;
 			case P_SKILLED:   bons_acc += 2; break;
@@ -16626,7 +16635,7 @@ hmoncore(struct monst *magr, struct monst *mdef, struct attack *attk, struct att
 		}
 		else {
 			if(!magr->mformication && !magr->mscorpions && !magr->mcaterpillars)
-				precision_mult += max(m_martial_skill(magr->data)-2, 0);
+				precision_mult += max(m_martial_skill(magr->data, magr)-2, 0);
 		}
 		
 		/* gnomes get bonus +1 mult */
@@ -16691,7 +16700,7 @@ hmoncore(struct monst *magr, struct monst *mdef, struct attack *attk, struct att
 	}
 	if (modifier_flags&MELEEHURT_SUPER_SNEAK)
 		sneak_dice++;
-	if (magr && !youagr && is_backstabber(pa))
+	if (magr && !youagr && (is_backstabber(pa) || is_erinys_assassin(magr)))
 		sneak_dice++;
 	if (magr && !youagr && magr->mcrazed && weapon && (weapon->otyp == BESTIAL_CLAW || (weapon->oartifact == ART_AMALGAMATED_SKIES && artinstance[ART_SKY_REFLECTED].ZerthOtyp == BESTIAL_CLAW)))
 		sneak_dice++;
@@ -16857,7 +16866,7 @@ hmoncore(struct monst *magr, struct monst *mdef, struct attack *attk, struct att
 			/* if using two weapons, use worse of lance and two-weapon skills */
 			jousting = 0;
 			int joust_dieroll;
-			int skill_rating = youagr ? P_SKILL(weapon_type(weapon)) : m_martial_skill(pa);	/* lance skill */
+			int skill_rating = youagr ? P_SKILL(weapon_type(weapon)) : m_martial_skill(pa, magr);	/* lance skill */
 			if (youagr && u.twoweap && P_SKILL(P_TWO_WEAPON_COMBAT) < skill_rating)
 				skill_rating = P_SKILL(P_TWO_WEAPON_COMBAT);
 			if (skill_rating == P_ISRESTRICTED)

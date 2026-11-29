@@ -3292,7 +3292,7 @@ inv_weight()
 		if(nymph)
 			subtotal = max(0, subtotal - wtmod);
 		if(mon_knight_riding(u.urider)){
-			subtotal -= max(0, subtotal - 100*(m_martial_skill(u.urider->data) - P_UNSKILLED));
+			subtotal -= max(0, subtotal - 100*(m_martial_skill(u.urider->data, u.urider) - P_UNSKILLED));
 		}
 		wt += subtotal;
 	}

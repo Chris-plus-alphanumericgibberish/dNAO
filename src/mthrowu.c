@@ -441,7 +441,7 @@ struct monst * magr;
 	if(magr->mformication || magr->mscorpions || magr->mcaterpillars)
 		return 4;
 
-	switch (m_martial_skill(magr->data)) {
+	switch (m_martial_skill(magr->data, magr)) {
 		case P_EXPERT:	return 8;
 		case P_SKILLED:	return 5;
 		case P_BASIC:	return 4;		

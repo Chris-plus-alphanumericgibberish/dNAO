@@ -5721,7 +5721,7 @@ struct obj *otmp;
 	boolean youagr = (magr == &youmonst);
 	boolean youdef = (mdef == &youmonst);
 	boolean vismagr = canseemon(magr);
-	int proficient = (youagr ? P_SKILL(P_POLEARMS) : m_martial_skill(magr->data)) - P_UNSKILLED;
+	int proficient = (youagr ? P_SKILL(P_POLEARMS) : m_martial_skill(magr->data, magr)) - P_UNSKILLED;
 	if (proficient < 0) proficient = 0;
 	if (proficient > 3) proficient = 3;
 
@@ -6381,7 +6381,7 @@ boolean direct_weapon;
 	//Discourage mortals
 	if((otmp->otyp == HAMMER_OF_ETERNITY || amalg_otyp == HAMMER_OF_ETERNITY) && mdef && (youdef || mortal_race(mdef))){
 		int skill_bonus = youagr ? weapon_dam_bonus(otmp, weapon_type(otmp))
-					  : mon_weapon_dam_bonus(magr->data, otmp, weapon_type(otmp));
+					  : mon_weapon_dam_bonus(magr->data, magr, otmp, weapon_type(otmp));
 		if(skill_bonus < 0); //Do nothing
 		else if(youdef)
 			u.uencouraged = min(max(u.uencouraged-skill_bonus, -skill_bonus), u.uencouraged);
@@ -7793,7 +7793,7 @@ boolean printmessages; /* print generic elemental damage messages */
 					experts += 2;
 			}
 		}
-		else if(m_martial_skill(magr->data) == P_EXPERT && !magr->mformication && !magr->mscorpions && !magr->mcaterpillars){
+		else if(m_martial_skill(magr->data, magr) == P_EXPERT && !magr->mformication && !magr->mscorpions && !magr->mcaterpillars){
 			experts = 10;
 		}
 		/* Masamune rewards skill */

@@ -1156,7 +1156,7 @@ struct monst *mon;
 			}
 		}
 		if((can_parry_with(monwep, mon) && parries_as_phasing(monwep)))
-			base -= mon_weapon_dam_bonus(mon->data, monwep, weapon_type(monwep));
+			base -= mon_weapon_dam_bonus(mon->data, mon, monwep, weapon_type(monwep));
 	}
 	base -= mon_hand_protection_ac(mon, TRUE);
 	base -= dancing_sword_def(mon, TRUE);
@@ -1278,7 +1278,7 @@ struct monst *mon;
 	if(monwep){
 		int monwep_spe = (!monwep->suppressed && !Is_spire(&u.uz)) ? monwep->spe : 0;
 		if((can_parry_with(monwep, mon) && !parries_as_phasing(monwep)))
-			armac += mon_weapon_dam_bonus(mon->data, monwep, weapon_type(monwep));
+			armac += mon_weapon_dam_bonus(mon->data, mon, monwep, weapon_type(monwep));
 		if(monwep->oartifact == ART_TOBIUME)
 			armac += max(monwep_spe,0);
 		if(monwep->otyp == NAGINATA && !which_armor(mon, W_ARMS)){
@@ -1458,7 +1458,7 @@ struct monst *mon;
 	if(monwep){
 		int monwep_spe = (!monwep->suppressed && !Is_spire(&u.uz)) ? monwep->spe : 0;
 		if((can_parry_with(monwep, mon) && !parries_as_phasing(monwep)))
-			armac += mon_weapon_dam_bonus(mon->data, monwep, weapon_type(monwep));
+			armac += mon_weapon_dam_bonus(mon->data, mon, monwep, weapon_type(monwep));
 		if(monwep->oartifact == ART_TOBIUME)
 			armac += max(monwep_spe,0);
 		if(monwep->otyp == NAGINATA && !which_armor(mon, W_ARMS)){

@@ -11340,6 +11340,7 @@ int mmflags;
 		    case PM_ERINYS:{
 				if(In_quest(&u.uz) && Role_if(PM_KENSEI) && u.role_variant == ART_ANCIENT_RITUAL_SWORD){
 					aasimar_kensei_quest_initinv(mtmp, mkobjflags);
+					mtmp->mvar_erinys_role = ERINYS_WARRIOR;
 					break;
 				}
 				if(In_mordor_quest(&u.uz) 
@@ -11356,6 +11357,7 @@ int mmflags;
 					mtmp->m_lev = 14;
 					mtmp->mhpmax = 7*hd_size(mtmp->data) + d(7,hd_size(mtmp->data));
 					mtmp->mhp = mtmp->mhpmax;
+					mtmp->mvar_erinys_role = ERINYS_PRODIGY;
 					return;
 				}
 				if(!Inhell && !goodequip) chance = 3; //Leather armor
@@ -11371,6 +11373,7 @@ int mmflags;
 					mongets(mtmp, LONG_SWORD, mkobjflags);
 					if(Inhell || goodequip || !rn2(9))
 						mongets(mtmp, BANDS, mkobjflags);
+					mtmp->mvar_erinys_role = ERINYS_DARK_KNIGHT;
 				} else if(chance >= 6){
 					mongets(mtmp, HELMET, mkobjflags);
 					mongets(mtmp, CHAIN_MAIL, mkobjflags);
@@ -11379,6 +11382,7 @@ int mmflags;
 					mongets(mtmp, TWO_HANDED_SWORD, mkobjflags);
 					if(Inhell || goodequip || !rn2(9))
 						mongets(mtmp, ROPE_OF_ENTANGLING, mkobjflags);
+					mtmp->mvar_erinys_role = ERINYS_WARRIOR;
 				} else if(chance >= 3){
 					mongets(mtmp, LEATHER_HELM, mkobjflags);
 					mongets(mtmp, LEATHER_ARMOR, mkobjflags);
@@ -11390,6 +11394,7 @@ int mmflags;
 					m_initthrow(mtmp, ARROW, 20, mkobjflags);
 					if(Inhell || goodequip || !rn2(9))
 						mongets(mtmp, ROPE_OF_ENTANGLING, mkobjflags);
+					mtmp->mvar_erinys_role = ERINYS_ASSASSIN;
 				} else {
 					mongets(mtmp, find_gcirclet(), mkobjflags);
 					mongets(mtmp, GENTLEWOMAN_S_DRESS, mkobjflags);
@@ -11402,6 +11407,7 @@ int mmflags;
 					mongets(mtmp, STILETTO, mkobjflags);
 					if(Inhell || goodequip || !rn2(9))
 						mongets(mtmp, RAZOR_WIRE, mkobjflags);
+					mtmp->mvar_erinys_role = ERINYS_LADY;
 				}
 			}break;
 		    case PM_BARBED_DEVIL:
@@ -18930,6 +18936,13 @@ int *seencount;  /* secondary output */
 		}
 	}
 	return moncount;
+}
+
+int
+random_erinys_role(void)
+{
+	static const int erinys_roles[] = { ERINYS_DARK_KNIGHT, ERINYS_WARRIOR, ERINYS_ASSASSIN, ERINYS_LADY };
+	return erinys_roles[rn2(SIZE(erinys_roles))];
 }
 
 long

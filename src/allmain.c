@@ -785,7 +785,7 @@ you_calc_movement()
 	if(u.urider){
 		moveamt += P_SKILL(P_RIDING)-1; /* -2 to +2 */
 		if(mon_knight_riding(u.urider)){
-			moveamt += m_martial_skill(u.urider->data)-1;
+			moveamt += m_martial_skill(u.urider->data, u.urider)-1;
 		}
 	}
 	if(uarmf && !Flying && !Levitation){

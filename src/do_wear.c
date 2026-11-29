@@ -5496,9 +5496,9 @@ struct obj *wep;
 			u.uencouraged += 8 + wep->spe + weapon_dam_bonus(wep, weapon_type(wep));
 		}
 	} else {
-		if(8 + wep->spe + mon_weapon_dam_bonus(magr->data, wep, weapon_type(wep))){
-			magr->mstdy -= 8 + wep->spe + mon_weapon_dam_bonus(magr->data, wep, weapon_type(wep));
-			magr->encouraged += 8 + wep->spe + mon_weapon_dam_bonus(magr->data, wep, weapon_type(wep));
+		if(8 + wep->spe + mon_weapon_dam_bonus(magr->data, magr, wep, weapon_type(wep))){
+			magr->mstdy -= 8 + wep->spe + mon_weapon_dam_bonus(magr->data, magr, wep, weapon_type(wep));
+			magr->encouraged += 8 + wep->spe + mon_weapon_dam_bonus(magr->data, magr, wep, weapon_type(wep));
 		}
 	}
 }

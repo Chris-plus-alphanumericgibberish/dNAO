@@ -813,6 +813,8 @@ mapglyph(int glyph, glyph_t *ochar, int *ocolor, unsigned int *obgcolor, int *oa
 			default:
 				break;
 			}
+			if (mtmp != &youmonst && mtmp->mtyp == PM_ERINYS && mtmp->mvar_erinys_role == ERINYS_LADY)
+				attr |= GLYPH_ATR_1;
 		}
 	}
     *ochar = ch;

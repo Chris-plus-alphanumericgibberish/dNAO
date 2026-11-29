@@ -721,6 +721,9 @@ int newpm;
 		case PM_DEMINYMPH:
 			mon->mvar_deminymph_role = PM_CAVEMAN;
 		break;
+		case PM_ERINYS:
+			mon->mvar_erinys_role = random_erinys_role();
+		break;
 		case PM_VERMIURGE:
 			mon->mvar_vermiurge = 1000;
 		break;
@@ -3957,19 +3960,27 @@ struct obj *obj;		/* aatyp == AT_WEAP, AT_SPIT */
 #ifdef OVL0
 
 int
-m_martial_skill(ptr)
-struct permonst * ptr;
+m_martial_skill(struct permonst *ptr, struct monst *mon)
 {
+	int skill;
 	switch (ptr->mflagsf & (MF_MARTIAL_B|MF_MARTIAL_S|MF_MARTIAL_E))
 	{
-	case 0L:           return P_UNSKILLED;
-	case MF_MARTIAL_B: return P_BASIC;
-	case MF_MARTIAL_S: return P_SKILLED;
-	case MF_MARTIAL_E: return P_EXPERT;
+	case 0L:           skill = P_UNSKILLED; break;
+	case MF_MARTIAL_B: skill = P_BASIC; break;
+	case MF_MARTIAL_S: skill = P_SKILLED; break;
+	case MF_MARTIAL_E: skill = P_EXPERT; break;
 	default:
 		impossible("multiple martial skill flags for %s", ptr->mname);
-		return P_UNSKILLED;
+		skill = P_UNSKILLED;
+		break;
 	}
+	if(mon){
+		if(mon->mtyp == PM_ERINYS){
+			if(mon->mvar_erinys_role == ERINYS_LADY)
+				skill = min(skill, P_SKILLED);
+		}
+	}
+	return skill;
 }
 
 boolean

@@ -168,6 +168,7 @@
 #define hides_under(ptr)		(((ptr)->mflagst & MT_CONCEAL) != 0L)
 #define is_hider(ptr)			(((ptr)->mflagst & MT_HIDE) != 0L)
 #define is_backstabber(ptr)		(((ptr)->mflagsg & MG_BACKSTAB) != 0L)
+#define is_erinys_assassin(mon)		((mon)->mtyp == PM_ERINYS && (mon)->mvar_erinys_role == ERINYS_ASSASSIN)
 #define is_commander(ptr)		(((ptr)->mflagsg & MG_COMMANDER) != 0L)
 /*#define haseyes(ptr)			(((ptr)->mflagsb & MB_NOEYES) == 0L) when did this get duplicated???*/
 #define haseyes(ptr)			(((ptr)->mflagsb & MB_NOEYES) == 0L)
@@ -1475,6 +1476,7 @@
 #define mon_dark_knight(mon)	((mon)->mtyp == PM_DOOM_KNIGHT  || (mon)->mtyp == PM_SIR_GARLAND || \
 						 (mon)->mtyp == PM_GITHYANKI_KNIGHT || (mon)->mtyp == PM_OSSIFRUGE || \
 						 (mon)->mtyp == PM_GARLAND || (mon)->mtyp == PM_DANTRAG || \
+						 ((mon)->mtyp == PM_ERINYS && ((mon)->mvar_erinys_role == ERINYS_DARK_KNIGHT || (mon)->mvar_erinys_role == ERINYS_PRODIGY)) || \
 						 ((mon)->mtyp == PM_DEMINYMPH && (mon)->mvar_deminymph_role == PM_DOOM_KNIGHT))
 #define mon_turn_undead(mon)	((mon)->mtyp == PM_KNIGHT || (mon)->mtyp == PM_KING_ARTHUR || \
 						 (mon)->mtyp == PM_KENSEI || \
@@ -1519,6 +1521,7 @@
 						 ((mon)->mtyp == PM_DEMINYMPH && (mon)->mvar_deminymph_role == PM_RANGER))
 #define mon_rogue(mon)	((mon)->mtyp == PM_ROGUE || (mon)->mtyp == PM_MASTER_OF_THIEVES || \
 						 ((mon)->mtyp == PM_HOD_SEPHIRAH && Role_if(PM_ROGUE)) || \
+						 ((mon)->mtyp == PM_ERINYS && (mon)->mvar_erinys_role == ERINYS_ASSASSIN) || \
 						 ((mon)->mtyp == PM_DEMINYMPH && (mon)->mvar_deminymph_role == PM_ROGUE))
 #define mon_samurai(mon)	((mon)->mtyp == PM_SAMURAI || (mon)->mtyp == PM_LORD_SATO || (mon)->mtyp == PM_ASHIKAGA_TAKAUJI || (mon)->mtyp == PM_ROSHI || \
 							 ((mon)->mtyp == PM_HOD_SEPHIRAH && Role_if(PM_SAMURAI)) || \

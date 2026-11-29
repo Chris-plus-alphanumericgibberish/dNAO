@@ -1120,7 +1120,7 @@ mon_whip_tricks(struct monst *magr, struct monst *mdef, struct obj *obj)
 	if (!disarm_possible && !trip)
 		return 0;
 
-	proficient = m_martial_skill(magr->data) - P_UNSKILLED;
+	proficient = m_martial_skill(magr->data, magr) - P_UNSKILLED;
 	if (proficient < 0) proficient = 0;
 	if (proficient > 3) proficient = 3;
 

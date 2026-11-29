@@ -2103,7 +2103,7 @@ calc_multishot(struct monst *magr, struct obj *ammo, struct obj *launcher, int s
 		else if(magr->mformication || magr->mscorpions || magr->mcaterpillars)
 			magr_wepskill = P_UNSKILLED;
 		else
-			magr_wepskill = m_martial_skill(magr->data);
+			magr_wepskill = m_martial_skill(magr->data, magr);
 
 		if(launcher && launcher->otyp == TWINGUN_SHANTA){
 			//No bonus shots from skill, base rof is 2

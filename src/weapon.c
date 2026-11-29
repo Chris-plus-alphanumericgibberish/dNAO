@@ -4621,12 +4621,9 @@ int wep_type;
  * Treat restricted weapons as unskilled.
  */
 int
-mon_weapon_dam_bonus(pa, weapon, wep_type)
-struct permonst *pa;
-struct obj *weapon;
-int wep_type;
+mon_weapon_dam_bonus(struct permonst *pa, struct monst *mon, struct obj *weapon, int wep_type)
 {
-	int skill = m_martial_skill(pa);
+	int skill = m_martial_skill(pa, mon);
 	switch(skill){
 		case P_BASIC:
 			return 1;
