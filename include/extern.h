@@ -1360,6 +1360,7 @@ E struct obj *FDECL(dreprun_at, (int,int));
 E struct obj *FDECL(veioistafur_at, (int,int));
 E struct obj *FDECL(thjofastafur_at, (int,int));
 E struct obj *FDECL(fear_arti_at, (int, int));
+E struct obj *FDECL(enshrined_six_element_sword_at, (int, int));
 E struct obj *FDECL(carrying, (int));
 E char NDECL(carrying_applyable_ring);
 E char NDECL(carrying_applyable_amulet);

@@ -2490,6 +2490,14 @@ MONSTER: 'd',"werefox",random
 MONSTER: 'd',"werefox",random
 MONSTER: 'd',"werefox",random
 
+
+#
+#   The "locate" level for lawful aasimar kensei.
+#
+#   Apparently there are Christian missionaries in this setting.
+#   I suppose if you squint it might look like a castle? It is certainly haunted.
+#
+
 MAZE: "Ken-locl",' '
 FLAGS: hardfloor
 INIT_MAP: 'T' , 'G' , false, false, unlit , false
@@ -2651,6 +2659,13 @@ NOMAP
 REGION:(02,01,77,20),unlit,"morgue",unfilled
 # Non diggable walls
 NON_DIGGABLE:(02,01,77,20)
+
+#
+#   The "locate" level for neutral aasimar kensei.
+#
+#   A ruined temple loosly based on the Kandariya Mahadeva Temple.
+#   I guess someone mistook it for a castle? Plenty of haunts around!
+#
 
 MAZE: "Ken-locm",' '
 FLAGS: hardfloor
@@ -2845,6 +2860,14 @@ NON_DIGGABLE:(00,00,75,19)
 # Stairs
 STAIR:(00,17,75,19), (00,00,00,00),up
 STAIR:(10,00,63,12), (00,00,00,00),down
+
+#
+#   The "locate" level for chaotic aasimar kensei.
+#
+#   Technically based on an ancient Liangzhu hilltop altar.
+#   We are streching the definition of "castle" well past its breaking point here.
+#   But hey, at least it's haunted.
+#
 
 MAZE: "Ken-locn",' '
 FLAGS: hardfloor

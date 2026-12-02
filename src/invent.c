@@ -810,6 +810,22 @@ register int x, y;
 	return((struct obj *)0);
 }
 
+/* Returns the Six-Element Sword if it is sitting on a square like its starting location, or null. */
+struct obj *
+enshrined_six_element_sword_at(int x, int y)
+{
+	struct obj *otmp;
+
+	if (!Role_if(PM_KENSEI) || u.role_variant != ART_ANCIENT_RITUAL_SWORD || !Is_qlocate(&u.uz))
+		return (struct obj *)0;
+	if (!IS_ALTAR(levl[x][y].typ) || god_at_altar(x, y) != GOD_AN_UNKNOWN_DEITY)
+		return (struct obj *)0;
+	for (otmp = level.objects[x][y]; otmp; otmp = otmp->nexthere)
+		if (otmp->oartifact == ART_SIX_ELEMENT_SWORD)
+			return otmp;
+	return (struct obj *)0;
+}
+
 #endif /* OVL0 */
 #ifdef OVLB
 

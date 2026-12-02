@@ -207,6 +207,7 @@ struct monst *mtmp;
 				((
 					sobj_at(SCR_SCARE_MONSTER, x, y)
 				 || (alignedfearobj && !touch_artifact(alignedfearobj, mtmp, FALSE))
+				 || enshrined_six_element_sword_at(x, y)
 				 ) && scaryItem(mtmp)
 				)
 			 || (u.umonnum == PM_GHOUL && x == mtmp->mux && y == mtmp->muy && mtmp->mtyp == PM_GUG)
