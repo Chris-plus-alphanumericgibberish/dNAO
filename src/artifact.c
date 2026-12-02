@@ -16945,6 +16945,8 @@ do_passive_attacks()
 				dokraken_mon(mtmp);
 			if(mtmp->mtyp == PM_CHAOS && !PURIFIED_WATER)
 				dochaos_mon(mtmp);
+			if(mtmp->mdarkbolt)
+				dodarkbolt(mtmp);
 		}
 		if(mtmp->mtyp == PM_NACHASH_TANNIN){
 			donachash(mtmp);

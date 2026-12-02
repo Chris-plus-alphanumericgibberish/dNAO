@@ -492,10 +492,13 @@
 #define ENERVATION             CLUTCH_OF_ORCUS+1
 //125
 #define BLASPHEMY              ENERVATION+1
+#define DARKBOLT               BLASPHEMY+1
+#define GREEN_RAY              DARKBOLT+1
+#define LONG_ARM               GREEN_RAY+1
 
 #define is_anti_syllable_spell(spell)	((spell) >= OWRK && (spell) <= UNMK)
 
-#define MON_LASTSPELL          BLASPHEMY
+#define MON_LASTSPELL          LONG_ARM
 //Not yet implemented
 // #define MON_FIRE               STRANGLE+1
 // #define MON_BLIZZARD           MON_FIRAGA+1

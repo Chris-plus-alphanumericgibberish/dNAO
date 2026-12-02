@@ -1601,6 +1601,7 @@ E int FDECL(unmaking_drain, (struct monst *, struct monst *));
 E int FDECL(needs_familiar, (struct monst *));
 E int FDECL(pick_tannin, (struct monst *));
 E void FDECL(dream_wolves, (int, int));
+E void FDECL(dodarkbolt, (struct monst *));
 
 /* ### mextra.c ### */
 E void FDECL(add_mx, (struct monst *, int));
@@ -1864,6 +1865,7 @@ E int FDECL(mfndpos, (struct monst *,coord *,long *,long));
 E long FDECL(mm_aggression, (struct monst *,struct monst *));
 E long FDECL(mm_displacement, (struct monst *,struct monst *));
 E long FDECL(mm_grudge, (struct monst *,struct monst *, boolean));
+E boolean FDECL(xgrudgey, (struct monst *, struct monst *));
 E boolean FDECL(monnear, (struct monst *,int,int));
 E void NDECL(dmonsfree);
 E int FDECL(mcalcmove, (struct monst*));

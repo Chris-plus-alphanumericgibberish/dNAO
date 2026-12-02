@@ -258,7 +258,8 @@ struct monst {
 	/*161*/
 	Bitfield(mwhirling_sword_offering,1); /* the whirling sword mark is for a corpse offering, not devotion */
 	Bitfield(morcus,1); /* affected by clutch of Orcus */
-	/*163*/
+	Bitfield(mdarkbolt,3); /* darkbolts held by the monster's shadow */
+	/*166*/
 
 	unsigned long long int 	seenmadnesses;	/* monster has seen these madnesses */
 	

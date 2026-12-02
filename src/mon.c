@@ -4388,6 +4388,21 @@ boolean actual;			/* actual attack or faction check? */
 	return 0L;
 }
 
+/* Returns TRUE if magr would actually attack mdef; either may be &youmonst. */
+boolean
+xgrudgey(struct monst *magr, struct monst *mdef)
+{
+	if (mdef == magr)
+		return FALSE;
+	if (mdef == &youmonst)
+		return !magr->mpeaceful;
+	if (DEADMONSTER(mdef))
+		return FALSE;
+	if (magr == &youmonst)
+		return !mdef->mpeaceful;
+	return !!mm_grudge(magr, mdef, TRUE);
+}
+
 boolean
 monnear(mon, x, y)
 register struct monst *mon;

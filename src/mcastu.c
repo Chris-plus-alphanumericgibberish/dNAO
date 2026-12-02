@@ -7,6 +7,12 @@
 #include "xhity.h"
 
 extern void you_aggravate(struct monst *);
+extern boolean notonhead;	/* for long worms */
+
+struct darkbolt_target {
+	struct monst *mon;
+	struct darkbolt_target *next;
+};
 
 STATIC_DCL int FDECL(choose_magic_spell, (int,int,boolean));
 STATIC_DCL int FDECL(choose_clerical_spell, (int,int,boolean,boolean));
@@ -22,6 +28,8 @@ STATIC_DCL boolean FDECL(spell_would_be_useless, (struct monst *, struct monst *
 STATIC_DCL int FDECL(lich_spell, (struct monst *, struct monst *, struct attack *, int, int));
 STATIC_DCL boolean FDECL(blasphemy_targetable, (struct monst *, struct monst *));
 STATIC_DCL int FDECL(blasphemy_affect, (struct monst *, struct monst *, struct attack *, int, int));
+STATIC_DCL int FDECL(darkbolt_strike, (struct monst *, struct monst *));
+STATIC_DCL int FDECL(darkbolt_volley, (struct monst *, struct monst *));
 STATIC_DCL void FDECL(anti_syllable_miss_msg, (struct monst *, struct monst *, int, int, boolean, const char *));
 STATIC_DCL void FDECL(anti_syllable_hit_msg, (struct monst *, struct monst *, boolean, boolean, boolean, const char *));
 STATIC_DCL void FDECL(unmk_miss_msg, (struct monst *, struct monst *, int, int, boolean));
@@ -2303,6 +2311,28 @@ choose_magic_special(struct monst *mtmp, struct monst *mdef, unsigned int type, 
 			break;
 		}
 	break;
+	case PM_GRAZ_ZT:
+		switch(rn2(6)){
+			case 0:
+				return rn2(2) ? ACID_BLAST : ACID_RAIN;
+			break;
+			case 1:
+				return DARKBOLT;
+			break;
+			case 2:
+				return GREEN_RAY;
+			break;
+			case 3:
+				// return TRAP_THE_SOUL;
+			break;
+			case 4:
+				// return ANIMATE_SHADOW;
+			break;
+			case 5:
+				return LONG_ARM;
+			break;
+		}
+	break;
 	case PM_ANCIENT_OF_THE_BURNING_WASTES:
 		switch(rn2(2)){
 			case 0:
@@ -2616,9 +2646,9 @@ const char * spellname[] =
 	"MON_TIME_STOP",
 	"TIME_DUPLICATE",
 	"NAIL_TO_THE_SKY",
-	"STERILITY_CURSE"
+	"STERILITY_CURSE",
 	//75
-	"DISINT_RAY"
+	"DISINT_RAY",
 	"MON_WARP_THROW",
 	"SUMMON_TANNIN",
 	"DISINTEGRATION",
@@ -2678,7 +2708,10 @@ const char * spellname[] =
 	"CLUTCH_OF_ORCUS",
 	"ENERVATION",
 	//125
-	"BLASPHEMY"
+	"BLASPHEMY",
+	"DARKBOLT",
+	"GREEN_RAY",
+	"LONG_ARM"
 };
 
 /* Returns the word the monster uses when casting a psionic spell */
@@ -4072,6 +4105,193 @@ blasphemy_affect(struct monst *magr, struct monst *mdef, struct attack *attk, in
 	}
 	if (youdef && !(result & MM_DEF_DIED))
 		stop_occupation();
+	return result;
+}
+
+/* magr's shadow throws one of magr's stored darkbolts at a target, if it has one. */
+void
+dodarkbolt(struct monst *magr)
+{
+	struct darkbolt_target *candidates = 0, *cand;
+	struct monst *mdef;
+	int ncand = 0;
+	int pick;
+
+	if (!magr->mdarkbolt)
+		return;
+
+	if (!magr->mpeaceful && couldsee(magr->mx, magr->my)
+		&& distmin(magr->mx, magr->my, u.ux, u.uy) <= BOLT_LIM
+		&& !onscary(u.ux, u.uy, magr)
+	) {
+		magr->mdarkbolt--;
+		if (canseemon(magr))
+			pline("%s shadow flings a spike of black light at you!", s_suffix(Monnam(magr)));
+		(void) darkbolt_strike(magr, &youmonst);
+		return;
+	}
+
+	for (mdef = fmon; mdef; mdef = mdef->nmon) {
+		if (mdef == magr || DEADMONSTER(mdef))
+			continue;
+		if (!clear_path(magr->mx, magr->my, mdef->mx, mdef->my))
+			continue;
+		if (!mm_grudge(magr, mdef, TRUE))
+			continue;
+		cand = (struct darkbolt_target *)alloc(sizeof(struct darkbolt_target));
+		cand->mon = mdef;
+		cand->next = candidates;
+		candidates = cand;
+		ncand++;
+	}
+	if (ncand) {
+		pick = rn2(ncand);
+		for (cand = candidates; pick > 0; cand = cand->next)
+			pick--;
+		magr->mdarkbolt--;
+		if (canseemon(magr))
+			pline("%s shadow flings a spike of black light at %s!", s_suffix(Monnam(magr)), mon_nam(cand->mon));
+		(void) darkbolt_strike(magr, cand->mon);
+	}
+	while (candidates) {
+		cand = candidates->next;
+		free((genericptr_t)candidates);
+		candidates = cand;
+	}
+}
+
+/* Fires one of magr's darkbolts at mdef (a monster or &youmonst). Returns MM_* flags for mdef. */
+STATIC_OVL int
+darkbolt_strike(struct monst *magr, struct monst *mdef)
+{
+	boolean youagr = (magr == &youmonst);
+	boolean youdef = (mdef == &youmonst);
+	int dmg;
+	int result;
+
+	if (!zap_hit(mdef, 0, TRUE)) {
+		if (youagr || youdef || canseemon(mdef))
+			pline("The light streaks past %s!",
+				youdef ? "you" : mon_nam(mdef));
+		return MM_MISS;
+	}
+	if (youagr || youdef || canseemon(mdef))
+		pline("%s %s struck by the light!",
+			youdef ? "You" : Monnam(mdef), youdef ? "are" : "is");
+
+	dmg = d(2, 8) - (youdef ? roll_udr(magr, ROLL_SLOT) : roll_mdr(mdef, magr, ROLL_SLOT));
+	if (dmg < 1)
+		dmg = 1;
+	if (hates_unholy_mon(mdef))
+		dmg += d(1, 9);
+	dmg = reduce_dmg(mdef, dmg, TRUE, TRUE);
+	result = xdamagey(magr, mdef, (struct attack *)0, dmg);
+	if (result & (MM_DEF_DIED | MM_DEF_LSVD))
+		return result;
+
+	if (youdef) {
+		if (!Free_action)
+			make_stunned(max(HStun & TIMEOUT, 6L), TRUE);
+		stop_occupation();
+	}
+	else if (!mon_resistance(mdef, FREE_ACTION) && !mm_resist(mdef, magr, 0, NOTELL)) {
+		if (youagr || canseemon(mdef))
+			pline("%s seems %sconfused!", Monnam(mdef), mdef->mconf ? "more " : "");
+		mdef->mconf = 1;
+	}
+	return result;
+}
+
+/* magr fires a volley of six darkbolts at mdef (a monster or &youmonst) and mdef's allies. Returns MM_* flags for mdef. */
+STATIC_OVL int
+darkbolt_volley(struct monst *magr, struct monst *mdef)
+{
+	struct darkbolt_target *candidates = 0, *cand;
+	struct monst *targets[6];
+	struct monst **cands;
+	struct monst *mtmp;
+	int dist = distmin(x(magr), y(magr), x(mdef), y(mdef));
+	int pdist2 = dist2(x(magr), y(magr), x(mdef), y(mdef));
+	int radius = dist <= 1 ? 0 : dist <= 4 ? 1 : 2;
+	int ncand = 1;
+	int nbolts = 0;
+	int i, j, r, tx, ty;
+	int result = MM_MISS;
+	int res;
+
+	for (tx = x(mdef) - radius; tx <= x(mdef) + radius; tx++) {
+		for (ty = y(mdef) - radius; ty <= y(mdef) + radius; ty++) {
+			if (!isok(tx, ty) || (tx == x(mdef) && ty == y(mdef)))
+				continue;
+			if (tx == u.ux && ty == u.uy && !u.uswallow)
+				mtmp = &youmonst;
+			else if (!(mtmp = m_at(tx, ty)))
+				continue;
+			if (!xgrudgey(magr, mtmp))
+				continue;
+			if (dist == 2 && dist2(x(magr), y(magr), tx, ty) <= pdist2)
+				continue;
+			cand = (struct darkbolt_target *)alloc(sizeof(struct darkbolt_target));
+			cand->mon = mtmp;
+			cand->next = candidates;
+			candidates = cand;
+			ncand++;
+		}
+	}
+
+	cands = (struct monst **)alloc(ncand * sizeof(struct monst *));
+	cands[0] = mdef;
+	for (i = 1, cand = candidates; cand; cand = cand->next, i++)
+		cands[i] = cand->mon;
+	while (candidates) {
+		cand = candidates->next;
+		free((genericptr_t)candidates);
+		candidates = cand;
+	}
+
+	if (ncand <= 6) {
+		for (j = 0; j < 6 / ncand; j++)
+			for (i = 0; i < ncand; i++)
+				targets[nbolts++] = cands[i];
+		/* leftovers go to distinct random candidates */
+		for (i = 0; nbolts < 6; i++) {
+			r = i + rn2(ncand - i);
+			mtmp = cands[i];
+			cands[i] = cands[r];
+			cands[r] = mtmp;
+			targets[nbolts++] = cands[i];
+		}
+	}
+	else {
+		targets[nbolts++] = cands[0];
+		/* five distinct random others from cands[1..ncand-1] */
+		for (i = 1; nbolts < 6; i++) {
+			r = i + rn2(ncand - i);
+			mtmp = cands[i];
+			cands[i] = cands[r];
+			cands[r] = mtmp;
+			targets[nbolts++] = cands[i];
+		}
+	}
+	free((genericptr_t)cands);
+
+	if (magr == &youmonst)
+		You("hurl a volley of radiant-black spikes!");
+	else if (canseemon(magr))
+		pline("%s hurls a volley of radiant-black spikes!", Monnam(magr));
+
+	for (i = 0; i < 6; i++) {
+		if (!targets[i])
+			continue;
+		res = darkbolt_strike(magr, targets[i]);
+		if (targets[i] == mdef)
+			result |= res;
+		if (res & (MM_DEF_DIED | MM_DEF_LSVD)) {
+			for (j = i + 1; j < 6; j++)
+				if (targets[j] == targets[i])
+					targets[j] = 0;
+		}
+	}
 	return result;
 }
 
@@ -6076,6 +6296,83 @@ int tary;
 			}
 		}
 		return MM_HIT;
+
+	case DARKBOLT:
+		/* needs direct target */
+		if (!foundem) {
+			impossible("darkbolt with no mdef?");
+			return MM_MISS;
+		}
+		if (magr->mdarkbolt > 0 || rn2(2)) {
+			/* group shot: all six bolts at mdef and its allies */
+			return darkbolt_volley(magr, mdef);
+		}
+		else {
+			/* arm the caster's shadow and fling one bolt at mdef */
+			if (youagr || canseemon(magr))
+				pline("%s shadow gains a terrible nimbus of jet-black radiance, then flings a spike of black light at %s!",
+					youagr ? "Your" : s_suffix(Monnam(magr)), youdef ? "you" : mon_nam(mdef));
+			magr->mdarkbolt = 5;
+			return darkbolt_strike(magr, mdef);
+		}
+
+	case GREEN_RAY:
+		/* needs direct target */
+		if (!foundem) {
+			impossible("green ray with no mdef?");
+			return MM_MISS;
+		}
+		else {
+			struct attack disintegrate = {AT_HITS, AD_DISN, 6, 1, .bodypart = ATKBP(NONE)};
+
+			if (!zap_hit(mdef, 0, TRUE)) {
+				if (youagr || youdef || canseemon(mdef))
+					pline("A green ray whizzes past %s!",
+						youdef ? "you" : mon_nam(mdef));
+				return MM_MISS;
+			}
+			if (youagr || youdef || canseemon(mdef))
+				pline("%s %s struck by a green ray!",
+					youdef ? "You" : Monnam(mdef), youdef ? "are" : "is");
+			result = xmeleehurty(magr, mdef, &disintegrate, &disintegrate, (struct obj **)0, FALSE, -1, rn1(18, 2), (youagr || youdef || canseemon(mdef)), TRUE);
+			if (youdef && !(result & MM_DEF_DIED))
+				stop_occupation();
+			return result;
+		}
+
+	case LONG_ARM:
+		/* needs direct target */
+		if (!foundem) {
+			impossible("long arm with no mdef?");
+			return MM_MISS;
+		}
+		else {
+			struct permonst *pa = youagr ? youracedata : magr->data;
+			struct attack *weap_attk = attacktype_fordmg(pa, AT_WEAP, AD_ANY);
+			struct attack long_arm = {AT_WEAP, AD_PHYS, 1, 6, .bodypart = ATKBP(ARM)};
+			struct obj *otmp = youagr ? uwep : MON_WEP(magr);
+			int vis = VIS_NONE;
+
+			if (weap_attk)
+				long_arm = *weap_attk;
+			if (youagr || canseemon(magr)) {
+				boolean twohands = bimanual_mon(otmp, magr);
+				const char *hand = youagr ? body_part(HAND) : mbodypart(magr, HAND);
+
+				vis |= VIS_MAGR;
+				pline("%s %s %s to detach from %s body!",
+					youagr ? "Your" : s_suffix(Monnam(magr)),
+					twohands ? makeplural(hand) : hand,
+					twohands ? "seem" : "seems",
+					youagr ? "your" : mhis(magr));
+			}
+			if (youdef || canseemon(mdef))
+				vis |= VIS_MDEF;
+			bhitpos.x = x(mdef);
+			bhitpos.y = y(mdef);
+			notonhead = FALSE;
+			return xmeleehity(magr, mdef, &long_arm, &otmp, vis, 0, (otmp && is_pole(otmp)), 0);
+		}
 
 	case SILVER_RAYS:
 		/* needs direct target */
@@ -8763,6 +9060,9 @@ int spellnum;
 	case STRANGLE:
 	case SILVER_RAYS:
 	case ENERVATION:
+	case DARKBOLT:
+	case GREEN_RAY:
+	case LONG_ARM:
 	case GOLDEN_WAVE:
 	case MON_WARP:
 	case MON_WARP_THROW:
