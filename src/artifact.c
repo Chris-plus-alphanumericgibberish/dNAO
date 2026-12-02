@@ -8896,8 +8896,8 @@ boolean printmessages; /* print generic elemental damage messages */
 	if(oartifact == ART_WHIRLING_SWORD && (artinstance[ART_WHIRLING_SWORD].WSwordUpgrades&WSPROP_DISINTEGRATE)
 		&& (is_minion(pd) || is_demon(pd) || hates_only_holy_mon(mdef))
 	){
-		int i = (basedmg+1)/2;
 		int disn_dmg = d(2, 7) + otmp->spe;
+		int i = (disn_dmg+1)/2;
 
 		i = silver_flame_disn_armor(mdef, i, vis, msgr, messaged);
 		if(!Disint_res(mdef) && disn_dmg > 0){
