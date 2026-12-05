@@ -1678,7 +1678,11 @@ mutation_auras(void)
 			if(!mon_can_see_you(mtmp)) continue;
 			if(distmin(u.ux, u.uy, mtmp->mx, mtmp->my) > BOLT_LIM) continue;
 			if(!has_blood_mon(mtmp) || eyecount(mtmp->data) < 1) continue;
-			if(mtmp->mtyp == PM_FLOATING_EYE)
+			if(!u.uconduct.killer){
+				if(mtmp->encouraged > -6)
+					mtmp->encouraged--;
+			}
+			else if(mtmp->mtyp == PM_FLOATING_EYE)
 				mtmp->mhp = max(mtmp->mhp - dmg*2, 1);
 			else
 				mtmp->mhp = max(mtmp->mhp - dmg, 1);
@@ -1693,10 +1697,13 @@ mutation_auras(void)
 			if(mtmp->mpeaceful || nonthreat(mtmp)) continue; //A wizard did it
 			if(resists_fire(mtmp)) continue;
 			if(dmg - distu(mtmp->mx, mtmp->my) < 1) continue;
-			if(u.uswallow){
-				if(u.ustuck == mtmp)
-					m_losehp(mtmp, 8*dmg, TRUE, "fiery hair");
+			if(u.uswallow && u.ustuck != mtmp) continue;
+			if(!u.uconduct.killer){
+				if(mtmp->encouraged > -6)
+					mtmp->encouraged--;
 			}
+			else if(u.uswallow)
+				m_losehp(mtmp, 8*dmg, TRUE, "fiery hair");
 			else m_losehp(mtmp, dmg - distu(mtmp->mx, mtmp->my), TRUE, "fiery aura");
 		}
 	}
@@ -1709,10 +1716,13 @@ mutation_auras(void)
 			if(mtmp->mpeaceful || nonthreat(mtmp)) continue; //A wizard did it
 			if(resists_cold(mtmp)) continue;
 			if(dmg - distu(mtmp->mx, mtmp->my) < 1) continue;
-			if(u.uswallow){
-				if(u.ustuck == mtmp)
-					m_losehp(mtmp, 8*dmg, TRUE, "frosty aura");
+			if(u.uswallow && u.ustuck != mtmp) continue;
+			if(!u.uconduct.killer){
+				if(mtmp->encouraged > -6)
+					mtmp->encouraged--;
 			}
+			else if(u.uswallow)
+				m_losehp(mtmp, 8*dmg, TRUE, "frosty aura");
 			else m_losehp(mtmp, dmg - distu(mtmp->mx, mtmp->my), TRUE, "frosty aura");
 		}
 	}
@@ -1777,8 +1787,13 @@ mutation_auras(void)
 				total += max(dmg - falloff, 0);
 			if(check_mutation(AAT_HALO_SILVER) && hates_silver(mtmp->data))
 				total += max(silver_dmg - falloff, 0);
-			if(total > 0)
-				m_losehp(mtmp, u.uswallow ? 8*total : total, TRUE, "halo");
+			if(total > 0){
+				if(!u.uconduct.killer){
+					if(mtmp->encouraged > -7)
+						mtmp->encouraged--;
+				}
+				else m_losehp(mtmp, u.uswallow ? 8*total : total, TRUE, "halo");
+			}
 		}
 	}
 }
