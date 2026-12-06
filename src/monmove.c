@@ -600,18 +600,18 @@ boolean digest_meal;
 				mon->mcansee = 0;
 			}
 			if (!resists_poison(mon)) {
-				pline("%s coughs!", Monnam(mon));
-				mon->mhp -= (d(3,8) + ((Amphibious && !flaming(youracedata)) ? 0 : rnd(6)));
-			} else if (!(amphibious_mon(mon) && !flaming(youracedata))){
-				/* NB: Amphibious includes Breathless */
-				if (!(amphibious_mon(mon) && !flaming(youracedata))) mon->mhp -= rnd(6);
+				if (canseemon(mon))
+					pline("%s coughs!", Monnam(mon));
+				mon->mhp -= (d(3,8) + ((amphibious_mon(mon) && !flaming(mon->data)) ? 0 : rnd(6)));
+			} else if (!(amphibious_mon(mon) && !flaming(mon->data))){
+				mon->mhp -= rnd(6);
 			}
 			if(mon->mhp <= 0){
 				monkilled(mon, "gas cloud", AD_DRST);
 				if(mon->mhp <= 0) return TRUE;	/* not lifesaved */
 			}
-		} else {
-			/* NB: Amphibious includes Breathless */
+		} else if (!(amphibious_mon(mon) && !flaming(mon->data))){
+			/* NB: amphibious_mon includes breathless_mon */
 			mon->mhp -= rnd(6);
 			if(mon->mhp <= 0){
 				monkilled(mon, "suffocating cloud", AD_DRST);
