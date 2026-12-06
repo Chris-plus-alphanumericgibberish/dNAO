@@ -385,6 +385,9 @@ struct monst *magr;
 	if(oartifact == ART_JIN_GANG_ZUO){
 		attackmask = WHACK;
 	}
+	if(oartifact == ART_CUTTING_WISDOM){
+		attackmask = SLASH;
+	}
 	if(otyp == WIND_AND_FIRE_WHEELS){
 		attackmask = PIERCE|SLASH;
 	}
@@ -664,6 +667,14 @@ struct monst *magr;
 			else {
 				ocn = 3;
 				ocd = 8; // Will be adjusted to d6 when the material change is processed.
+			}
+		}
+		else if (obj->oartifact == ART_CUTTING_WISDOM){
+			if(magr && Focused_aura_wep(magr, obj)){
+				dmod += 1;
+			}
+			else {
+				ocd += 2;
 			}
 		}
 		else if (obj->oartifact == ART_SHADOWLOCK){
