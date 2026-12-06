@@ -1311,10 +1311,10 @@ validdescendant(rolenum)
 {
 	/* Assumes validrole */
 	return (rolenum >= 0 && rolenum < SIZE(roles)-1 &&
-		!(roles[flags.initrole].malenum == PM_ANACHRONONAUT
-			|| roles[flags.initrole].malenum == PM_EXILE
-			|| roles[flags.initrole].malenum == PM_CAVEMAN
-			|| roles[flags.initrole].malenum == PM_KENSEI
+		!(roles[rolenum].malenum == PM_ANACHRONONAUT
+			|| roles[rolenum].malenum == PM_EXILE
+			|| roles[rolenum].malenum == PM_CAVEMAN
+			|| roles[rolenum].malenum == PM_KENSEI
 		));
 }
 
@@ -1534,11 +1534,7 @@ int rolenum, racenum, gendnum, alignnum;
 		!(allow & genders[gendnum].allow & ROLE_GENDMASK))
 	    return FALSE;
 	if (alignnum >= 0 && alignnum < ROLE_ALIGNS &&
-		!(allow & aligns[alignnum].allow & ROLE_ALIGNMASK
-#ifdef CONVICT
-		|| (roles[rolenum].malenum==PM_CONVICT && aligns[alignnum].allow & allow & ROLE_ALIGNMASK && roles[rolenum].marace & races[racenum].race_code)
-#endif
-	))
+		!(allow & aligns[alignnum].allow & ROLE_ALIGNMASK))
 		return FALSE;
 	return TRUE;
     } else {
@@ -1551,11 +1547,7 @@ int rolenum, racenum, gendnum, alignnum;
 		    !(allow & genders[gendnum].allow & ROLE_GENDMASK))
 			continue;
 	    if (alignnum >= 0 && alignnum < ROLE_ALIGNS &&
-		    !(allow & aligns[alignnum].allow & ROLE_ALIGNMASK
-#ifdef CONVICT
-			|| (roles[rolenum].malenum==PM_CONVICT && aligns[alignnum].allow & allow & ROLE_ALIGNMASK && roles[i].marace & races[racenum].race_code)
-#endif
-		))
+		    !(allow & aligns[alignnum].allow & ROLE_ALIGNMASK))
 			continue;
 	    return TRUE;
 	}
@@ -1610,7 +1602,7 @@ int rolenum, racenum, gendnum, alignnum;
 	if (alignnum >= 0 && alignnum < ROLE_ALIGNS &&
 		!(allow & aligns[alignnum].allow & ROLE_ALIGNMASK
 #ifdef CONVICT
-		|| (roles[rolenum].malenum==PM_CONVICT && aligns[alignnum].allow & roles[rolenum].allow & ROLE_ALIGNMASK && roles[rolenum].marace & races[racenum].race_code)
+		|| (validrole(rolenum) && roles[rolenum].malenum==PM_CONVICT && aligns[alignnum].allow & roles[rolenum].allow & ROLE_ALIGNMASK && roles[rolenum].marace & races[racenum].race_code)
 #endif
 	))
 	    return FALSE;
@@ -1627,7 +1619,7 @@ int rolenum, racenum, gendnum, alignnum;
 	    if (alignnum >= 0 && alignnum < ROLE_ALIGNS &&
 		    !(allow & aligns[alignnum].allow & ROLE_ALIGNMASK
 #ifdef CONVICT
-			|| (roles[rolenum].malenum==PM_CONVICT && aligns[alignnum].allow & roles[rolenum].allow & ROLE_ALIGNMASK && roles[rolenum].marace & races[i].race_code)
+			|| (validrole(rolenum) && roles[rolenum].malenum==PM_CONVICT && aligns[alignnum].allow & roles[rolenum].allow & ROLE_ALIGNMASK && roles[rolenum].marace & races[i].race_code)
 #endif
 	))
 		continue;
@@ -1744,21 +1736,21 @@ int rolenum, racenum, gendnum, alignnum;
 	if (racenum >= 0 && racenum < SIZE(races)-1 &&
 		!(allow & races[racenum].allow & ROLE_ALIGNMASK
 #ifdef CONVICT
-		|| (roles[rolenum].malenum==PM_CONVICT && allow & roles[rolenum].allow & ROLE_ALIGNMASK && roles[rolenum].marace & races[racenum].race_code)
+		|| (validrole(rolenum) && roles[rolenum].malenum==PM_CONVICT && allow & roles[rolenum].allow & ROLE_ALIGNMASK && roles[rolenum].marace & races[racenum].race_code)
 #endif
 	))
 	    return FALSE;
 	return TRUE;
     } else {
 	for (i = 0; i < ROLE_ALIGNS; i++) {
-	    allow = races[i].allow;
+	    allow = aligns[i].allow;
 	    if (rolenum >= 0 && rolenum < SIZE(roles)-1 &&
 		    !(allow & roles[rolenum].allow & ROLE_ALIGNMASK))
 		continue;
 	    if (racenum >= 0 && racenum < SIZE(races)-1 &&
 		    !(allow & races[racenum].allow & ROLE_ALIGNMASK
 #ifdef CONVICT
-			|| (roles[rolenum].malenum==PM_CONVICT && allow & roles[rolenum].allow & ROLE_ALIGNMASK && roles[rolenum].marace & races[racenum].race_code)
+			|| (validrole(rolenum) && roles[rolenum].malenum==PM_CONVICT && allow & roles[rolenum].allow & ROLE_ALIGNMASK && roles[rolenum].marace & races[racenum].race_code)
 #endif
 		))
 		continue;
