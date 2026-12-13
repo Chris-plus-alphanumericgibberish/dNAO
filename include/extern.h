@@ -2682,6 +2682,7 @@ E void FDECL(fix_worst_trouble,(int));
 E void FDECL(godvoice,(int,const char*));
 E void FDECL(gods_angry,(int));
 E void FDECL(gods_upset,(int));
+E void NDECL(record_god_anger);
 E void FDECL(angrygods,(int));
 E boolean NDECL(maybe_god_gives_gift);
 E void NDECL(pacify_goat_faction);

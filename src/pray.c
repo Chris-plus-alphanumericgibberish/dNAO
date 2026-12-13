@@ -793,9 +793,7 @@ int godnum;
 	u.ublessed = 0;
 	
 	if(u.ualign.god == godnum){
-		u.lastprayed = moves;
-		u.lastprayresult = PRAY_ANGER;
-		u.reconciled = REC_NONE;
+		record_god_anger();
 	}
 	/* changed from tmp = anger + abs (u.uluck) -- rph */
 	/* added test for alignment diff -dlc */
@@ -1345,6 +1343,15 @@ gods_angry(godnum)
 int godnum;
 {
     godvoice(godnum, "Thou hast angered me.");
+}
+
+/* Records, for the self-examination menu, that the hero's own god was just angered. */
+void
+record_god_anger(void)
+{
+	u.lastprayed = moves;
+	u.lastprayresult = PRAY_ANGER;
+	u.reconciled = REC_NONE;
 }
 
 /* This god is upset with you. */
@@ -2099,9 +2106,7 @@ dosacrifice()
 			adjalign(-1);
 			godlist[u.ualign.god].anger += 3;
 			value = -3;
-			u.lastprayresult = PRAY_ANGER;
-			u.lastprayed = moves;
-			u.reconciled = REC_NONE;
+			record_god_anger();
 		}
 	    }
     } /* fake Amulet */
@@ -2225,9 +2230,7 @@ dosacrifice()
 					godvoice(u.ualign.god, "Suffer, infidel!");
 					godlist[u.ualign.god].anger += 3;
 					adjalign(-5);
-					u.lastprayed = moves;
-					u.lastprayresult = PRAY_ANGER;
-					u.reconciled = REC_NONE;
+					record_god_anger();
 					change_luck(-5);
 					(void) adjattrib(A_WIS, -2, TRUE);
 					angrygods(u.ualign.god);
@@ -2237,9 +2240,7 @@ dosacrifice()
 			} else {
 				godlist[u.ualign.god].anger += 3;
 				adjalign(-5);
-				u.lastprayed = moves;
-				u.lastprayresult = PRAY_ANGER;
-				u.reconciled = REC_NONE;
+				record_god_anger();
 				Strcpy(buf, a_gname());
 				pline("%s rejects your sacrifice!", upstart(buf));
 				godvoice(altargod, "Suffer, infidel!");

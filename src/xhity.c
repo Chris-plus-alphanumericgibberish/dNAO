@@ -29418,6 +29418,7 @@ bleeding_void_invoke(struct obj *obj)
 	if(!Inhell && !Misotheism && u.ualign.type != A_VOID){
 		godlist[u.ualign.god].anger++;
 		gods_angry(u.ualign.god);
+		record_god_anger();
 	}
 	u.ualign.sins += dice;
 	if(u.ualign.sins > 0){

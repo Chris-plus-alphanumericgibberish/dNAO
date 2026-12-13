@@ -1549,6 +1549,7 @@ tamedog_core(struct monst *mtmp, struct obj *obj, int td_flags)
 				adjalign(-15);
 				if(!Infuture){
 					godlist[u.ualign.god].anger++;
+					record_god_anger();
 					change_hod(5);
 				}
 		    }

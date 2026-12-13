@@ -8651,6 +8651,7 @@ int x, y;
 		if(!Inhell && !Misotheism && u.ualign.type != A_VOID){
 			godlist[u.ualign.god].anger++;
 			gods_angry(u.ualign.god);
+			record_god_anger();
 		}
 		// Need to be careful with counts, since exponential math means that we can easily start overflowing stuff.
 		if(increment < TIMEOUT){

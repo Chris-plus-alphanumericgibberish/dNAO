@@ -1960,6 +1960,7 @@ domove()
 						if (rn2(4)) {
 							You_feel("guilty about losing your pet like this.");
 							godlist[u.ualign.god].anger++;
+							record_god_anger();
 							adjalign(-15);
 						}
 						/* you killed your pet by direct action.
