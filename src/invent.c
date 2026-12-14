@@ -7340,7 +7340,7 @@ int material;
 		count++;
 	if(usaddle && usaddle->obj_material == material && !uarmu && !uarm && !uarmc)
 		count++;
-	if(u.uentangled_oid && !uarmu && !uarm && !(uarm && arm_blocks_upper_body(uarm->otyp)) && entangle_material(&youmonst, material))
+	if(u.uentangled_oid && !uarmu && !(uarm && arm_blocks_upper_body(uarm->otyp)) && !uarmc && entangle_material(&youmonst, material))
 		count++;
 	if(ublindf && ublindf->obj_material == material)
 		count++;

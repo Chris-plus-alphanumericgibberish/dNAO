@@ -509,7 +509,21 @@ register int trouble;
 		    }
 		    goto decurse;
 	    case TROUBLE_UNUSEABLE_HANDS:
-			if(Straitjacketed){
+			if(u.uentangled_oid){
+				for(otmp = invent; otmp; otmp = otmp->nobj)
+					if(otmp->o_id == u.uentangled_oid)
+						break;
+				if(otmp){
+					pline("%s %s away from you.", The(xname(otmp)), otense(otmp, "fall"));
+					otmp->spe = 0;
+					freeinv(otmp);
+					dropy(otmp);
+				}
+				u.uentangled_oid = 0;
+				u.uentangled_otyp = 0;
+				break;
+			}
+			else if(Straitjacketed){
 				otmp = uarm;
 				goto decurse;
 			}

@@ -4089,6 +4089,7 @@ boolean *lostsome;
 		     * for obvious reasons.
 		     */
 		    if (!((obj->otyp == LOADSTONE && obj->cursed) ||
+			  (u.uentangled_oid && obj->o_id == u.uentangled_oid) ||
 			  obj == uamul || obj == uleft || obj == uright ||
 			  obj == ublindf || obj == uarm || obj == uarmc ||
 			  obj == uarmg || obj == ubelt || obj == uarmf ||

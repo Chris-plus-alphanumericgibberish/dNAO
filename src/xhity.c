@@ -23820,7 +23820,7 @@ movement_combos()
 	}
 
 	/* Monk Moves */
-	if ((Role_if(PM_MONK) || Role_if(PM_KENSEI)) && !Upolyd) {
+	if ((Role_if(PM_MONK) || Role_if(PM_KENSEI)) && !Upolyd && !u.uentangled_oid) {
 		int moveID = check_monk_move();
 		int move_cost = MOVE_STANDARD;
 		if (moveID != 0 && perform_monk_move(moveID, &move_cost)) {
@@ -23834,7 +23834,7 @@ movement_combos()
 		}
 	}
 	/* Expert Moves (lunges and knockback charges) */
-	if((!did_combo || (Role_if(PM_MONK) && uwep && is_monk_weapon(uwep)) || (Role_if(PM_KENSEI) && uwep && is_kensei_weapon(uwep))) && u.umoved && !flags.nopick && (multi >= 0)){
+	if((!did_combo || (Role_if(PM_MONK) && uwep && is_monk_weapon(uwep)) || (Role_if(PM_KENSEI) && uwep && is_kensei_weapon(uwep))) && u.umoved && !flags.nopick && (multi >= 0) && !u.uentangled_oid){
 		if (perform_expert_move()) {
 			nomul(0, NULL);
 			u.uattked = TRUE;
@@ -23854,7 +23854,12 @@ movement_combos()
 		u.did_move = FALSE;
 	}
 
-	if(u.dx || u.dy){
+	if(u.uentangled_oid){
+		/* struggling against bindings can't set up a combo */
+		u.prev_dir.x = 0;
+		u.prev_dir.y = 0;
+	}
+	else if(u.dx || u.dy){
 		/* build prev_dir */
 		u.prev_dir.x = u.dx;
 		u.prev_dir.y = u.dy;

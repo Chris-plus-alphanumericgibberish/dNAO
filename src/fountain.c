@@ -704,6 +704,10 @@ smithing_object(struct obj *obj)
 	boolean opropable = (obj->oclass == WEAPON_CLASS || is_weptool(obj) || obj->otyp == NIGHTMARE_S_BULLET_MOLD) && !is_ammo(obj);
 	boolean upgrade_gem_required;
 
+	if(Straitjacketed){
+		You("can't swing a hammer while your %s are bound!", makeplural(body_part(ARM)));
+		return;
+	}
 	if(is_lasersword_otyp(obj->otyp)){
 		pline("This device seems pretty indestructible; and, though clearly magical in nature, it is far too advanced for you to improve.");
 		return;
@@ -1720,6 +1724,10 @@ gdcb_manage_ingots(struct obj *blade)
 		pline("You need a smithing hammer to work on the blade.");
 		return;
 	}
+	if (Straitjacketed) {
+		You("can't swing a hammer while your %s are bound!", makeplural(body_part(ARM)));
+		return;
+	}
 
 	while (TRUE) {
 		has_inv_ingots = FALSE;
@@ -2015,6 +2023,8 @@ dipforge(struct obj *obj)
 			if (!rn2(4))
 				pline("You'll need a hammer to be able to break the chain.");
 			goto result;
+		} else if (Straitjacketed) {
+			You("can't swing a hammer while your %s are bound!", makeplural(body_part(ARM)));
 		} else if (uwep && is_hammer(uwep)) {
 			You("place the ball and chain inside the forge.");
 			pline("Raising your %s, you strike the chain...",

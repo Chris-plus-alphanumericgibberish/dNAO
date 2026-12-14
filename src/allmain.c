@@ -3380,7 +3380,7 @@ karemade:
 				cthulhu_mind_blast();
 			}
 			
-			if(u.uentangled_oid){ //Note: the normal speed calculations include important hunger modifiers, so just calculate speed then 0 it out if needed.
+			if(u.uentangled_oid){ //Per-turn effects of the entangling item, then a chance to slip free
 				entangle_effects(&youmonst);
 				uescape_entanglement();
 			}

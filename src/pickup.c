@@ -2415,6 +2415,9 @@ register struct obj *obj;
 		obj->bknown = 1;
 	      pline_The("stone%s won't leave your person.", plur(obj->quan));
 		return 0;
+	} else if (u.uentangled_oid && obj->o_id == u.uentangled_oid) {
+		pline("%s %s wrapped around you!", The(xname(obj)), otense(obj, "are"));
+		return 0;
 	} else if ((current_container->otyp == CRYSTAL_SKULL) && (
 		crystal_skull_overweight(current_container, obj)
 		|| obj->otyp == TREPHINATION_KIT

@@ -570,6 +570,12 @@ register const char *word;
 		obj->bknown = 1;
 		return(FALSE);
 	}
+	if (u.uentangled_oid && obj->o_id == u.uentangled_oid) {
+		if (*word)
+			pline("%s %s wrapped around you!", The(xname(obj)),
+				otense(obj, "are"));
+		return(FALSE);
+	}
 	if (obj->otyp == LEASH && obj->leashmon != 0) {
 		if (*word)
 			pline_The("leash is tied around your %s.",
