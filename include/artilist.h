@@ -7,8 +7,8 @@
 
 #include "macromagic.h"
 /* we need to set these *before* makedefs.c or else it won't be getting the right number of arguments */
-#define PROPS(...) {FIRST_TEN(dummy, ##__VA_ARGS__, 0,0,0,0,0,0,0,0,0,0)}
-#define FIRST_TEN(dummy, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, ...) a1, a2, a3, a4, a5, a6, a7, a8, a9, a10
+#define PROPS(...) {FIRST_FIFTEEN(dummy, ##__VA_ARGS__, 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0)}
+#define FIRST_FIFTEEN(dummy, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, ...) a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15
 
 #define NO_MONS()									 0,   0,   0,   0,   0,   0,   0,   0,   0,   0
 //#define MONS(mt, mfm, mft, mfb, mfg, mfr, mfv, mfw)		mt, mfm, mft, mff, mfb, mfg, mfr, mfv, mfw
@@ -3219,7 +3219,7 @@ A("The Platinum Dragon Plate",		SILVER_DRAGON_SCALE_MAIL,			(const char *)0,
 	A_NONE, NON_PM, NON_PM, TIER_S, (ARTG_NOGEN|ARTG_NOWISH),
 	NO_MONS(),
 	NO_ATTK(), NOFLAG,
-	PROPS(ANTIMAGIC, HOLY_FIRE_RES, COLD_RES, DISINT_RES, SHOCK_RES, SLEEP_RES, FREE_ACTION), NOFLAG,
+	PROPS(ANTIMAGIC, HOLY_FIRE_RES, COLD_RES, DISINT_RES, SHOCK_RES, SLEEP_RES, FREE_ACTION, HALLUC_RES, HALF_SPDAM), NOFLAG,
 	PROPS(), NOFLAG,
 	NOINVOKE, NOFLAG
 	),
@@ -3231,7 +3231,7 @@ A("The Chromatic Dragon Scales",	BLACK_DRAGON_SCALES,			(const char *)0,
 	A_NONE, NON_PM, NON_PM, TIER_S, (ARTG_NOGEN|ARTG_NOWISH),
 	NO_MONS(),
 	NO_ATTK(), NOFLAG,
-	PROPS(HELL_FIRE_RES, HELL_COLD_RES, DISINT_RES, HELL_SHOCK_RES, POISON_RES, SICK_RES, HELL_ACID_RES, STONE_RES), NOFLAG,
+	PROPS(HELL_FIRE_RES, HELL_COLD_RES, MAGICAL_BREATHING, SWIMMING, WATERPROOF, HELL_SHOCK_RES, FAST, POISON_RES, SICK_RES, HELL_ACID_RES, STONE_RES), NOFLAG,
 	PROPS(), NOFLAG,
 	NOINVOKE, NOFLAG
 	),

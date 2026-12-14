@@ -128,6 +128,12 @@ get_item_property_list(int *property_list, struct obj *obj, int otyp, int hide_u
 				j++;
 			}
 		}
+		// Chromatic Dragon Scales: wings like red scales/mail (not shield)
+		if (!got_prop && obj && cur_prop == FLYING
+			&& obj->oartifact == ART_CHROMATIC_DRAGON_SCALES
+			&& (Is_dragon_scales(obj) || Is_dragon_mail(obj))
+		)
+			got_prop = TRUE;
 
 		// from object properties
 		if (!got_prop && obj && !(hide_unknown && !obj->known) && !check_oprop(obj, OPROP_NONE)){

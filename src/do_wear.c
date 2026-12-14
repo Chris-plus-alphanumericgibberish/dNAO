@@ -1013,7 +1013,9 @@ Armor_on()
 		ABON(A_CHA) += 2;
 		flags.botl = 1;
 	}
-	else if(uarm->otyp == RED_DRAGON_SCALES || uarm->otyp == RED_DRAGON_SCALE_MAIL){
+	else if(uarm->otyp == RED_DRAGON_SCALES || uarm->otyp == RED_DRAGON_SCALE_MAIL
+		|| uarm->oartifact == ART_CHROMATIC_DRAGON_SCALES
+	){
 		if(!Blind)
 			pline("Wings of shimmering heat sprout from your back!");
 		else
@@ -1076,7 +1078,9 @@ Armor_off()
 	}
 	else Armor_gone_or_off_abon();
 
-	if(uarm->otyp == RED_DRAGON_SCALES || uarm->otyp == RED_DRAGON_SCALE_MAIL){
+	if(uarm->otyp == RED_DRAGON_SCALES || uarm->otyp == RED_DRAGON_SCALE_MAIL
+		|| uarm->oartifact == ART_CHROMATIC_DRAGON_SCALES
+	){
 		if(!Blind)
 			pline("The wings of heat wither and vanish.");
 		else

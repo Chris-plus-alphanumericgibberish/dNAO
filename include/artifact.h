@@ -282,7 +282,7 @@ struct artifact {
 	unsigned long aflags;	/* offensive artifact properties */
 
 	/* Worn */
-#define MAXARTPROP 10
+#define MAXARTPROP 15
 	uchar wprops[MAXARTPROP];	/* properties granted while wielded/worn */
 	unsigned long wflags;		/* special effect while wielding/wearing*/
 	/* Carried */

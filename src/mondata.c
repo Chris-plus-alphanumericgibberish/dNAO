@@ -3739,6 +3739,7 @@ struct monst *mon;
 		|| youracedata->mtyp == PM_GREEN_SLIME
 		|| youracedata->mtyp == PM_FLUX_SLIME
 		|| youracedata->mtyp == PM_RED_DRAGON
+		|| youracedata->mtyp == PM_CHROMATIC_DRAGON
 		|| is_rider(youracedata)
 		|| wearing_dragon_armor(mon, PM_RED_DRAGON)
 		|| (Race_if(PM_HALF_DRAGON) && flags.HDbreath == AD_FIRE && u.ulevel >= 15)
@@ -3749,6 +3750,7 @@ struct monst *mon;
 		|| mon->mtyp == PM_GREEN_SLIME
 		|| mon->mtyp == PM_FLUX_SLIME
 		|| mon->mtyp == PM_RED_DRAGON
+		|| mon->mtyp == PM_CHROMATIC_DRAGON
 		|| has_template(mon, SLIME_REMNANT)
 		|| is_rider(mon->data)
 		|| wearing_dragon_armor(mon, PM_RED_DRAGON)

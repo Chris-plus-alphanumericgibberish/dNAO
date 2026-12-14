@@ -17940,6 +17940,11 @@ struct monst *mtmp;
 	}
 	if (mtmp->mtyp == PM_PLATINUM_DRAGON){
 		give_mintrinsic(mtmp, FREE_ACTION);
+		give_mintrinsic(mtmp, HALLUC_RES);
+		give_mintrinsic(mtmp, HALF_SPDAM);
+	}
+	if (mtmp->mtyp == PM_CHROMATIC_DRAGON){
+		give_mintrinsic(mtmp, WATERPROOF);
 	}
 	if(mtmp->mtyp == PM_BLUE_DRAGON){
 		give_mintrinsic(mtmp, BLIND_RES);
