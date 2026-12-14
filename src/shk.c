@@ -7315,8 +7315,8 @@ d_weapon:
 		case 5:{
 			struct obj *robj = getobj(identify_types, "have repaired by the treesinger");
 			if(!robj) { continue; }
-			if(robj->obj_material != WOOD && robj->obj_material != CLOTH){
-				verbalize("I can only repair wood and cloth items.");
+			if(robj->obj_material != WOOD && robj->obj_material != CLOTH && robj->obj_material != VEGGY){
+				verbalize("I can only repair wood, cloth, and plant items.");
 				continue;
 			}
 			if(robj->oeroded == 0 && robj->oeroded2 == 0){
