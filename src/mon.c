@@ -2077,7 +2077,8 @@ movemon()
 		if(is_weeping(mtmp->data)){
 			if(mtmp->mvar3 && u.uevent.invoked){
 				mtmp->mvar3 = 0; //Quantum Lock status will be reset below.
-				m_initgrp(mtmp, 0, 0, 10);
+				if(!mtmp->mpeaceful)
+					m_initgrp(mtmp, 0, 0, 10);
 			}
 		} else if(mtmp->mtyp == PM_RAZORVINE && 
 				  mtmp->mhp == mtmp->mhpmax && 

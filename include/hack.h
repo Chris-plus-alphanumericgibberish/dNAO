@@ -291,6 +291,7 @@ struct hurtle_state {
 #define MM_FEMALE           0x00008000    /* make monster female */
 #define MM_EVEN_PARITY      0x00010000    /* force an unanchored diagonal_mover onto an even (x+y) square */
 #define MM_ODD_PARITY       0x00020000    /* force an unanchored diagonal_mover onto an odd (x+y) square */
+#define MM_PEACEFUL         0x00040000    /* monster is created peaceful */
 
 /* flags to control mksobj() et al */
 #define NO_MKOBJ_FLAGS	0x00	/* use this rather than plain 0 */

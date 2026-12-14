@@ -29,6 +29,9 @@ STATIC_DCL int FDECL(align_shift, (struct permonst *));
 #endif /* OVL0 */
 STATIC_DCL struct permonst * NDECL(roguemonst);
 STATIC_DCL boolean FDECL(wrong_elem_type, (struct permonst *));
+STATIC_DCL boolean NDECL(peacefuls_become_guecubu);
+STATIC_DCL boolean FDECL(retinue_peaceful, (struct monst *));
+STATIC_DCL int FDECL(retinue_mmflags, (struct monst *));
 STATIC_DCL void FDECL(m_initweap,(struct monst *, int, int, boolean, boolean, int));
 STATIC_DCL void FDECL(angel_initweap,(struct monst *, int, int, boolean));
 STATIC_DCL boolean FDECL(cha_angel_initinv,(struct monst *, int, int, boolean, boolean));
@@ -90,14 +93,14 @@ wrong_elem_type(ptr)
     return FALSE;
 }
 
+/* make a group just like mtmp; a peaceful mtmp gets a single peaceful copy */
 void
-m_initgrp(mtmp, x, y, n)	/* make a group just like mtmp */
-register struct monst *mtmp;
-register int x, y, n;
+m_initgrp(struct monst *mtmp, int x, int y, int n)
 {
 	coord mm;
 	int mndx;
-	register int cnt = rnd(n);
+	int cnt = rnd(n);
+	boolean peaceful;
 	struct monst *mon;
 	struct monst fakemon = {0};
 #if defined(__GNUC__) && (defined(HPUX) || defined(DGUX))
@@ -136,6 +139,9 @@ register int x, y, n;
 	if (cnt < 0) cnt = 1;
 	if (cnt > 10) cnt = 10;
 #endif
+	peaceful = mtmp->mpeaceful;
+	if (peaceful)
+		cnt = 1;
 
 	set_mon_data_core(&fakemon, mtmp->data, FALSE); /* set up for goodpos */
 	/* groupmates share the founder's parity, even though they don't exist yet. */
@@ -146,7 +152,7 @@ register int x, y, n;
 	mm.y = y;
 	mndx = monsndx(mtmp->data);
 	while(cnt--) {
-		if (peace_minded(mtmp) && 
+		if (!peaceful && peace_minded(mtmp) && 
 			!(is_auton(mtmp->data) && u.uevent.uaxus_foe)) continue;
 		/* Don't create groups of peaceful monsters since they'll get
 		 * in our way.  If the monster has a percentage chance so some
@@ -168,11 +174,11 @@ register int x, y, n;
 		if (enexto_mon(&mm, mm.x, mm.y, &fakemon)) {
 			/* exception to making monsters like the original: Yith are infiltrators, so only the original is Yith. */
 			if (mtmp->mtemplate != YITH)
-		    	mon = makemon_full(mtmp->data, mm.x, mm.y, MM_NOGROUP, mtmp->mtemplate, mtmp->mfaction);
+		    	mon = makemon_full(mtmp->data, mm.x, mm.y, MM_NOGROUP|(peaceful ? MM_PEACEFUL : 0), mtmp->mtemplate, mtmp->mfaction);
 			else
-				mon = makemon_full(mtmp->data, mm.x, mm.y, MM_NOGROUP, 0, -1);
+				mon = makemon_full(mtmp->data, mm.x, mm.y, MM_NOGROUP|(peaceful ? MM_PEACEFUL : 0), 0, -1);
 
-		    if (mon) {
+		    if (mon && !peaceful) {
 			    mon->mpeaceful = FALSE;
 			    mon->mavenge = 0;
 			    set_malign(mon);
@@ -191,6 +197,35 @@ register int x, y, n;
 		     */
 		}
 	}
+}
+
+/* TRUE if newly made monsters that would be peaceful become hostile GUECUBU instead */
+STATIC_OVL boolean
+peacefuls_become_guecubu(void)
+{
+	return Role_if(PM_KENSEI) && Race_if(PM_GITHZERAI) && In_endgame(&u.uz) && art_already_exists(ART_AMALGAMATED_SKIES);
+}
+
+/* TRUE if mtmp's retinue should be peaceful */
+STATIC_OVL boolean
+retinue_peaceful(struct monst *mtmp)
+{
+	if (u.uevent.uaxus_foe && is_auton(mtmp->data))
+		return FALSE;
+	return mtmp->mpeaceful;
+}
+
+/* makemon() flags giving a retinue member of mtmp the peacefulness of mtmp */
+STATIC_OVL int
+retinue_mmflags(struct monst *mtmp)
+{
+	if (retinue_peaceful(mtmp))
+		return MM_PEACEFUL;
+	if (peacefuls_become_guecubu() && mtmp->mtemplate == GUECUBU)
+		return MM_PEACEFUL;
+	if (u.uevent.uaxus_foe && is_auton(mtmp->data))
+		return NO_MM_FLAGS;
+	return MM_ANGRY;
 }
 
 void
@@ -15504,9 +15539,10 @@ int faction;
 	if(Race_if(PM_DROW) && in_mklev && Is_qstart(&u.uz) && 
 		(ptr->mtyp == PM_SPROW || ptr->mtyp == PM_DRIDER || ptr->mtyp == PM_CAVE_LIZARD || ptr->mtyp == PM_LARGE_CAVE_LIZARD)
 	) mtmp->mpeaceful = TRUE;
+	else if (mmflags & MM_PEACEFUL) mtmp->mpeaceful = TRUE;
 	else mtmp->mpeaceful = (mmflags & MM_ANGRY) ? FALSE : peace_minded(mtmp);
 
-	if(Role_if(PM_KENSEI) && Race_if(PM_GITHZERAI) && In_endgame(&u.uz) && art_already_exists(ART_AMALGAMATED_SKIES)){
+	if(peacefuls_become_guecubu()){
 		if(mtmp->mpeaceful){
 			mtmp->mpeaceful = FALSE;
 			set_template(mtmp, GUECUBU);
@@ -15550,37 +15586,37 @@ int faction;
 			if (mndx == PM_QUINON){
 				mtmp->movement = d(1,6);
 				if(mmflags & MM_BIGGROUP){
-					makemon_full(&mons[PM_TRITON], mtmp->mx, mtmp->my, MM_ADJACENTOK|MM_NOCOUNTBIRTH, template, faction);
-					for(num = rnd(6); num >= 0; num--) makemon_full(&mons[PM_DUTON], mtmp->mx, mtmp->my, MM_ADJACENTOK|MM_NOCOUNTBIRTH, template, faction);
-					tmpm = makemon_full(&mons[PM_MONOTON], mtmp->mx, mtmp->my, MM_ADJACENTOK|MM_NOCOUNTBIRTH, template, faction);
+					makemon_full(&mons[PM_TRITON], mtmp->mx, mtmp->my, MM_ADJACENTOK|retinue_mmflags(mtmp)|MM_NOCOUNTBIRTH, template, faction);
+					for(num = retinue_peaceful(mtmp) ? 1 : rnd(6); num >= 0; num--) makemon_full(&mons[PM_DUTON], mtmp->mx, mtmp->my, MM_ADJACENTOK|retinue_mmflags(mtmp)|MM_NOCOUNTBIRTH, template, faction);
+					tmpm = makemon_full(&mons[PM_MONOTON], mtmp->mx, mtmp->my, MM_ADJACENTOK|retinue_mmflags(mtmp)|MM_NOCOUNTBIRTH, template, faction);
 					if(tmpm) m_initlgrp(tmpm, mtmp->mx, mtmp->my);
 				}
-				makemon_full(&mons[PM_QUATON], mtmp->mx, mtmp->my, MM_ADJACENTOK|MM_NOCOUNTBIRTH, template, faction);
+				makemon_full(&mons[PM_QUATON], mtmp->mx, mtmp->my, MM_ADJACENTOK|retinue_mmflags(mtmp)|MM_NOCOUNTBIRTH, template, faction);
 			} else if (mndx == PM_QUATON){
 				mtmp->movement = d(1,7);
 				if(mmflags & MM_BIGGROUP){
-					for(num = rn1(6,5); num >= 0; num--) makemon_full(&mons[PM_MONOTON], mtmp->mx, mtmp->my, MM_ADJACENTOK|MM_NOCOUNTBIRTH, template, faction);
+					for(num = retinue_peaceful(mtmp) ? 5 : rn1(6,5); num >= 0; num--) makemon_full(&mons[PM_MONOTON], mtmp->mx, mtmp->my, MM_ADJACENTOK|retinue_mmflags(mtmp)|MM_NOCOUNTBIRTH, template, faction);
 				}
-				makemon_full(&mons[PM_TRITON], mtmp->mx, mtmp->my, MM_ADJACENTOK|MM_NOCOUNTBIRTH, template, faction);
+				makemon_full(&mons[PM_TRITON], mtmp->mx, mtmp->my, MM_ADJACENTOK|retinue_mmflags(mtmp)|MM_NOCOUNTBIRTH, template, faction);
 			} else if (mndx == PM_TRITON){
 				mtmp->movement = d(1,8);
 				if(mmflags & MM_BIGGROUP){
-					tmpm = makemon_full(&mons[PM_MONOTON], mtmp->mx, mtmp->my, MM_ADJACENTOK|MM_NOCOUNTBIRTH, template, faction);
+					tmpm = makemon_full(&mons[PM_MONOTON], mtmp->mx, mtmp->my, MM_ADJACENTOK|retinue_mmflags(mtmp)|MM_NOCOUNTBIRTH, template, faction);
 					if(tmpm) m_initlgrp(tmpm, mtmp->mx, mtmp->my);
 				}
-				makemon_full(&mons[PM_DUTON], mtmp->mx, mtmp->my, MM_ADJACENTOK|MM_NOCOUNTBIRTH, template, faction);
+				makemon_full(&mons[PM_DUTON], mtmp->mx, mtmp->my, MM_ADJACENTOK|retinue_mmflags(mtmp)|MM_NOCOUNTBIRTH, template, faction);
 			} else if (mndx == PM_DUTON){
 				mtmp->movement = d(1,9);
-				if((mmflags & MM_BIGGROUP) && rn2(2)){
-					tmpm = makemon_full(&mons[PM_MONOTON], mtmp->mx, mtmp->my, MM_ADJACENTOK|MM_NOCOUNTBIRTH, template, faction);
+				if((mmflags & MM_BIGGROUP) && !retinue_peaceful(mtmp) && rn2(2)){
+					tmpm = makemon_full(&mons[PM_MONOTON], mtmp->mx, mtmp->my, MM_ADJACENTOK|retinue_mmflags(mtmp)|MM_NOCOUNTBIRTH, template, faction);
 					if(tmpm) m_initsgrp(tmpm, mtmp->mx, mtmp->my);
 				}
-				else makemon_full(&mons[PM_MONOTON], mtmp->mx, mtmp->my, MM_ADJACENTOK|MM_NOCOUNTBIRTH, template, faction);
+				else makemon_full(&mons[PM_MONOTON], mtmp->mx, mtmp->my, MM_ADJACENTOK|retinue_mmflags(mtmp)|MM_NOCOUNTBIRTH, template, faction);
 			} else if (mndx == PM_MONOTON){
 				mtmp->movement = d(1,10);
 			} else if (mndx == PM_BEHOLDER){
 				if(mmflags & MM_BIGGROUP){
-					tmpm = makemon_full(&mons[PM_GAS_SPORE], mtmp->mx, mtmp->my, MM_ADJACENTOK|MM_NOCOUNTBIRTH, template, faction);
+					tmpm = makemon_full(&mons[PM_GAS_SPORE], mtmp->mx, mtmp->my, MM_ADJACENTOK|retinue_mmflags(mtmp)|MM_NOCOUNTBIRTH, template, faction);
 					if(tmpm) m_initsgrp(tmpm, mtmp->mx, mtmp->my);
 				}
 			}
@@ -15593,12 +15629,12 @@ int faction;
 		case S_IMP:
 			if(!(mmflags & MM_NOGROUP)){
 			if ((mmflags & MM_BIGGROUP) && mndx == PM_LEGION_DEVIL_SERGEANT){
-				for(num = 10; num > 0; num--) makemon_full(&mons[PM_LEGION_DEVIL_GRUNT], mtmp->mx, mtmp->my, MM_ADJACENTOK, template, faction);
-				for(num = 3; num > 0; num--) makemon_full(&mons[PM_LEGION_DEVIL_SOLDIER], mtmp->mx, mtmp->my, MM_ADJACENTOK, template, faction);
+				for(num = 10; num > 0; num--) makemon_full(&mons[PM_LEGION_DEVIL_GRUNT], mtmp->mx, mtmp->my, MM_ADJACENTOK|retinue_mmflags(mtmp), template, faction);
+				for(num = 3; num > 0; num--) makemon_full(&mons[PM_LEGION_DEVIL_SOLDIER], mtmp->mx, mtmp->my, MM_ADJACENTOK|retinue_mmflags(mtmp), template, faction);
 			} else if ((mmflags & MM_BIGGROUP) && mndx == PM_LEGION_DEVIL_CAPTAIN){
-				for(num = 20; num > 0; num--) makemon_full(&mons[PM_LEGION_DEVIL_GRUNT], mtmp->mx, mtmp->my, MM_ADJACENTOK, template, faction);
-				for(num = 8; num > 0; num--) makemon_full(&mons[PM_LEGION_DEVIL_SOLDIER], mtmp->mx, mtmp->my, MM_ADJACENTOK, template, faction);
-				for(num = 2; num > 0; num--) makemon_full(&mons[PM_LEGION_DEVIL_SERGEANT], mtmp->mx, mtmp->my, MM_ADJACENTOK, template, faction);
+				for(num = 20; num > 0; num--) makemon_full(&mons[PM_LEGION_DEVIL_GRUNT], mtmp->mx, mtmp->my, MM_ADJACENTOK|retinue_mmflags(mtmp), template, faction);
+				for(num = 8; num > 0; num--) makemon_full(&mons[PM_LEGION_DEVIL_SOLDIER], mtmp->mx, mtmp->my, MM_ADJACENTOK|retinue_mmflags(mtmp), template, faction);
+				for(num = 2; num > 0; num--) makemon_full(&mons[PM_LEGION_DEVIL_SERGEANT], mtmp->mx, mtmp->my, MM_ADJACENTOK|retinue_mmflags(mtmp), template, faction);
 			}
 			}
 		break;
@@ -15615,7 +15651,7 @@ int faction;
 				}
 			} else if(mtmp->mtyp == PM_ARCADIAN_AVENGER){
 				if(mmflags & MM_BIGGROUP){
-					tmpm = makemon_full(&mons[PM_ARCADIAN_AVENGER], mtmp->mx, mtmp->my, MM_ADJACENTOK|MM_NOCOUNTBIRTH, template, faction);
+					tmpm = makemon_full(&mons[PM_ARCADIAN_AVENGER], mtmp->mx, mtmp->my, MM_ADJACENTOK|retinue_mmflags(mtmp)|MM_NOCOUNTBIRTH, template, faction);
 					if(tmpm) m_initsgrp(tmpm, mtmp->mx, mtmp->my);
 				}
 			} else if(mndx == PM_KETO || mndx == PM_DRACAE_ELADRIN){ 
@@ -15650,8 +15686,8 @@ int faction;
 	    case S_GIANT:
 			if(!(mmflags & MM_NOGROUP)){
 				if ((mmflags & MM_BIGGROUP) && mndx == PM_DEEPEST_ONE){
-					for(num = rn1(3,3); num >= 0; num--) makemon_full(&mons[PM_DEEPER_ONE], mtmp->mx, mtmp->my, MM_ADJACENTOK, template, faction);
-					for(num = rn1(10,10); num >= 0; num--) makemon_full(&mons[PM_DEEP_ONE], mtmp->mx, mtmp->my, MM_ADJACENTOK, template, faction);
+					for(num = retinue_peaceful(mtmp) ? 3 : rn1(3,3); num >= 0; num--) makemon_full(&mons[PM_DEEPER_ONE], mtmp->mx, mtmp->my, MM_ADJACENTOK|retinue_mmflags(mtmp), template, faction);
+					for(num = retinue_peaceful(mtmp) ? 10 : rn1(10,10); num >= 0; num--) makemon_full(&mons[PM_DEEP_ONE], mtmp->mx, mtmp->my, MM_ADJACENTOK|retinue_mmflags(mtmp), template, faction);
 				}
 			}
 			if(mndx == PM_CYCLOPS){
@@ -15663,42 +15699,42 @@ int faction;
 			if(!(mmflags & MM_NOGROUP)){
 				if(mmflags & MM_BIGGROUP){
 					if (mndx == PM_DROW_MATRON){
-						tmpm = makemon_full(&mons[PM_HEDROW_WARRIOR], mtmp->mx, mtmp->my, MM_ADJACENTOK, template, faction);
+						tmpm = makemon_full(&mons[PM_HEDROW_WARRIOR], mtmp->mx, mtmp->my, MM_ADJACENTOK|retinue_mmflags(mtmp), template, faction);
 						if(tmpm) m_initlgrp(tmpm, mtmp->mx, mtmp->my);
 					} else if (mndx == PM_DROW_CAPTAIN){
-						tmpm = makemon_full(&mons[PM_HEDROW_WARRIOR], mtmp->mx, mtmp->my, MM_ADJACENTOK, template, faction);
+						tmpm = makemon_full(&mons[PM_HEDROW_WARRIOR], mtmp->mx, mtmp->my, MM_ADJACENTOK|retinue_mmflags(mtmp), template, faction);
 						if(tmpm) m_initsgrp(tmpm, mtmp->mx, mtmp->my);
 					} else if (mndx == PM_DOKKALFAR_ETERNAL_MATRIARCH){
 						if(Infuture){
-							tmpm = makemon_full(&mons[PM_EMBRACED_DROWESS], mtmp->mx, mtmp->my, MM_ADJACENTOK, template, faction);
+							tmpm = makemon_full(&mons[PM_EMBRACED_DROWESS], mtmp->mx, mtmp->my, MM_ADJACENTOK|retinue_mmflags(mtmp), template, faction);
 							if(tmpm) m_initsgrp(tmpm, mtmp->mx, mtmp->my);
-							tmpm = makemon_full(&mons[PM_MIND_FLAYER], mtmp->mx, mtmp->my, MM_ADJACENTOK, template, faction);
+							tmpm = makemon_full(&mons[PM_MIND_FLAYER], mtmp->mx, mtmp->my, MM_ADJACENTOK|retinue_mmflags(mtmp), template, faction);
 							if(tmpm) m_initsgrp(tmpm, mtmp->mx, mtmp->my);
-							tmpm = makemon_full(&mons[PM_EDDERKOP], mtmp->mx, mtmp->my, MM_ADJACENTOK, template, faction);
+							tmpm = makemon_full(&mons[PM_EDDERKOP], mtmp->mx, mtmp->my, MM_ADJACENTOK|retinue_mmflags(mtmp), template, faction);
 							if(tmpm) m_initlgrp(tmpm, mtmp->mx, mtmp->my);
-							tmpm = makemon_full(&mons[PM_HEDROW_ZOMBIE], mtmp->mx, mtmp->my, MM_ADJACENTOK, template, faction);
+							tmpm = makemon_full(&mons[PM_HEDROW_ZOMBIE], mtmp->mx, mtmp->my, MM_ADJACENTOK|retinue_mmflags(mtmp), template, faction);
 							if(tmpm) m_initlgrp(tmpm, mtmp->mx, mtmp->my);
-							tmpm = makemon_full(&mons[PM_DROW_MUMMY], mtmp->mx, mtmp->my, MM_ADJACENTOK, template, faction);
+							tmpm = makemon_full(&mons[PM_DROW_MUMMY], mtmp->mx, mtmp->my, MM_ADJACENTOK|retinue_mmflags(mtmp), template, faction);
 							if(tmpm) m_initlgrp(tmpm, mtmp->mx, mtmp->my);
 						} else {
-							tmpm = makemon_full(&mons[PM_DROW_MATRON], mtmp->mx, mtmp->my, MM_ADJACENTOK, template, faction);
+							tmpm = makemon_full(&mons[PM_DROW_MATRON], mtmp->mx, mtmp->my, MM_ADJACENTOK|retinue_mmflags(mtmp), template, faction);
 							if(tmpm) m_initsgrp(tmpm, mtmp->mx, mtmp->my);
-							tmpm = makemon_full(&mons[PM_HEDROW_WARRIOR], mtmp->mx, mtmp->my, MM_ADJACENTOK, template, faction);
+							tmpm = makemon_full(&mons[PM_HEDROW_WARRIOR], mtmp->mx, mtmp->my, MM_ADJACENTOK|retinue_mmflags(mtmp), template, faction);
 							if(tmpm) m_initlgrp(tmpm, mtmp->mx, mtmp->my);
-							tmpm = makemon_full(&mons[PM_DROW_MUMMY], mtmp->mx, mtmp->my, MM_ADJACENTOK, template, faction);
+							tmpm = makemon_full(&mons[PM_DROW_MUMMY], mtmp->mx, mtmp->my, MM_ADJACENTOK|retinue_mmflags(mtmp), template, faction);
 							if(tmpm) m_initlgrp(tmpm, mtmp->mx, mtmp->my);
-							tmpm = makemon_full(&mons[PM_HEDROW_ZOMBIE], mtmp->mx, mtmp->my, MM_ADJACENTOK, template, faction);
+							tmpm = makemon_full(&mons[PM_HEDROW_ZOMBIE], mtmp->mx, mtmp->my, MM_ADJACENTOK|retinue_mmflags(mtmp), template, faction);
 							if(tmpm) m_initlgrp(tmpm, mtmp->mx, mtmp->my);
 						}
 					} else if (mndx == PM_ELVENKING || mndx == PM_ELVENQUEEN){
-						for(num = rnd(2); num >= 0; num--) makemon_full(&mons[rn2(2) ? PM_ELF_LORD : PM_ELF_LADY], mtmp->mx, mtmp->my, MM_ADJACENTOK, template, faction);
-						for(num = rn1(6,3); num >= 0; num--) makemon_full(&mons[PM_GREY_ELF], mtmp->mx, mtmp->my, MM_ADJACENTOK, template, faction);
+						for(num = retinue_peaceful(mtmp) ? 1 : rnd(2); num >= 0; num--) makemon_full(&mons[rn2(2) ? PM_ELF_LORD : PM_ELF_LADY], mtmp->mx, mtmp->my, MM_ADJACENTOK|retinue_mmflags(mtmp), template, faction);
+						for(num = retinue_peaceful(mtmp) ? 3 : rn1(6,3); num >= 0; num--) makemon_full(&mons[PM_GREY_ELF], mtmp->mx, mtmp->my, MM_ADJACENTOK|retinue_mmflags(mtmp), template, faction);
 					} else if (mndx == PM_ALABASTER_ELF_ELDER){
-						if(rn2(2)){
-							tmpm = makemon_full(&mons[PM_ALABASTER_ELF_ELDER], mtmp->mx, mtmp->my, MM_ADJACENTOK, template, faction);
+						if(!retinue_peaceful(mtmp) && rn2(2)){
+							tmpm = makemon_full(&mons[PM_ALABASTER_ELF_ELDER], mtmp->mx, mtmp->my, MM_ADJACENTOK|retinue_mmflags(mtmp), template, faction);
 							if(tmpm) m_initsgrp(tmpm, mtmp->mx, mtmp->my);
 						}
-						tmpm = makemon_full(&mons[PM_ALABASTER_ELF], mtmp->mx, mtmp->my, MM_ADJACENTOK, template, faction);
+						tmpm = makemon_full(&mons[PM_ALABASTER_ELF], mtmp->mx, mtmp->my, MM_ADJACENTOK|retinue_mmflags(mtmp), template, faction);
 						if(tmpm) m_initlgrp(tmpm, mtmp->mx, mtmp->my);
 					} else if (mndx == PM_ELF && In_quest(&u.uz) && urole.neminum == PM_NECROMANCER) {
 						m_initlgrp(mtmp, mtmp->mx, mtmp->my);
@@ -15720,17 +15756,17 @@ int faction;
 			if(!(mmflags & MM_NOGROUP)){
 				if(mmflags & MM_BIGGROUP){
 					if (mndx == PM_DEEPER_ONE){
-						for(num = rn1(10,3); num >= 0; num--) makemon_full(&mons[PM_DEEP_ONE], mtmp->mx, mtmp->my, MM_ADJACENTOK, template, faction);
+						for(num = retinue_peaceful(mtmp) ? 3 : rn1(10,3); num >= 0; num--) makemon_full(&mons[PM_DEEP_ONE], mtmp->mx, mtmp->my, MM_ADJACENTOK|retinue_mmflags(mtmp), template, faction);
 					}
 					if (mndx == PM_DUERGAR_DEBILITATOR){
-						tmpm = makemon_full(&mons[PM_DUERGAR_STONEGUARD], mtmp->mx, mtmp->my, MM_ADJACENTOK, template, faction);
+						tmpm = makemon_full(&mons[PM_DUERGAR_STONEGUARD], mtmp->mx, mtmp->my, MM_ADJACENTOK|retinue_mmflags(mtmp), template, faction);
 						if(tmpm) m_initlgrp(tmpm, mtmp->mx, mtmp->my);
 					}
 					if(mndx == PM_GITHYANKI_KNIGHT){
 						m_initsgrp(mtmp, mtmp->mx, mtmp->my);
-						tmpm = makemon_full(&mons[PM_GITHYANKI_PIRATE], mtmp->mx, mtmp->my, MM_ADJACENTOK, template, faction);
+						tmpm = makemon_full(&mons[PM_GITHYANKI_PIRATE], mtmp->mx, mtmp->my, MM_ADJACENTOK|retinue_mmflags(mtmp), template, faction);
 						if(tmpm) m_initlgrp(tmpm, mtmp->mx, mtmp->my);
-						tmpm = makemon_full(&mons[PM_RED_DRAGON], mtmp->mx, mtmp->my, MM_ADJACENTOK, template, faction);
+						tmpm = makemon_full(&mons[PM_RED_DRAGON], mtmp->mx, mtmp->my, MM_ADJACENTOK|retinue_mmflags(mtmp), template, faction);
 						if(tmpm) m_initsgrp(tmpm, mtmp->mx, mtmp->my);
 					}
 					if(Infuture){
@@ -15738,7 +15774,7 @@ int faction;
 							m_initsgrp(mtmp, mtmp->mx, mtmp->my);
 						}
 						if (mndx == PM_MASTER_MIND_FLAYER){
-							for(num = d(2,3); num >= 0; num--) makemon_full(&mons[PM_MIND_FLAYER], mtmp->mx, mtmp->my, MM_ADJACENTOK|MM_NOGROUP, template, faction);
+							for(num = retinue_peaceful(mtmp) ? 2 : d(2,3); num >= 0; num--) makemon_full(&mons[PM_MIND_FLAYER], mtmp->mx, mtmp->my, MM_ADJACENTOK|retinue_mmflags(mtmp)|MM_NOGROUP, template, faction);
 						}
 					}
 				}
@@ -15747,23 +15783,23 @@ int faction;
 		case S_FUNGUS:
 			if(!(mmflags & MM_NOGROUP) && (mmflags & MM_BIGGROUP)){
 				if (mndx == PM_MIGO_QUEEN){
-					for(num = rn2(2)+1; num >= 0; num--) makemon_full(&mons[PM_MIGO_PHILOSOPHER], mtmp->mx, mtmp->my, MM_ADJACENTOK, template, faction);
-					for(num = rn2(3)+3; num >= 0; num--) makemon_full(&mons[PM_MIGO_SOLDIER], mtmp->mx, mtmp->my, MM_ADJACENTOK, template, faction);
-					for(num = rn2(5)+5; num >= 0; num--) makemon_full(&mons[PM_MIGO_WORKER], mtmp->mx, mtmp->my, MM_ADJACENTOK, template, faction);
+					for(num = retinue_peaceful(mtmp) ? 1 : rn2(2)+1; num >= 0; num--) makemon_full(&mons[PM_MIGO_PHILOSOPHER], mtmp->mx, mtmp->my, MM_ADJACENTOK|retinue_mmflags(mtmp), template, faction);
+					for(num = retinue_peaceful(mtmp) ? 3 : rn2(3)+3; num >= 0; num--) makemon_full(&mons[PM_MIGO_SOLDIER], mtmp->mx, mtmp->my, MM_ADJACENTOK|retinue_mmflags(mtmp), template, faction);
+					for(num = retinue_peaceful(mtmp) ? 5 : rn2(5)+5; num >= 0; num--) makemon_full(&mons[PM_MIGO_WORKER], mtmp->mx, mtmp->my, MM_ADJACENTOK|retinue_mmflags(mtmp), template, faction);
 
 				}
 				else if(mndx == PM_RUSTY_GRAY_MOLD){
-					tmpm = makemon_full(&mons[PM_VEGEPYGMY_SHAMAN], mtmp->mx, mtmp->my, MM_ADJACENTOK, template, faction);
+					tmpm = makemon_full(&mons[PM_VEGEPYGMY_SHAMAN], mtmp->mx, mtmp->my, MM_ADJACENTOK|retinue_mmflags(mtmp), template, faction);
 					if(tmpm) m_initsgrp(tmpm, mtmp->mx, mtmp->my);
-					tmpm = makemon_full(&mons[PM_VEGEPYGMY], mtmp->mx, mtmp->my, MM_ADJACENTOK, template, faction);
+					tmpm = makemon_full(&mons[PM_VEGEPYGMY], mtmp->mx, mtmp->my, MM_ADJACENTOK|retinue_mmflags(mtmp), template, faction);
 					if(tmpm) m_initlgrp(tmpm, mtmp->mx, mtmp->my);
 				}
 				else if(mndx == PM_GRAY_FUNGAL_TOWER){
-					tmpm = makemon_full(&mons[PM_RUSTY_GRAY_MOLD], mtmp->mx, mtmp->my, MM_ADJACENTOK, template, faction);
+					tmpm = makemon_full(&mons[PM_RUSTY_GRAY_MOLD], mtmp->mx, mtmp->my, MM_ADJACENTOK|retinue_mmflags(mtmp), template, faction);
 					if(tmpm) m_initsgrp(tmpm, mtmp->mx, mtmp->my);
-					tmpm = makemon_full(&mons[PM_VEGEPYGMY_SHAMAN], mtmp->mx, mtmp->my, MM_ADJACENTOK, template, faction);
+					tmpm = makemon_full(&mons[PM_VEGEPYGMY_SHAMAN], mtmp->mx, mtmp->my, MM_ADJACENTOK|retinue_mmflags(mtmp), template, faction);
 					if(tmpm) m_initlgrp(tmpm, mtmp->mx, mtmp->my);
-					tmpm = makemon_full(&mons[PM_VEGEPYGMY], mtmp->mx, mtmp->my, MM_ADJACENTOK, template, faction);
+					tmpm = makemon_full(&mons[PM_VEGEPYGMY], mtmp->mx, mtmp->my, MM_ADJACENTOK|retinue_mmflags(mtmp), template, faction);
 					if(tmpm) m_initlgrp(tmpm, mtmp->mx, mtmp->my);
 				}
 			}
@@ -15775,7 +15811,7 @@ int faction;
 		case S_GREMLIN:
 			if(!(mmflags & MM_NOGROUP) && (mmflags & MM_BIGGROUP)){
 				if(mndx == PM_VEGEPYGMY_SHAMAN){
-					tmpm = makemon_full(&mons[PM_VEGEPYGMY], mtmp->mx, mtmp->my, MM_ADJACENTOK, template, faction);
+					tmpm = makemon_full(&mons[PM_VEGEPYGMY], mtmp->mx, mtmp->my, MM_ADJACENTOK|retinue_mmflags(mtmp), template, faction);
 					if(tmpm) m_initlgrp(tmpm, mtmp->mx, mtmp->my);
 				}
 			}
@@ -15888,7 +15924,7 @@ int faction;
 		case S_TRAPPER:
 			if(!(mmflags & MM_NOGROUP)){
 				if(mndx==PM_METROID_QUEEN) 
-					if(mmflags & MM_BIGGROUP) for(num = 6; num >= 0; num--) makemon_full(&mons[PM_METROID], mtmp->mx, mtmp->my, MM_ADJACENTOK, template, faction);
+					if(mmflags & MM_BIGGROUP) for(num = 6; num >= 0; num--) makemon_full(&mons[PM_METROID], mtmp->mx, mtmp->my, MM_ADJACENTOK|retinue_mmflags(mtmp), template, faction);
 					// if(mmflags & MM_BIGGROUP) for(num = 6; num >= 0; num--) makemon_full(&mons[PM_BABY_METROID], mtmp->mx, mtmp->my, MM_ADJACENTOK, template, faction);
 					// else for(num = 6; num >= 0; num--) makemon_full(&mons[PM_METROID], mtmp->mx, mtmp->my, MM_ADJACENTOK, template, faction);
 			}
@@ -15960,7 +15996,7 @@ int faction;
 			}
 			if(!(mmflags & MM_NOGROUP) && mndx == PM_CARCOSAN_COURTIER){
 				if (mmflags & MM_BIGGROUP){
-					for(num = rn1(5,5); num >= 0; num--) makemon_full(&mons[PM_CARCOSAN_COURTIER], mtmp->mx, mtmp->my, MM_ADJACENTOK, template, faction);
+					for(num = retinue_peaceful(mtmp) ? 5 : rn1(5,5); num >= 0; num--) makemon_full(&mons[PM_CARCOSAN_COURTIER], mtmp->mx, mtmp->my, MM_ADJACENTOK|retinue_mmflags(mtmp), template, faction);
 				}
 			}
 		break;
@@ -15972,22 +16008,22 @@ int faction;
 			}
 			if(!(mmflags & MM_NOGROUP)){
 			if ((mmflags & MM_BIGGROUP) && mndx == PM_ORC_CAPTAIN){
-				for(num = rn1(10,3); num >= 0; num--) makemon_full(rn2(3) ? &mons[PM_HILL_ORC] : &mons[PM_MORDOR_ORC], mtmp->mx, mtmp->my, MM_ADJACENTOK, template, faction);
+				for(num = retinue_peaceful(mtmp) ? 3 : rn1(10,3); num >= 0; num--) makemon_full(rn2(3) ? &mons[PM_HILL_ORC] : &mons[PM_MORDOR_ORC], mtmp->mx, mtmp->my, MM_ADJACENTOK|retinue_mmflags(mtmp), template, faction);
 			}
 			if ((mmflags & MM_BIGGROUP) && mndx == PM_URUK_CAPTAIN){
-				for(num = rn1(10,3); num >= 0; num--) makemon_full(&mons[PM_URUK_HAI], mtmp->mx, mtmp->my, MM_ADJACENTOK, template, faction);
+				for(num = retinue_peaceful(mtmp) ? 3 : rn1(10,3); num >= 0; num--) makemon_full(&mons[PM_URUK_HAI], mtmp->mx, mtmp->my, MM_ADJACENTOK|retinue_mmflags(mtmp), template, faction);
 			}
 			if ((mmflags & MM_BIGGROUP) && mndx == PM_ORC_SHAMAN){
-				for(num = rnd(3); num >= 0; num--) makemon_full(&mons[PM_HILL_ORC], mtmp->mx, mtmp->my, MM_ADJACENTOK, template, faction);
+				for(num = retinue_peaceful(mtmp) ? 1 : rnd(3); num >= 0; num--) makemon_full(&mons[PM_HILL_ORC], mtmp->mx, mtmp->my, MM_ADJACENTOK|retinue_mmflags(mtmp), template, faction);
 			}
 			if ((mmflags & MM_BIGGROUP) && mndx == PM_MORDOR_MARSHAL){
-				for(num = rn1(10,3); num >= 0; num--) makemon_full(rn2(3) ? &mons[PM_MORDOR_ORC] : &mons[PM_MORDOR_ORC_ELITE], mtmp->mx, mtmp->my, MM_ADJACENTOK, template, faction);
+				for(num = retinue_peaceful(mtmp) ? 3 : rn1(10,3); num >= 0; num--) makemon_full(rn2(3) ? &mons[PM_MORDOR_ORC] : &mons[PM_MORDOR_ORC_ELITE], mtmp->mx, mtmp->my, MM_ADJACENTOK|retinue_mmflags(mtmp), template, faction);
 			}
 			if ((mmflags & MM_BIGGROUP) && mndx == PM_MORDOR_SHAMAN){
-				for(num = rnd(3); num >= 0; num--) makemon_full(&mons[PM_MORDOR_ORC_ELITE], mtmp->mx, mtmp->my, MM_ADJACENTOK, template, faction);
+				for(num = retinue_peaceful(mtmp) ? 1 : rnd(3); num >= 0; num--) makemon_full(&mons[PM_MORDOR_ORC_ELITE], mtmp->mx, mtmp->my, MM_ADJACENTOK|retinue_mmflags(mtmp), template, faction);
 			}
 			if ((mmflags & MM_BIGGROUP) && mndx == PM_ORC_OF_THE_AGES_OF_STARS){
-				for(num = rn1(10,3); num >= 0; num--) makemon_full(&mons[PM_ANGBAND_ORC], mtmp->mx, mtmp->my, MM_ADJACENTOK, template, faction);
+				for(num = retinue_peaceful(mtmp) ? 3 : rn1(10,3); num >= 0; num--) makemon_full(&mons[PM_ANGBAND_ORC], mtmp->mx, mtmp->my, MM_ADJACENTOK|retinue_mmflags(mtmp), template, faction);
 			}
 			}
 		break;
@@ -16003,14 +16039,14 @@ int faction;
 		case S_UMBER:
 			if(mndx == PM_ELDER_CHUUL){
 				if(!(mmflags & MM_NOGROUP)){
-					for(num = d(2,3); num >= 0; num--)
-						makemon_full(&mons[PM_CHUUL], mtmp->mx, mtmp->my, MM_ADJACENTOK, template, faction);
+					for(num = retinue_peaceful(mtmp) ? 2 : d(2,3); num >= 0; num--)
+						makemon_full(&mons[PM_CHUUL], mtmp->mx, mtmp->my, MM_ADJACENTOK|retinue_mmflags(mtmp), template, faction);
 				}
 			}
 			else if(mndx == PM_PARASITIC_WALL_HUGGER){
 				if(!(mmflags & MM_NOGROUP)){
-					for(num = d(3,2); num >= 0; num--)
-						makemon_full(&mons[PM_PARASITIZED_KNIGHT], mtmp->mx, mtmp->my, MM_ADJACENTOK, template, faction);
+					for(num = retinue_peaceful(mtmp) ? 3 : d(3,2); num >= 0; num--)
+						makemon_full(&mons[PM_PARASITIZED_KNIGHT], mtmp->mx, mtmp->my, MM_ADJACENTOK|retinue_mmflags(mtmp), template, faction);
 				}
 			}
 			else if(mndx == PM_UVUUDAUM){
@@ -16049,9 +16085,9 @@ int faction;
 			    mon_adjust_speed(mtmp, 2, (struct obj *)0, FALSE);
 
 			if (mndx == PM_CHIROPTERAN && (mmflags & MM_BIGGROUP) && !(mmflags & MM_NOGROUP)) {
-				tmpm = makemon_full(&mons[PM_WARBAT], mtmp->mx, mtmp->my, MM_ADJACENTOK, template, faction);
-				if(tmpm && !rn2(3)) m_initlgrp(tmpm, mtmp->mx, mtmp->my);
-				tmpm = makemon_full(&mons[PM_BATTLE_BAT], mtmp->mx, mtmp->my, MM_ADJACENTOK, template, faction);
+				tmpm = makemon_full(&mons[PM_WARBAT], mtmp->mx, mtmp->my, MM_ADJACENTOK|retinue_mmflags(mtmp), template, faction);
+				if(tmpm && !retinue_peaceful(mtmp) && !rn2(3)) m_initlgrp(tmpm, mtmp->mx, mtmp->my);
+				tmpm = makemon_full(&mons[PM_BATTLE_BAT], mtmp->mx, mtmp->my, MM_ADJACENTOK|retinue_mmflags(mtmp), template, faction);
 				if(tmpm) m_initlgrp(tmpm, mtmp->mx, mtmp->my);
 			}
 		break;
@@ -16059,10 +16095,10 @@ int faction;
 			if(mndx == PM_GROVE_GUARDIAN){
 				if(!(mmflags & MM_NOGROUP)){
 					if (mmflags & MM_BIGGROUP){
-						if(!rn2(10)) makemon_full(&mons[rn2(2) ? PM_ELVENKING : PM_ELVENQUEEN], mtmp->mx, mtmp->my, MM_ADJACENTOK, template, faction);
-						if(rn2(4)) makemon_full(&mons[rn2(2) ? PM_ELF_LORD : PM_ELF_LADY], mtmp->mx, mtmp->my, MM_ADJACENTOK, template, faction);
-						for(num = rn2(5); num >= 0; num--) makemon_full(&mons[PM_GREY_ELF], mtmp->mx, mtmp->my, MM_ADJACENTOK, template, faction);
-						for(num = d(2,4); num >= 0; num--) makemon_full(&mons[PM_WOODLAND_ELF], mtmp->mx, mtmp->my, MM_ADJACENTOK, template, faction);
+						if(!retinue_peaceful(mtmp) && !rn2(10)) makemon_full(&mons[rn2(2) ? PM_ELVENKING : PM_ELVENQUEEN], mtmp->mx, mtmp->my, MM_ADJACENTOK|retinue_mmflags(mtmp), template, faction);
+						if(!retinue_peaceful(mtmp) && rn2(4)) makemon_full(&mons[rn2(2) ? PM_ELF_LORD : PM_ELF_LADY], mtmp->mx, mtmp->my, MM_ADJACENTOK|retinue_mmflags(mtmp), template, faction);
+						for(num = retinue_peaceful(mtmp) ? 0 : rn2(5); num >= 0; num--) makemon_full(&mons[PM_GREY_ELF], mtmp->mx, mtmp->my, MM_ADJACENTOK|retinue_mmflags(mtmp), template, faction);
+						for(num = retinue_peaceful(mtmp) ? 2 : d(2,4); num >= 0; num--) makemon_full(&mons[PM_WOODLAND_ELF], mtmp->mx, mtmp->my, MM_ADJACENTOK|retinue_mmflags(mtmp), template, faction);
 					}
 				}
 			}
@@ -16218,13 +16254,13 @@ int faction;
 					if (mndx == PM_SEA_PRIEST){
 						/* keep the retinue in the priest's own world */
 						unsigned parity_flag = (mtmp->mvar1_seaParity == 2) ? MM_ODD_PARITY : MM_EVEN_PARITY;
-						for(num = rn1(10,3); num >= 0; num--) makemon_full(&mons[PM_SEA_RAIDER], mtmp->mx, mtmp->my, MM_ADJACENTOK|parity_flag, template, faction);
+						for(num = retinue_peaceful(mtmp) ? 3 : rn1(10,3); num >= 0; num--) makemon_full(&mons[PM_SEA_RAIDER], mtmp->mx, mtmp->my, MM_ADJACENTOK|retinue_mmflags(mtmp)|parity_flag, template, faction);
 					}
 				}
 			}
 		break;
 	}
-	if (mtmp->mtemplate == ZOMBIFIED && (mmflags & MM_BIGGROUP)) {
+	if (mtmp->mtemplate == ZOMBIFIED && (mmflags & MM_BIGGROUP) && !mtmp->mpeaceful) {
 		/* zombies get a group, with size dependent on how nasty the monster is for the current floor */
 		int groupsz = max(2, min(12, 3*level_difficulty()/(monstr[ptr->mtyp]+2)));
 		m_initgrp(mtmp, mtmp->mx, mtmp->my, groupsz);
@@ -16347,7 +16383,7 @@ int faction;
 	if(u.uevent.uaxus_foe && (mndx <= PM_QUINON && mndx >= PM_MONOTON)){
 		mtmp->mpeaceful = mtmp->mtame = FALSE;
 	}
-	if(mmflags & MM_BIGGROUP) {
+	if((mmflags & MM_BIGGROUP) && !mtmp->mpeaceful) {
 	    if ((ptr->geno & G_SGROUP) && rn2(2)) {
 			m_initsgrp(mtmp, mtmp->mx, mtmp->my);
 	    } else if (ptr->geno & G_LGROUP) {
