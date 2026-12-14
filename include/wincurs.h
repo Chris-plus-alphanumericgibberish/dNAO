@@ -276,10 +276,6 @@ extern void curses_create_main_windows(void);
 
 extern void curses_init_nhcolors(void);
 
-extern void curses_choose_character(void);
-
-extern int curses_character_dialog(const char** choices, const char *prompt);
-
 extern void curses_init_options(void);
 
 extern void curses_display_splash_window(void);

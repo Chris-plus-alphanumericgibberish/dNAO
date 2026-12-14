@@ -2270,11 +2270,6 @@ u_init()
 		knows_object(IMPERIAL_ELVEN_ARMOR);
 		knows_object(IMPERIAL_ELVEN_GAUNTLETS);
 		knows_object(IMPERIAL_ELVEN_HELM);
-		if(Race_if(PM_DWARF)){
-			u.ualign.type = A_CHAOTIC;
-			u.ualign.god = u.ugodbase[UGOD_CURRENT] = u.ugodbase[UGOD_ORIGINAL] = align_to_god(u.ualign.type);
-			flags.initalign = INITALIGN_CHAOTIC;
-		}
 		if(Race_if(PM_ANDROID)){
 			skill_init(Skill_Droid_Ana);
 			u.umartial = TRUE;
@@ -2314,11 +2309,6 @@ u_init()
 		if(RACE_IF_DROW){
 			BlackTorches[0].trquan = 6;
 			ini_inv(BlackTorches);
-		}
-		if(Race_if(PM_CLOCKWORK_AUTOMATON)){
-			u.ualign.type = A_LAWFUL;
-			u.ualign.god = u.ugodbase[UGOD_CURRENT] = u.ugodbase[UGOD_ORIGINAL] = align_to_god(u.ualign.type);
-			flags.initalign = INITALIGN_LAWFUL;
 		}
 		/* This depends on the order in objects.c */
 		for (i = WHISTLE; i <= DRUM_OF_EARTHQUAKE; i++)
@@ -2379,10 +2369,6 @@ u_init()
 			knows_object(SPE_HEALING);
 			knows_object(SPE_FORCE_BOLT);
 		}
-		/* Override racial alignment */
-		u.ualign.type = A_VOID;
-		u.ualign.god = u.ugodbase[UGOD_CURRENT] = u.ugodbase[UGOD_ORIGINAL] = GOD_THE_VOID;
-		flags.initalign = INITALIGN_VOID;
 		u.hod += 10;  /*One transgression is all it takes*/
 		u.gevurah += 5; /*One resurection or two rehumanizations is all it takes*/
 		u.daat += 8;
@@ -2406,10 +2392,6 @@ u_init()
 			u.uen = 600;
 		}
 		else u.uhunger = 200;
-    	/* Override racial alignment */
-		u.ualign.type = A_CHAOTIC;
-		u.ualign.god = u.ugodbase[UGOD_CURRENT] = u.ugodbase[UGOD_ORIGINAL] = align_to_god(u.ualign.type);
-		flags.initalign = INITALIGN_CHAOTIC;
         break;
 #endif	/* CONVICT */
 	case PM_MADMAN:
@@ -3056,11 +3038,6 @@ u_init()
 			HTelepat |= FROMOUTSIDE;
 			skill_add(Skill_Elf_Ana);
 		}
-		if(Role_if(PM_HEALER)){
-			u.ualign.type = A_NEUTRAL;
-			u.ualign.god = u.ugodbase[UGOD_CURRENT] = u.ugodbase[UGOD_ORIGINAL] = align_to_god(u.ualign.type);
-			flags.initalign = INITALIGN_NEUTRAL;
-		}
 	    /* Elves can recognize all elvish objects */
 		if(!Role_if(PM_MADMAN)){ /*Madmen have been amnesticized*/
 			knows_object(ELVEN_SHORT_SWORD);
@@ -3095,36 +3072,16 @@ u_init()
 		/*Drow can put a lot of practice into using their rings*/
 		skill_add(Skill_Drow_Unarmed);
 		
-		if(Role_if(PM_NOBLEMAN)){
-			if(!flags.female){
-				/* Males are neutral */
-				u.ualign.type = A_NEUTRAL;
-				u.ualign.god = u.ugodbase[UGOD_CURRENT] = u.ugodbase[UGOD_ORIGINAL] = align_to_god(u.ualign.type);
-				flags.initalign = INITALIGN_NEUTRAL;
-			}
-		} else if(Role_if(PM_ANACHRONONAUT)){
+		if(Role_if(PM_ANACHRONONAUT)){
 			u.umartial = TRUE;
-		} else if(Role_if(PM_KENSEI)){
-			/* Both are actually neutral for now */
-			/*  Need a viperwhip kit and menu for picking it */
-			u.ualign.type = A_NEUTRAL;
-			u.ualign.god = u.ugodbase[UGOD_CURRENT] = u.ugodbase[UGOD_ORIGINAL] = align_to_god(u.ualign.type);
-			flags.initalign = INITALIGN_NEUTRAL;
 		} else if(Role_if(PM_HEALER)){
-			u.ualign.type = A_NEUTRAL;
-			u.ualign.god = u.ugodbase[UGOD_CURRENT] = u.ugodbase[UGOD_ORIGINAL] = align_to_god(u.ualign.type);
-			flags.initalign = INITALIGN_NEUTRAL;
 			if (!u.uroleplay.pauper)
 				change_luck(-10);
-		} else if(!Role_if(PM_EXILE) && !Role_if(PM_CONVICT)){
+		} else if(!Role_if(PM_NOBLEMAN) && !Role_if(PM_KENSEI)
+			&& !Role_if(PM_EXILE) && !Role_if(PM_CONVICT)
+		){
 			if(!Role_if(PM_MADMAN))
 				ini_inv(DrovenCloak);
-			if(!flags.female){
-				/* Males are neutral */
-				u.ualign.type = A_NEUTRAL;
-				u.ualign.god = u.ugodbase[UGOD_CURRENT] = u.ugodbase[UGOD_ORIGINAL] = align_to_god(u.ualign.type);
-				flags.initalign = INITALIGN_NEUTRAL;
-			}
 		}
 	    /* Drow can recognize all droven objects */
 		if(!Role_if(PM_MADMAN)){ /*Madmen have been amnesticized*/

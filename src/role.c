@@ -1295,15 +1295,80 @@ pm2role(tpm)
 }
 
 
-boolean
-validrace(rolenum, racenum)
-	int rolenum, racenum;
+/* number of entries in aligns[], including the never-selectable ones */
+#define NUM_ALIGNS	SIZE(aligns)
+#define ALIGN_BIT(i)	(1 << (i))
+
+/* Alignments (bit i for aligns[i]) open to a starting character of the given
+ * role, race, and gender, which must all be valid. */
+STATIC_OVL int
+character_align_mask(int rolenum, int racenum, int gendnum)
 {
-	/* Assumes validrole */
-	return (racenum >= 0 && racenum < SIZE(races)-1 &&
-		(roles[rolenum].marace & races[racenum].race_code));
+	int role = roles[rolenum].malenum, race = races[racenum].malenum;
+	int i, mask = 0;
+
+	if (role == PM_EXILE)
+		return ALIGN_BIT(INITALIGN_VOID);
+#ifdef CONVICT
+	if (role == PM_CONVICT)
+		return ALIGN_BIT(INITALIGN_CHAOTIC);
+#endif
+	if (role == PM_ANACHRONONAUT && race == PM_DWARF)
+		return ALIGN_BIT(INITALIGN_CHAOTIC);
+#ifdef BARD
+	if (role == PM_BARD && race == PM_CLOCKWORK_AUTOMATON)
+		return ALIGN_BIT(INITALIGN_LAWFUL);
+#endif
+	if (role == PM_HEALER && race == PM_ELF)
+		return ALIGN_BIT(INITALIGN_NEUTRAL);
+	if ((race == PM_DROW || race == PM_DRIDER)
+	    && role != PM_SAMURAI && role != PM_ANACHRONONAUT
+	) {
+		/* Kensei: neutral for now; needs a viperwhip kit */
+		if (role == PM_KENSEI || role == PM_HEALER || gendnum == 0)
+			return ALIGN_BIT(INITALIGN_NEUTRAL);
+	}
+
+	for (i = 0; i < ROLE_ALIGNS; i++)
+		if (roles[rolenum].allow & races[racenum].allow & aligns[i].allow & ROLE_ALIGNMASK)
+			mask |= ALIGN_BIT(i);
+	return mask;
 }
 
+/* Can a legal starting character have this role, race, gender, and alignment?
+ * Any of the four may be out of range (e.g. ROLE_NONE) to leave it open. */
+STATIC_OVL boolean
+character_possible(int rolenum, int racenum, int gendnum, int alignnum)
+{
+	int nroles = SIZE(roles) - 1, nraces = SIZE(races) - 1;
+	int ro, ra, ge, al, mask;
+
+#define FACET_LO(v, n)	(((v) >= 0 && (v) < (n)) ? (v) : 0)
+#define FACET_HI(v, n)	(((v) >= 0 && (v) < (n)) ? (v) + 1 : (n))
+	for (ro = FACET_LO(rolenum, nroles); ro < FACET_HI(rolenum, nroles); ro++)
+		for (ra = FACET_LO(racenum, nraces); ra < FACET_HI(racenum, nraces); ra++) {
+			if (!(roles[ro].marace & races[ra].race_code))
+				continue;
+			for (ge = FACET_LO(gendnum, ROLE_GENDERS); ge < FACET_HI(gendnum, ROLE_GENDERS); ge++) {
+				if (!(roles[ro].allow & races[ra].allow & genders[ge].allow & ROLE_GENDMASK))
+					continue;
+				mask = character_align_mask(ro, ra, ge);
+				for (al = FACET_LO(alignnum, NUM_ALIGNS); al < FACET_HI(alignnum, NUM_ALIGNS); al++)
+					if (mask & ALIGN_BIT(al))
+						return TRUE;
+			}
+		}
+#undef FACET_LO
+#undef FACET_HI
+	return FALSE;
+}
+
+boolean
+validrace(int rolenum, int racenum)
+{
+	return (racenum >= 0 && racenum < SIZE(races) - 1
+		&& character_possible(rolenum, racenum, ROLE_NONE, ROLE_NONE));
+}
 
 boolean
 validdescendant(rolenum)
@@ -1320,29 +1385,21 @@ validdescendant(rolenum)
 
 
 int
-randrace(rolenum)
-	int rolenum;
+randrace(int rolenum)
 {
 	int i, n = 0;
 
-	/* Count the number of valid races */
 	for (i = 0; races[i].noun; i++)
-	    if (roles[rolenum].marace & races[i].race_code)
-	    	n++;
-
-	/* Pick a random race */
-	/* Use a factor of 100 in case of bad random number generators */
-	if (n) n = rn2(n*100)/100;
+		if (validrace(rolenum, i))
+			n++;
+	if (!n)		/* this role has no permitted races? */
+		return rn2(SIZE(races) - 1);
+	n = rn2(n);
 	for (i = 0; races[i].noun; i++)
-	    if (roles[rolenum].marace & races[i].race_code) {
-	    	if (n) n--;
-	    	else return (i);
-	    }
-
-	/* This role has no permitted races? */
-	return (rn2(SIZE(races)-1));
+		if (validrace(rolenum, i) && !n--)
+			break;
+	return i;
 }
-
 
 int
 str2race(str)
@@ -1375,41 +1432,28 @@ str2race(str)
 
 
 boolean
-validgend(rolenum, racenum, gendnum)
-	int rolenum, racenum, gendnum;
+validgend(int rolenum, int racenum, int gendnum)
 {
-	/* Assumes validrole and validrace */
-	return (gendnum >= 0 && gendnum < ROLE_GENDERS &&
-		(roles[rolenum].allow & races[racenum].allow &
-		 genders[gendnum].allow & ROLE_GENDMASK));
+	return (gendnum >= 0 && gendnum < ROLE_GENDERS
+		&& character_possible(rolenum, racenum, gendnum, ROLE_NONE));
 }
 
-
 int
-randgend(rolenum, racenum)
-	int rolenum, racenum;
+randgend(int rolenum, int racenum)
 {
 	int i, n = 0;
 
-	/* Count the number of valid genders */
 	for (i = 0; i < ROLE_GENDERS; i++)
-	    if (roles[rolenum].allow & races[racenum].allow &
-	    		genders[i].allow & ROLE_GENDMASK)
-	    	n++;
-
-	/* Pick a random gender */
-	if (n) n = rn2(n);
+		if (validgend(rolenum, racenum, i))
+			n++;
+	if (!n)		/* this role/race has no permitted genders? */
+		return rn2(ROLE_GENDERS);
+	n = rn2(n);
 	for (i = 0; i < ROLE_GENDERS; i++)
-	    if (roles[rolenum].allow & races[racenum].allow &
-	    		genders[i].allow & ROLE_GENDMASK) {
-	    	if (n) n--;
-	    	else return (i);
-	    }
-
-	/* This role/race has no permitted genders? */
-	return (rn2(ROLE_GENDERS));
+		if (validgend(rolenum, racenum, i) && !n--)
+			break;
+	return i;
 }
-
 
 int
 str2gend(str)
@@ -1439,55 +1483,29 @@ str2gend(str)
 	return ROLE_NONE;
 }
 
-/* I TRIED to add forced alignments in a non-hacky manner, but SOMETHING SOMEWHERE nullpointers if the
-	Role struct changes lengths, gdb was no help, and I'm tired of screwing with it.  */
 boolean
-validalign(rolenum, racenum, alignnum)
-	int rolenum, racenum, alignnum;
+validalign(int rolenum, int racenum, int alignnum)
 {
-	/* Assumes validrole and validrace */
-	return (alignnum >= 0 && alignnum < ROLE_ALIGNS &&
-		(((roles[rolenum].allow & races[racenum].allow &
-		 aligns[alignnum].allow & ROLE_ALIGNMASK))
-#ifdef CONVICT
-	|| (roles[rolenum].malenum==PM_CONVICT && aligns[alignnum].allow & roles[rolenum].allow & ROLE_ALIGNMASK && roles[rolenum].marace & races[racenum].race_code)
-#endif
-		));
+	return (alignnum >= 0 && alignnum < NUM_ALIGNS
+		&& character_possible(rolenum, racenum, ROLE_NONE, alignnum));
 }
 
-
 int
-randalign(rolenum, racenum)
-	int rolenum, racenum;
+randalign(int rolenum, int racenum)
 {
 	int i, n = 0;
 
-	/* Count the number of valid alignments */
-	for (i = 0; i < ROLE_ALIGNS; i++)
-	    if ((roles[rolenum].allow & races[racenum].allow &
-	    		aligns[i].allow & ROLE_ALIGNMASK)
-#ifdef CONVICT
-		|| (roles[rolenum].malenum==PM_CONVICT && aligns[i].allow & roles[rolenum].allow & ROLE_ALIGNMASK && roles[rolenum].marace & races[racenum].race_code)
-#endif
-			)
-	    	n++;
-
-	/* Pick a random alignment */
-	if (n) n = rn2(n);
-	for (i = 0; i < ROLE_ALIGNS; i++)
-	    if ((roles[rolenum].allow & races[racenum].allow &
-	    		aligns[i].allow & ROLE_ALIGNMASK)
-#ifdef CONVICT
-		|| (roles[rolenum].malenum==PM_CONVICT && aligns[i].allow & roles[rolenum].allow & ROLE_ALIGNMASK && roles[rolenum].marace & races[racenum].race_code)
-#endif
-			) {
-	    	if (n) n--;
-	    	else return (i);
-	    }
-	/* This role/race has no permitted alignments? */
-	return (rn2(ROLE_ALIGNS));
+	for (i = 0; i < NUM_ALIGNS; i++)
+		if (validalign(rolenum, racenum, i))
+			n++;
+	if (!n)		/* this role/race has no permitted alignments? */
+		return rn2(ROLE_ALIGNS);
+	n = rn2(n);
+	for (i = 0; i < NUM_ALIGNS; i++)
+		if (validalign(rolenum, racenum, i) && !n--)
+			break;
+	return i;
 }
-
 
 int
 str2align(str)
@@ -1517,276 +1535,107 @@ str2align(str)
 	return ROLE_NONE;
 }
 
-/* is rolenum compatible with any racenum/gendnum/alignnum constraints? */
+/*
+ * ok_role(), ok_race(), ok_gend(), ok_align(): can a legal starting character
+ * be made from the given role, race, gender, and alignment?  Any of them may be
+ * ROLE_NONE or ROLE_RANDOM to leave it open.
+ */
 boolean
-ok_role(rolenum, racenum, gendnum, alignnum)
-int rolenum, racenum, gendnum, alignnum;
+ok_role(int rolenum, int racenum, int gendnum, int alignnum)
 {
-    int i;
-    short allow;
-
-    if (rolenum >= 0 && rolenum < SIZE(roles)-1) {
-	allow = roles[rolenum].allow;
-	if (racenum >= 0 && racenum < SIZE(races)-1 &&
-		!(roles[rolenum].marace & races[racenum].race_code))
-	    return FALSE;
-	if (gendnum >= 0 && gendnum < ROLE_GENDERS &&
-		!(allow & genders[gendnum].allow & ROLE_GENDMASK))
-	    return FALSE;
-	if (alignnum >= 0 && alignnum < ROLE_ALIGNS &&
-		!(allow & aligns[alignnum].allow & ROLE_ALIGNMASK))
-		return FALSE;
-	return TRUE;
-    } else {
-	for (i = 0; i < SIZE(roles)-1; i++) {
-	    allow = roles[i].allow;
-	    if (racenum >= 0 && racenum < SIZE(races)-1 &&
-		    !(roles[i].marace & races[racenum].race_code))
-			continue;
-	    if (gendnum >= 0 && gendnum < ROLE_GENDERS &&
-		    !(allow & genders[gendnum].allow & ROLE_GENDMASK))
-			continue;
-	    if (alignnum >= 0 && alignnum < ROLE_ALIGNS &&
-		    !(allow & aligns[alignnum].allow & ROLE_ALIGNMASK))
-			continue;
-	    return TRUE;
-	}
-	return FALSE;
-    }
+	return character_possible(rolenum, racenum, gendnum, alignnum);
 }
 
-/* pick a random role subject to any racenum/gendnum/alignnum constraints */
-/* If pickhow == PICK_RIGID a role is returned only if there is  */
-/* a single possibility */
-int
-pick_role(racenum, gendnum, alignnum, pickhow)
-int racenum, gendnum, alignnum, pickhow;
-{
-    int i;
-    int roles_ok = 0;
-
-    for (i = 0; i < SIZE(roles)-1; i++) {
-	if (ok_role(i, racenum, gendnum, alignnum))
-	    roles_ok++;
-    }
-    if (roles_ok == 0 || (roles_ok > 1 && pickhow == PICK_RIGID))
-	return ROLE_NONE;
-    roles_ok = rn2(roles_ok);
-    for (i = 0; i < SIZE(roles)-1; i++) {
-	if (ok_role(i, racenum, gendnum, alignnum)) {
-	    if (roles_ok == 0)
-		return i;
-	    else
-		roles_ok--;
-	}
-    }
-    return ROLE_NONE;
-}
-
-/* is racenum compatible with any rolenum/gendnum/alignnum constraints? */
 boolean
-ok_race(rolenum, racenum, gendnum, alignnum)
-int rolenum, racenum, gendnum, alignnum;
+ok_race(int rolenum, int racenum, int gendnum, int alignnum)
 {
-    int i;
-    short allow;
-
-    if (racenum >= 0 && racenum < SIZE(races)-1) {
-	allow = races[racenum].allow;
-	if (rolenum >= 0 && rolenum < SIZE(roles)-1 &&
-		!(races[racenum].race_code & roles[rolenum].marace))
-	    return FALSE;
-	if (gendnum >= 0 && gendnum < ROLE_GENDERS &&
-		!(allow & genders[gendnum].allow & ROLE_GENDMASK))
-	    return FALSE;
-	if (alignnum >= 0 && alignnum < ROLE_ALIGNS &&
-		!(allow & aligns[alignnum].allow & ROLE_ALIGNMASK
-#ifdef CONVICT
-		|| (validrole(rolenum) && roles[rolenum].malenum==PM_CONVICT && aligns[alignnum].allow & roles[rolenum].allow & ROLE_ALIGNMASK && roles[rolenum].marace & races[racenum].race_code)
-#endif
-	))
-	    return FALSE;
-	return TRUE;
-    } else {
-	for (i = 0; i < SIZE(races)-1; i++) {
-	    allow = races[i].allow;
-	    if (rolenum >= 0 && rolenum < SIZE(roles)-1 &&
-		    !(races[i].race_code & roles[rolenum].marace))
-		continue;
-	    if (gendnum >= 0 && gendnum < ROLE_GENDERS &&
-		    !(allow & genders[gendnum].allow & ROLE_GENDMASK))
-		continue;
-	    if (alignnum >= 0 && alignnum < ROLE_ALIGNS &&
-		    !(allow & aligns[alignnum].allow & ROLE_ALIGNMASK
-#ifdef CONVICT
-			|| (validrole(rolenum) && roles[rolenum].malenum==PM_CONVICT && aligns[alignnum].allow & roles[rolenum].allow & ROLE_ALIGNMASK && roles[rolenum].marace & races[i].race_code)
-#endif
-	))
-		continue;
-	    return TRUE;
-	}
-	return FALSE;
-    }
+	return character_possible(rolenum, racenum, gendnum, alignnum);
 }
 
-/* pick a random race subject to any rolenum/gendnum/alignnum constraints */
-/* If pickhow == PICK_RIGID a race is returned only if there is  */
-/* a single possibility */
-int
-pick_race(rolenum, gendnum, alignnum, pickhow)
-int rolenum, gendnum, alignnum, pickhow;
-{
-    int i;
-    int races_ok = 0;
-
-    for (i = 0; i < SIZE(races)-1; i++) {
-	if (ok_race(rolenum, i, gendnum, alignnum))
-	    races_ok++;
-    }
-    if (races_ok == 0 || (races_ok > 1 && pickhow == PICK_RIGID))
-	return ROLE_NONE;
-    races_ok = rn2(races_ok);
-    for (i = 0; i < SIZE(races)-1; i++) {
-	if (ok_race(rolenum, i, gendnum, alignnum)) {
-	    if (races_ok == 0)
-		return i;
-	    else
-		races_ok--;
-	}
-    }
-    return ROLE_NONE;
-}
-
-/* is gendnum compatible with any rolenum/racenum/alignnum constraints? */
-/* gender and alignment are not comparable (and also not constrainable) */
 boolean
-ok_gend(rolenum, racenum, gendnum, alignnum)
-int rolenum, racenum, gendnum, alignnum;
+ok_gend(int rolenum, int racenum, int gendnum, int alignnum)
 {
-    int i;
-    short allow;
-
-    if (gendnum >= 0 && gendnum < ROLE_GENDERS) {
-	allow = genders[gendnum].allow;
-	if (rolenum >= 0 && rolenum < SIZE(roles)-1 &&
-		!(allow & roles[rolenum].allow & ROLE_GENDMASK))
-	    return FALSE;
-	if (racenum >= 0 && racenum < SIZE(races)-1 &&
-		!(allow & races[racenum].allow & ROLE_GENDMASK))
-	    return FALSE;
-	return TRUE;
-    } else {
-	for (i = 0; i < ROLE_GENDERS; i++) {
-	    allow = genders[i].allow;
-	    if (rolenum >= 0 && rolenum < SIZE(roles)-1 &&
-		    !(allow & roles[rolenum].allow & ROLE_GENDMASK))
-		continue;
-	    if (racenum >= 0 && racenum < SIZE(races)-1 &&
-		    !(allow & races[racenum].allow & ROLE_GENDMASK))
-		continue;
-	    return TRUE;
-	}
-	return FALSE;
-    }
+	return character_possible(rolenum, racenum, gendnum, alignnum);
 }
 
-/* pick a random gender subject to any rolenum/racenum/alignnum constraints */
-/* gender and alignment are not comparable (and also not constrainable) */
-/* If pickhow == PICK_RIGID a gender is returned only if there is  */
-/* a single possibility */
-int
-pick_gend(rolenum, racenum, alignnum, pickhow)
-int rolenum, racenum, alignnum, pickhow;
-{
-    int i;
-    int gends_ok = 0;
-
-    for (i = 0; i < ROLE_GENDERS; i++) {
-	if (ok_gend(rolenum, racenum, i, alignnum))
-	    gends_ok++;
-    }
-    if (gends_ok == 0 || (gends_ok > 1 && pickhow == PICK_RIGID))
-	return ROLE_NONE;
-    gends_ok = rn2(gends_ok);
-    for (i = 0; i < ROLE_GENDERS; i++) {
-	if (ok_gend(rolenum, racenum, i, alignnum)) {
-	    if (gends_ok == 0)
-		return i;
-	    else
-		gends_ok--;
-	}
-    }
-    return ROLE_NONE;
-}
-
-/* is alignnum compatible with any rolenum/racenum/gendnum constraints? */
-/* alignment and gender are not comparable (and also not constrainable) */
 boolean
-ok_align(rolenum, racenum, gendnum, alignnum)
-int rolenum, racenum, gendnum, alignnum;
+ok_align(int rolenum, int racenum, int gendnum, int alignnum)
 {
-    int i;
-    short allow;
-
-    if (alignnum >= 0 && alignnum < ROLE_ALIGNS) {
-	allow = aligns[alignnum].allow;
-	if (rolenum >= 0 && rolenum < SIZE(roles)-1 &&
-		!(allow & roles[rolenum].allow & ROLE_ALIGNMASK))
-	    return FALSE;
-	if (racenum >= 0 && racenum < SIZE(races)-1 &&
-		!(allow & races[racenum].allow & ROLE_ALIGNMASK
-#ifdef CONVICT
-		|| (validrole(rolenum) && roles[rolenum].malenum==PM_CONVICT && allow & roles[rolenum].allow & ROLE_ALIGNMASK && roles[rolenum].marace & races[racenum].race_code)
-#endif
-	))
-	    return FALSE;
-	return TRUE;
-    } else {
-	for (i = 0; i < ROLE_ALIGNS; i++) {
-	    allow = aligns[i].allow;
-	    if (rolenum >= 0 && rolenum < SIZE(roles)-1 &&
-		    !(allow & roles[rolenum].allow & ROLE_ALIGNMASK))
-		continue;
-	    if (racenum >= 0 && racenum < SIZE(races)-1 &&
-		    !(allow & races[racenum].allow & ROLE_ALIGNMASK
-#ifdef CONVICT
-			|| (validrole(rolenum) && roles[rolenum].malenum==PM_CONVICT && allow & roles[rolenum].allow & ROLE_ALIGNMASK && roles[rolenum].marace & races[racenum].race_code)
-#endif
-		))
-		continue;
-	    return TRUE;
-	}
-	return FALSE;
-    }
+	return character_possible(rolenum, racenum, gendnum, alignnum);
 }
 
-/* pick a random alignment subject to any rolenum/racenum/gendnum constraints */
-/* alignment and gender are not comparable (and also not constrainable) */
-/* If pickhow == PICK_RIGID an alignment is returned only if there is  */
-/* a single possibility */
+/*
+ * pick_role(), pick_race(), pick_gend(), pick_align(): pick a random value of
+ * the named facet that fits the other (possibly open) facets.  With
+ * pickhow == PICK_RIGID, a value is returned only if it is the only one that
+ * fits.  Return ROLE_NONE if there is none to return.
+ */
 int
-pick_align(rolenum, racenum, gendnum, pickhow)
-int rolenum, racenum, gendnum, pickhow;
+pick_role(int racenum, int gendnum, int alignnum, int pickhow)
 {
-    int i;
-    int aligns_ok = 0;
+	int i, n = 0;
 
-    for (i = 0; i < ROLE_ALIGNS; i++) {
-	if (ok_align(rolenum, racenum, gendnum, i))
-	    aligns_ok++;
-    }
-    if (aligns_ok == 0 || (aligns_ok > 1 && pickhow == PICK_RIGID))
+	for (i = 0; i < SIZE(roles) - 1; i++)
+		if (ok_role(i, racenum, gendnum, alignnum))
+			n++;
+	if (n == 0 || (n > 1 && pickhow == PICK_RIGID))
+		return ROLE_NONE;
+	n = rn2(n);
+	for (i = 0; i < SIZE(roles) - 1; i++)
+		if (ok_role(i, racenum, gendnum, alignnum) && !n--)
+			return i;
 	return ROLE_NONE;
-    aligns_ok = rn2(aligns_ok);
-    for (i = 0; i < ROLE_ALIGNS; i++) {
-	if (ok_align(rolenum, racenum, gendnum, i)) {
-	    if (aligns_ok == 0)
-		return i;
-	    else
-		aligns_ok--;
-	}
-    }
-    return ROLE_NONE;
+}
+
+int
+pick_race(int rolenum, int gendnum, int alignnum, int pickhow)
+{
+	int i, n = 0;
+
+	for (i = 0; i < SIZE(races) - 1; i++)
+		if (ok_race(rolenum, i, gendnum, alignnum))
+			n++;
+	if (n == 0 || (n > 1 && pickhow == PICK_RIGID))
+		return ROLE_NONE;
+	n = rn2(n);
+	for (i = 0; i < SIZE(races) - 1; i++)
+		if (ok_race(rolenum, i, gendnum, alignnum) && !n--)
+			return i;
+	return ROLE_NONE;
+}
+
+int
+pick_gend(int rolenum, int racenum, int alignnum, int pickhow)
+{
+	int i, n = 0;
+
+	for (i = 0; i < ROLE_GENDERS; i++)
+		if (ok_gend(rolenum, racenum, i, alignnum))
+			n++;
+	if (n == 0 || (n > 1 && pickhow == PICK_RIGID))
+		return ROLE_NONE;
+	n = rn2(n);
+	for (i = 0; i < ROLE_GENDERS; i++)
+		if (ok_gend(rolenum, racenum, i, alignnum) && !n--)
+			return i;
+	return ROLE_NONE;
+}
+
+int
+pick_align(int rolenum, int racenum, int gendnum, int pickhow)
+{
+	int i, n = 0;
+
+	for (i = 0; i < NUM_ALIGNS; i++)
+		if (ok_align(rolenum, racenum, gendnum, i))
+			n++;
+	if (n == 0 || (n > 1 && pickhow == PICK_RIGID))
+		return ROLE_NONE;
+	n = rn2(n);
+	for (i = 0; i < NUM_ALIGNS; i++)
+		if (ok_align(rolenum, racenum, gendnum, i) && !n--)
+			return i;
+	return ROLE_NONE;
 }
 
 void
@@ -2120,6 +1969,623 @@ plnamesuffix()
 }
 
 
+/* character facets, in the order they are chosen */
+#define RS_ROLE		0
+#define RS_RACE		1
+#define RS_GENDER	2
+#define RS_ALGNMNT	3
+#define RS_BACKGRND	4
+#define NUM_RS		5
+/* menu identifier for a "pick <facet> first" entry */
+#define RS_menu_arg(x)	(ROLE_RANDOM - ((x) + 1))
+
+#define ROLE flags.initrole
+#define RACE flags.initrace
+#define GEND flags.initgend
+#define ALGN flags.initalign
+#define DESC flags.descendant
+
+/* background options, as bits of the background facet's value */
+#define BG_DESCEND	0x1
+#define BG_PAUPER	0x2
+#define BG_NUDIST	0x4
+#define BG_BLIND	0x8
+
+/* flags.descendant as last chosen, kept while the background is re-chosen */
+STATIC_VAR int plsel_last_desc;
+
+STATIC_DCL int *plsel_facet_ptr(int);
+STATIC_DCL void plsel_clear_facet(int);
+STATIC_DCL int plsel_facet_size(int);
+STATIC_DCL const char *plsel_value_name(int, int);
+STATIC_DCL boolean plsel_facet_pending(int);
+STATIC_DCL boolean plsel_facet_ok(int, int);
+STATIC_DCL int plsel_random_value(int);
+STATIC_DCL int plsel_background(void);
+STATIC_DCL void plsel_set_value(int, int);
+STATIC_DCL const char *plsel_forced_value(int, int *);
+STATIC_DCL void plsel_fill_forced(void);
+STATIC_DCL winid plsel_startmenu(void);
+STATIC_DCL void plsel_add_choices(winid, int);
+STATIC_DCL void plsel_add_extras(winid, int);
+STATIC_DCL int plsel_menu_choice(winid, const char *, int);
+STATIC_DCL int plsel_choose_background(void);
+STATIC_DCL int plsel_choose(int, boolean);
+
+STATIC_OVL int *
+plsel_facet_ptr(int facet)
+{
+	switch (facet) {
+	case RS_ROLE:		return &ROLE;
+	case RS_RACE:		return &RACE;
+	case RS_GENDER:		return &GEND;
+	case RS_ALGNMNT:	return &ALGN;
+	default:		return &DESC;
+	}
+}
+
+STATIC_OVL void
+plsel_clear_facet(int facet)
+{
+	if (facet == RS_BACKGRND && DESC >= 0)
+		plsel_last_desc = DESC;
+	*plsel_facet_ptr(facet) = ROLE_NONE;
+}
+
+STATIC_OVL int
+plsel_facet_size(int facet)
+{
+	switch (facet) {
+	case RS_ROLE:		return SIZE(roles) - 1;
+	case RS_RACE:		return SIZE(races) - 1;
+	case RS_GENDER:		return ROLE_GENDERS;
+	case RS_ALGNMNT:	return NUM_ALIGNS;
+	default:		return 0;	/* background is a set of options */
+	}
+}
+
+/* menu label for one value of a single-valued facet */
+STATIC_OVL const char *
+plsel_value_name(int facet, int value)
+{
+	static char rolenamebuf[QBUFSZ];
+
+	switch (facet) {
+	case RS_ROLE:
+		if (GEND == 1 && roles[value].name.f) {
+			Strcpy(rolenamebuf, roles[value].name.f);
+		} else {
+			Strcpy(rolenamebuf, roles[value].name.m);
+			if (GEND < 0 && roles[value].name.f) {
+				Strcat(rolenamebuf, "/");
+				Strcat(rolenamebuf, roles[value].name.f);
+			}
+		}
+		return an(rolenamebuf);
+	case RS_RACE:
+		return races[value].noun;
+	case RS_GENDER:
+		return genders[value].adj;
+	default:
+		return aligns[value].adj;
+	}
+}
+
+/* Does a facet have no value, or one that doesn't fit the facets before it? */
+STATIC_OVL boolean
+plsel_facet_pending(int facet)
+{
+	switch (facet) {
+	case RS_ROLE:
+		return ROLE < 0;
+	case RS_RACE:
+		return !validrace(ROLE, RACE);
+	case RS_GENDER:
+		return !validgend(ROLE, RACE, GEND);
+	case RS_ALGNMNT:
+		return (ALGN < 0 || ALGN >= NUM_ALIGNS
+			|| !character_possible(ROLE, RACE, GEND, ALGN));
+	default:
+		return DESC < 0 || (DESC > 0 && ROLE >= 0 && !validdescendant(ROLE));
+	}
+}
+
+/* Does value fit the other facets chosen so far? */
+STATIC_OVL boolean
+plsel_facet_ok(int facet, int value)
+{
+	switch (facet) {
+	case RS_ROLE:		return character_possible(value, RACE, GEND, ALGN)
+					&& (DESC <= 0 || validdescendant(value));
+	case RS_RACE:		return character_possible(ROLE, value, GEND, ALGN);
+	case RS_GENDER:		return character_possible(ROLE, RACE, value, ALGN);
+	case RS_ALGNMNT:	return character_possible(ROLE, RACE, GEND, value);
+	default:		return TRUE;
+	}
+}
+
+/* A random value for a facet, compatible with the other facets if possible.
+ * A random background declines inheritance and leaves the other background
+ * options as they are. */
+STATIC_OVL int
+plsel_random_value(int facet)
+{
+	static const char *const facetnames[] = { "role", "race", "gender", "alignment" };
+	int i, n = 0, k = 0;
+
+	if (facet == RS_BACKGRND)
+		return plsel_background() & ~BG_DESCEND;
+
+	for (i = 0; i < plsel_facet_size(facet); i++)
+		if (plsel_facet_ok(facet, i) && !rn2(++n))
+			k = i;
+	if (n > 0)
+		return k;
+
+	/* nothing fits every facet; respect only the role (and race) */
+	pline("Incompatible %s!", facetnames[facet]);
+	switch (facet) {
+	case RS_ROLE:
+		return randrole(0);
+	case RS_RACE:
+		return randrace(ROLE);
+	case RS_GENDER:
+		return randgend(ROLE, RACE);
+	default:
+		return randalign(ROLE, RACE);
+	}
+}
+
+/* The current background options, as a mask of BG_* bits. */
+STATIC_OVL int
+plsel_background(void)
+{
+	return ((DESC > 0) ? BG_DESCEND : 0)
+		| (u.uroleplay.pauper ? BG_PAUPER : 0)
+		| (u.uroleplay.nudist ? BG_NUDIST : 0)
+		| (u.uroleplay.blind ? BG_BLIND : 0);
+}
+
+/* Set a facet to value; for the background, value is a mask of BG_* bits. */
+STATIC_OVL void
+plsel_set_value(int facet, int value)
+{
+	if (facet != RS_BACKGRND) {
+		*plsel_facet_ptr(facet) = value;
+		return;
+	}
+	DESC = (value & BG_DESCEND) ? 1 : 0;
+	u.uroleplay.pauper = (value & BG_PAUPER) ? TRUE : FALSE;
+	u.uroleplay.nudist = (value & BG_NUDIST) ? TRUE : FALSE;
+	u.uroleplay.blind = (value & BG_BLIND) ? TRUE : FALSE;
+}
+
+/* If the facets chosen so far that come before facet in the order role, race,
+ * gender, alignment leave only one possible value for facet, return the name
+ * of the earliest of them that forces it and set *forced to the forced value;
+ * otherwise return NULL. */
+STATIC_OVL const char *
+plsel_forced_value(int facet, int *forced)
+{
+	static const char *const facetnames[] = { "role", "race", "gender", "alignment" };
+	int vals[4], f, i, n, k = 0;
+
+	if (facet == RS_ROLE || facet == RS_BACKGRND)
+		return (const char *) 0;
+	for (f = RS_ROLE; f <= RS_ALGNMNT; f++)
+		vals[f] = ROLE_NONE;
+	for (f = RS_ROLE; f < facet; f++) {
+		if (*plsel_facet_ptr(f) < 0)
+			continue;
+		vals[f] = *plsel_facet_ptr(f);
+		for (i = n = 0; i < plsel_facet_size(facet); i++) {
+			vals[facet] = i;
+			if (character_possible(vals[RS_ROLE], vals[RS_RACE], vals[RS_GENDER], vals[RS_ALGNMNT]))
+				n++, k = i;
+		}
+		vals[facet] = ROLE_NONE;
+		if (n == 1) {
+			*forced = k;
+			return facetnames[f];
+		}
+	}
+	return (const char *) 0;
+}
+
+/* Set each unchosen facet whose value is forced by the facets before it. */
+STATIC_OVL void
+plsel_fill_forced(void)
+{
+	int f, forced;
+
+	for (f = RS_RACE; f <= RS_ALGNMNT; f++)
+		if (*plsel_facet_ptr(f) == ROLE_NONE && plsel_forced_value(f, &forced))
+			*plsel_facet_ptr(f) = forced;
+}
+
+/* Fill in forced facets, then start a menu headed by the character chosen so
+ * far. */
+STATIC_OVL winid
+plsel_startmenu(void)
+{
+	static const struct {
+		int bit;
+		const char *name;
+	} bgnames[] = {
+		{ BG_BLIND, "blind" },
+		{ BG_NUDIST, "nudist" },
+		{ BG_PAUPER, "pauper" },
+		{ BG_DESCEND, "descendant" },
+	};
+	char qbuf[BUFSZ], bgbuf[BUFSZ];
+	const char *rolename;
+	winid win;
+	anything any;
+	int i, bg;
+
+	plsel_fill_forced();
+
+	rolename = (ROLE < 0) ? "<role>"
+		: (GEND == 1 && roles[ROLE].name.f) ? roles[ROLE].name.f
+		: roles[ROLE].name.m;
+	if (!plname[0] || ROLE < 0 || RACE < 0 || GEND < 0 || ALGN < 0) {
+		/* "<role> <race> <gender> <alignment>" */
+		Sprintf(qbuf, "%.20s %.20s %.20s %.20s", rolename,
+			(RACE < 0) ? "<race>" : races[RACE].noun,
+			(GEND < 0) ? "<gender>" : genders[GEND].adj,
+			(ALGN < 0) ? "<alignment>" : aligns[ALGN].adj);
+	} else {
+		/* "<name> the <alignment> <gender> <race> <role>" */
+		Sprintf(qbuf, "%.20s the %.20s %.20s %.20s %.20s", plname,
+			aligns[ALGN].adj, genders[GEND].adj, races[RACE].adj, rolename);
+	}
+	/* "backgrounds: blind, descendant" */
+	bgbuf[0] = '\0';
+	bg = plsel_background();
+	for (i = 0; i < SIZE(bgnames); i++)
+		if (bg & bgnames[i].bit)
+			Sprintf(eos(bgbuf), "%s%s", bgbuf[0] ? ", " : "backgrounds: ", bgnames[i].name);
+
+	win = create_nhwindow(NHW_MENU);
+	start_menu(win);
+	any.a_void = 0;
+	add_menu(win, NO_GLYPH, &any, 0, 0, ATR_NONE, qbuf, MENU_UNSELECTED);
+	if (bgbuf[0])
+		add_menu(win, NO_GLYPH, &any, 0, 0, ATR_NONE, bgbuf, MENU_UNSELECTED);
+	add_menu(win, NO_GLYPH, &any, 0, 0, ATR_NONE, "", MENU_UNSELECTED);
+	return win;
+}
+
+/* Add an entry for each value of a facet that fits the other facets. */
+STATIC_OVL void
+plsel_add_choices(winid win, int facet)
+{
+	anything any;
+	int value, size = plsel_facet_size(facet);
+	char thisch, lastch = 0, used[BUFSZ];
+
+	used[0] = '\0';
+
+	any.a_void = 0;
+	for (value = 0; value < size; value++) {
+		if (!plsel_facet_ok(facet, value))
+			continue;
+		switch (facet) {
+		case RS_ROLE:
+			thisch = lowc(roles[value].name.m[0]);
+			if (thisch == lastch)
+				thisch = highc(thisch);
+			lastch = thisch;
+			break;
+		case RS_RACE:
+			thisch = races[value].lettercode;
+			break;
+		case RS_GENDER:
+			thisch = genders[value].adj[0];
+			break;
+		default:
+			thisch = aligns[value].adj[0];
+			break;
+		}
+		if (index(used, thisch))
+			thisch = highc(thisch);
+		Sprintf(eos(used), "%c", thisch);
+		any.a_int = value + 1;	/* must be non-zero */
+		add_menu(win, NO_GLYPH, &any, thisch, 0, ATR_NONE,
+			plsel_value_name(facet, value), MENU_UNSELECTED);
+	}
+}
+
+/* Add a preselected Random entry (unless facet is the background), the
+ * "pick <other facet> first" entries, and Quit. */
+STATIC_OVL void
+plsel_add_extras(winid win, int facet)
+{
+	static const char *const facetnames[] = { "role", "race", "gender", "alignment" };
+	static const char facetletters[] = { '?', '/', '"', '[', '&' };
+	anything any;
+	char buf[BUFSZ];
+	const char *forcer;
+	int f, forced;
+
+	if (facet != RS_BACKGRND) {
+		any.a_int = ROLE_RANDOM;
+		add_menu(win, NO_GLYPH, &any, '*', 0, ATR_NONE, "Random", MENU_SELECTED);
+	}
+	any.a_void = 0;
+	add_menu(win, NO_GLYPH, &any, 0, 0, ATR_NONE, "", MENU_UNSELECTED);
+
+	for (f = RS_ROLE; f < NUM_RS; f++) {
+		if (f == facet)
+			continue;
+		if (f == RS_BACKGRND) {
+			any.a_int = RS_menu_arg(f);
+			add_menu(win, NO_GLYPH, &any, facetletters[f], 0, ATR_NONE,
+				(DESC >= 0) ? "Change background first" : "Pick background first",
+				MENU_UNSELECTED);
+		} else if ((forcer = plsel_forced_value(f, &forced)) != 0) {
+			/* indent to suggest a grayed-out entry */
+			Sprintf(buf, "    %s forces %s", forcer, plsel_value_name(f, forced));
+			any.a_void = 0;
+			add_menu(win, NO_GLYPH, &any, 0, 0, ATR_NONE, buf, MENU_UNSELECTED);
+		} else {
+			Sprintf(buf, "Pick %s%s first",
+				(*plsel_facet_ptr(f) >= 0) ? "another " : "", facetnames[f]);
+			any.a_int = RS_menu_arg(f);
+			add_menu(win, NO_GLYPH, &any, facetletters[f], 0, ATR_NONE, buf, MENU_UNSELECTED);
+		}
+	}
+
+	any.a_int = ROLE_NONE;
+	add_menu(win, NO_GLYPH, &any, 'q', 0, ATR_NONE, "Quit", MENU_UNSELECTED);
+}
+
+/* Finish and display a pick-one menu whose entry identified by presel is
+ * preselected, then destroy it.  Returns the identifier of the chosen entry,
+ * or ROLE_NONE if the menu was cancelled. */
+STATIC_OVL int
+plsel_menu_choice(winid win, const char *title, int presel)
+{
+	menu_item *selected = 0;
+	int n, choice;
+
+	end_menu(win, title);
+	n = select_menu(win, PICK_ONE, &selected);
+	/*
+	 * PICK_ONE with a preselected entry depends on the window port:
+	 *  n == -1 -- cancelled;
+	 *  n ==  0 -- accepted the preselected entry, either by toggling
+	 *             it off (tty) or with <return> (curses);
+	 *  n ==  1 -- the entry picked;
+	 *  n ==  2 -- (tty) the preselected entry and the one picked.
+	 */
+	if (n > 0) {
+		choice = selected[0].item.a_int;
+		if (n > 1 && choice == presel)
+			choice = selected[1].item.a_int;
+	} else {
+		choice = (n == 0) ? presel : ROLE_NONE;
+	}
+	if (selected)
+		free((genericptr_t) selected);
+	destroy_nhwindow(win);
+	return choice;
+}
+
+/* Let the player choose any number of background options from a menu.
+ * Returns the options chosen as a mask of BG_* bits, ROLE_NONE if the player
+ * quit, or RS_menu_arg(f) if the player asked to choose facet f first. */
+STATIC_OVL int
+plsel_choose_background(void)
+{
+	static const struct {
+		int bit;
+		char let;
+		const char *desc;
+	} bgopts[] = {
+		{ BG_BLIND, 'b', "blind: start blind; regaining sight breaks the conduct" },
+		{ BG_NUDIST, 'n', "nudist: start without armor; wearing any breaks the conduct" },
+		{ BG_PAUPER, 'p', "pauper: start with no items (implies nudist)" },
+		{ BG_DESCEND, 'd', "descendant: start with an heirloom artifact, but low stats and dangerous foes" },
+	};
+	/* menu identifier for Done; must differ from every BG_* bit */
+	const int done = 0x100;
+	char buf[BUFSZ];
+	anything any;
+	winid win;
+	int i, choice, bg = plsel_background();
+	boolean can_inherit = FALSE;
+
+	/* default to the descendant choice made the last time through */
+	if (DESC < 0 && plsel_last_desc > 0)
+		bg |= BG_DESCEND;
+
+	/* inheritance is open if some role that fits the other facets allows it */
+	for (i = 0; i < SIZE(roles) - 1; i++)
+		if ((ROLE < 0 || i == ROLE) && validdescendant(i)
+		    && character_possible(i, RACE, GEND, ALGN)
+		)
+			can_inherit = TRUE;
+	if (!can_inherit)
+		bg &= ~BG_DESCEND;
+
+	for (;;) {
+		win = plsel_startmenu();
+		for (i = 0; i < SIZE(bgopts); i++) {
+			if (bgopts[i].bit == BG_DESCEND && !can_inherit) {
+				/* indent to suggest a grayed-out entry */
+				any.a_void = 0;
+				add_menu(win, NO_GLYPH, &any, 0, 0, ATR_NONE,
+					"    role prevents inheritance", MENU_UNSELECTED);
+				continue;
+			}
+			Sprintf(buf, "[%c] %s", (bg & bgopts[i].bit) ? 'X' : ' ', bgopts[i].desc);
+			any.a_int = bgopts[i].bit;
+			add_menu(win, NO_GLYPH, &any, bgopts[i].let, 0, ATR_NONE, buf, MENU_UNSELECTED);
+		}
+		any.a_int = done;
+		add_menu(win, NO_GLYPH, &any, '*', 0, ATR_NONE, "Done", MENU_SELECTED);
+		plsel_add_extras(win, RS_BACKGRND);
+		choice = plsel_menu_choice(win, "Pick any background options", done);
+		if (choice == done)
+			return bg;
+		if (choice < 0)
+			return choice;	/* quit, or "pick <f> first" */
+		bg ^= choice;
+	}
+}
+
+/* Choose a value for a facet.  Returns the value, ROLE_NONE if the player quit, or
+ * RS_menu_arg(f) if the player asked to choose facet f first. */
+STATIC_OVL int
+plsel_choose(int facet, boolean random_mode)
+{
+	static const char *const titles[NUM_RS] = {
+		"Pick a role or profession",
+		"Pick a race or species",
+		"Pick a gender or sex",
+		"Pick an alignment or creed",
+	};
+	int i, n = 0, k = 0, choice, forced;
+	winid win;
+
+	if (random_mode || *plsel_facet_ptr(facet) == ROLE_RANDOM)
+		return plsel_random_value(facet);
+	if (facet == RS_BACKGRND)
+		return plsel_choose_background();
+
+	for (i = 0; i < plsel_facet_size(facet); i++)
+		if (plsel_facet_ok(facet, i))
+			n++, k = i;
+	if (n == 0)
+		return plsel_random_value(facet);
+	/* only skip the menu if earlier facets force the value; if later ones
+	 * do, the menu is where the player can go back and change them */
+	if (n == 1 && plsel_forced_value(facet, &forced))
+		return k;
+
+	win = plsel_startmenu();
+	plsel_add_choices(win, facet);
+	plsel_add_extras(win, facet);
+	choice = plsel_menu_choice(win, titles[facet], ROLE_RANDOM);
+	if (choice == ROLE_RANDOM)
+		return plsel_random_value(facet);
+	return (choice > 0) ? choice - 1 : choice;
+}
+
+/* Let the player choose the character's role, race, gender, alignment, and
+ * background, setting flags.initrole, initrace, initgend, initalign, and
+ * descendant, and u.uroleplay's pauper, nudist, and blind.  Values already set
+ * (by options or the name suffix) are kept if valid; the background counts as
+ * set if descendant is.  Returns FALSE if the player chose to quit. */
+boolean
+genl_player_setup(void)
+{
+	char pick4u = 'n', pbuf[QBUFSZ];
+	boolean picksomething, random_mode;
+	int facet, f, choice;
+	winid win;
+	anything any;
+
+	/*Hackish solution to mysterious crashes*/
+	youmonst.data = &mons[PM_HUMAN];
+	plsel_last_desc = ROLE_NONE;
+
+	/* skip the final confirmation if everything was specified in advance;
+	 * facets forced by plsel_fill_forced() below still count as picked */
+	picksomething = (ROLE == ROLE_NONE || RACE == ROLE_NONE || GEND == ROLE_NONE
+		|| ALGN == ROLE_NONE || DESC == ROLE_NONE);
+
+	/* prevent unnecessary prompting for facets the others force */
+	plsel_fill_forced();
+
+	if (!flags.randomall
+	    && (ROLE == ROLE_NONE || RACE == ROLE_NONE || GEND == ROLE_NONE || ALGN == ROLE_NONE)
+	) {
+		char *prompt = build_plselection_prompt(pbuf, QBUFSZ, ROLE, RACE, DESC, GEND, ALGN);
+		char *p;
+
+		/* strip "[ynq] "; yn_function() shows the choices, including 'a' */
+		if ((p = rindex(prompt, '[')) != 0) {
+			while (p > prompt && p[-1] == ' ')
+				p--;
+			*p = '\0';
+		}
+		/* y: pick randomly, then confirm; n: choose from menus;
+		 * a: pick randomly and start without confirming; q: quit */
+		pick4u = yn_function(prompt, ynaqchars, 'y');
+		if (pick4u != 'y' && pick4u != 'n' && pick4u != 'a')
+			return FALSE;
+	}
+	random_mode = (pick4u == 'y' || pick4u == 'a' || flags.randomall);
+
+	for (;;) {
+		facet = RS_ROLE;
+		do {
+			if (plsel_facet_pending(facet)) {
+				choice = plsel_choose(facet, random_mode);
+				if (choice == ROLE_NONE)
+					return FALSE;
+				for (f = RS_ROLE; f < NUM_RS; f++)
+					if (choice == RS_menu_arg(f))
+						break;
+				if (f < NUM_RS) {
+					/* "pick <f> first": both facets are re-chosen, f first */
+					plsel_clear_facet(facet);
+					plsel_clear_facet(f);
+					facet = f;
+					continue;
+				}
+				plsel_set_value(facet, choice);
+			}
+			for (facet = RS_ROLE; facet < NUM_RS && !plsel_facet_pending(facet); facet++)
+				;
+		} while (facet < NUM_RS);
+
+		if (!picksomething || pick4u == 'a' || flags.randomall)
+			return TRUE;
+
+		win = plsel_startmenu();
+		any.a_int = 1;
+		add_menu(win, NO_GLYPH, &any, 'y', 0, ATR_NONE, "Yes; start game", MENU_SELECTED);
+		any.a_int = 2;
+		add_menu(win, NO_GLYPH, &any, 'n', 0, ATR_NONE, "No; choose character again", MENU_UNSELECTED);
+		any.a_int = ROLE_NONE;
+		add_menu(win, NO_GLYPH, &any, 'q', 0, ATR_NONE, "Quit", MENU_UNSELECTED);
+		choice = plsel_menu_choice(win, "Is this ok? [ynq]", 1);
+		if (choice == 1)
+			return TRUE;
+		if (choice != 2)
+			return FALSE;
+
+		/* start over from menus, discarding even pre-specified facets */
+		pick4u = 'n';
+		random_mode = FALSE;
+		for (f = RS_ROLE; f < NUM_RS; f++)
+			plsel_clear_facet(f);
+		plsel_last_desc = ROLE_NONE;
+		plsel_set_value(RS_BACKGRND, 0);
+		DESC = ROLE_NONE;
+	}
+}
+
+#undef ROLE
+#undef RACE
+#undef GEND
+#undef ALGN
+#undef DESC
+#undef RS_ROLE
+#undef RS_RACE
+#undef RS_GENDER
+#undef RS_ALGNMNT
+#undef RS_BACKGRND
+#undef BG_DESCEND
+#undef BG_PAUPER
+#undef BG_NUDIST
+#undef BG_BLIND
+#undef NUM_RS
+#undef RS_menu_arg
+
 /*
  *	Special setup modifications here:
  *
@@ -2175,9 +2641,14 @@ int newgame;
 	    flags.initgend = flags.female;
 
 	/* Check for a valid alignment */
-	if (!validalign(flags.initrole, flags.initrace, flags.initalign) && newgame)
+	if (newgame && !(flags.initalign >= 0 && flags.initalign < NUM_ALIGNS
+	    && character_possible(flags.initrole, flags.initrace, flags.initgend, flags.initalign))
+	) {
 	    /* Pick a random alignment */
-	    flags.initalign = randalign(flags.initrole, flags.initrace);
+	    flags.initalign = pick_align(flags.initrole, flags.initrace, flags.initgend, PICK_RANDOM);
+	    if (flags.initalign < 0)
+		flags.initalign = randalign(flags.initrole, flags.initrace);
+	}
 	alignmnt = aligns[flags.initalign].value;
 
 	/* Initialize urole and urace */

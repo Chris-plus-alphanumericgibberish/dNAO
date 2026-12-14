@@ -175,7 +175,11 @@ curses_init_nhwindows(int *argcp, char **argv)
 void
 curses_player_selection()
 {
-    curses_choose_character();
+    if (genl_player_setup())
+        return;
+
+    clearlocks();
+    curses_bail(0);
 }
 
 
