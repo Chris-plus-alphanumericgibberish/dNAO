@@ -3792,7 +3792,7 @@ E boolean FDECL(shield_synergy_wep, (struct obj *));
 E struct obj *FDECL(mon_silverknight_spear, (struct monst *));
 E int FDECL(silverknight_spear_foe_bonus, (struct monst *, struct obj *, struct attack *));
 E boolean FDECL(item_has_property, (struct obj *, int));
-E void FDECL(get_item_property_list, (int *, struct obj*, int));
+E void FDECL(get_item_property_list, (int *, struct obj*, int, BOOLEAN_P));
 E void FDECL(setworn, (struct obj *,long));
 E void FDECL(m_lose_armor, (struct monst *,struct obj *));
 E void FDECL(setnotworn, (struct obj *));

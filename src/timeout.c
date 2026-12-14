@@ -111,6 +111,14 @@ const struct propname {
     { DIMENSION_LOCK, "dimensional lock" },
 	{ CLEAR_THOUGHTS, "clear thoughts" },
 	{ DARK_RES, "dark resistance" },
+	{ HELL_FIRE_RES, "hellfire resistance" },
+	{ HOLY_FIRE_RES, "sanctified fire resistance" },
+	{ HELL_COLD_RES, "hellrime resistance" },
+	{ HOLY_COLD_RES, "sanctified cold resistance" },
+	{ HELL_SHOCK_RES, "hellvolt resistance" },
+	{ HOLY_SHOCK_RES, "sanctified shock resistance" },
+	{ HELL_ACID_RES, "hellacid resistance" },
+	{ HOLY_ACID_RES, "sanctified acid resistance" },
     {  0, 0 },
 };
 

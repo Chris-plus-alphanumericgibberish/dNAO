@@ -4000,19 +4000,19 @@ winid *datawin;
 		if (obj && (is_suit(obj) || is_cloak(obj) || is_helmet(obj) ||
 		            is_gloves(obj) || is_boots(obj)) && obj->known) {
 			if (check_oprop(obj, OPROP_FIRE_HOLY_SNCT)) {
-				Sprintf(buf2, "Bears a sanctified ember, conferring holy fire resistance upon its wearer.");
+				Sprintf(buf2, "Bears a sanctified ember.");
 				OBJPUTSTR(buf2);
 			}
 			if (check_oprop(obj, OPROP_COLD_HOLY_SNCT)) {
-				Sprintf(buf2, "Bears a sanctified ice crystal, conferring holy cold resistance upon its wearer.");
+				Sprintf(buf2, "Bears a sanctified ice crystal.");
 				OBJPUTSTR(buf2);
 			}
 			if (check_oprop(obj, OPROP_ELEC_HOLY_SNCT)) {
-				Sprintf(buf2, "Bears a sanctified spark, conferring holy shock resistance upon its wearer.");
+				Sprintf(buf2, "Bears a sanctified spark.");
 				OBJPUTSTR(buf2);
 			}
 			if (check_oprop(obj, OPROP_ACID_HOLY_SNCT)) {
-				Sprintf(buf2, "Bears a hexagon of sanctified calcite, conferring holy acid resistance upon its wearer.");
+				Sprintf(buf2, "Bears a hexagon of sanctified calcite.");
 				OBJPUTSTR(buf2);
 			}
 		}
@@ -4038,23 +4038,6 @@ winid *datawin;
 		ADDCLASSPROP(check_oprop(obj, OPROP_SECR_DIRE), "god venom");
 		if (buf[0]) {
 			Sprintf(buf2, "Secretes: %s.", buf);
-			OBJPUTSTR(buf2);
-		}
-		buf[0] = '\0';
-		ADDCLASSPROP(check_oprop(obj, OPROP_FIRE_HOLY), "sanctified fire resistance");
-		ADDCLASSPROP(check_oprop(obj, OPROP_FIRE_HELL) && !check_oprop(obj, OPROP_FIRE_HOLY), "hellfire resistance");
-		ADDCLASSPROP(check_oprop(obj, OPROP_FIRE) && !check_oprop(obj, OPROP_FIRE_HELL) && !check_oprop(obj, OPROP_FIRE_HOLY), "fire resistance");
-		ADDCLASSPROP(check_oprop(obj, OPROP_COLD_HOLY), "sanctified cold resistance");
-		ADDCLASSPROP(check_oprop(obj, OPROP_COLD_HELL) && !check_oprop(obj, OPROP_COLD_HOLY), "hellrime resistance");
-		ADDCLASSPROP(check_oprop(obj, OPROP_COLD) && !check_oprop(obj, OPROP_COLD_HELL) && !check_oprop(obj, OPROP_COLD_HOLY), "cold resistance");
-		ADDCLASSPROP(check_oprop(obj, OPROP_ELEC_HOLY), "sanctified shock resistance");
-		ADDCLASSPROP(check_oprop(obj, OPROP_ELEC_HELL) && !check_oprop(obj, OPROP_ELEC_HOLY), "hellvolt resistance");
-		ADDCLASSPROP(check_oprop(obj, OPROP_ELEC) && !check_oprop(obj, OPROP_ELEC_HELL) && !check_oprop(obj, OPROP_ELEC_HOLY), "shock resistance");
-		ADDCLASSPROP(check_oprop(obj, OPROP_ACID_HOLY), "sanctified acid resistance");
-		ADDCLASSPROP(check_oprop(obj, OPROP_ACID_HELL) && !check_oprop(obj, OPROP_ACID_HOLY), "hellacid resistance");
-		ADDCLASSPROP(check_oprop(obj, OPROP_ACID) && !check_oprop(obj, OPROP_ACID_HELL) && !check_oprop(obj, OPROP_ACID_HOLY), "acid resistance");
-		if (buf[0]) {
-			Sprintf(buf2, "Confers while wielded: %s.", buf);
 			OBJPUTSTR(buf2);
 		}
 		buf[0] = '\0';
@@ -4760,7 +4743,7 @@ winid *datawin;
 	int i;
 
 	int properties_item[LAST_PROP];
-	get_item_property_list(properties_item, obj, otyp);
+	get_item_property_list(properties_item, obj, otyp, TRUE);
 	int properties_art[LAST_PROP];
 	get_art_property_list(properties_art, oartifact, FALSE);
 	int properties_art_carried[LAST_PROP];

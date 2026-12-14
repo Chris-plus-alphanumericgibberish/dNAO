@@ -64,7 +64,7 @@ int prop;
 	int property_list[LAST_PROP];
 	int i;
 	/* first check object (ocl, oprops) */
-	get_item_property_list(property_list, obj, obj->otyp);
+	get_item_property_list(property_list, obj, obj->otyp, FALSE);
 	for (i = 0; property_list[i] != 0; i++)	{
 		if (property_list[i] == prop)
 			return TRUE;
@@ -88,12 +88,10 @@ int prop;
  * Fills an int array propert_list with all the properties (from prop.h) an item has
  *
  * If called without an obj, uses otyp to give as much info as possible without knowing obj
+ * If hide_unknown is TRUE, omits properties granted by oprops unless obj->known
  */
 void
-get_item_property_list(property_list, obj, otyp)
-int * property_list;
-struct obj* obj;
-int otyp;
+get_item_property_list(int *property_list, struct obj *obj, int otyp, int hide_unknown)
 {
 	int cur_prop, i, j;
 	boolean got_prop;
@@ -132,7 +130,7 @@ int otyp;
 		}
 
 		// from object properties
-		if (!got_prop && obj && !check_oprop(obj, OPROP_NONE)){
+		if (!got_prop && obj && !(hide_unknown && !obj->known) && !check_oprop(obj, OPROP_NONE)){
 			switch (cur_prop)
 			{
 			case FIRE_RES:
@@ -388,7 +386,7 @@ long mask;
 			/* leave as "x = x <op> y", here and below, for broken
 			 * compilers */			
 			int property_list[LAST_PROP];
-			get_item_property_list(property_list, oobj, oobj->otyp);
+			get_item_property_list(property_list, oobj, oobj->otyp, FALSE);
 			p = 0;
 			while (property_list[p] != 0)	{
 				u.uprops[property_list[p]].extrinsic = u.uprops[property_list[p]].extrinsic & ~wp->w_mask;
@@ -413,7 +411,7 @@ long mask;
 			if (obj->oclass == WEAPON_CLASS || is_weptool(obj) ||
 					    mask != W_WEP) {
 				int property_list[LAST_PROP];
-				get_item_property_list(property_list, obj, obj->otyp);
+				get_item_property_list(property_list, obj, obj->otyp, FALSE);
 				p = 0;
 				while (property_list[p] != 0)	{
 					u.uprops[property_list[p]].extrinsic = u.uprops[property_list[p]].extrinsic | wp->w_mask;
@@ -455,7 +453,7 @@ register struct obj *obj;
 	    if(obj == *(wp->w_obj)) {
 		*(wp->w_obj) = 0;
 		int property_list[LAST_PROP];
-		get_item_property_list(property_list, obj, obj->otyp);
+		get_item_property_list(property_list, obj, obj->otyp, FALSE);
 		p = 0;
 		while (property_list[p] != 0)	{
 			u.uprops[property_list[p]].extrinsic = u.uprops[property_list[p]].extrinsic & ~wp->w_mask;
@@ -637,7 +635,7 @@ struct obj *ignored_obj;
 
 		/* worn items */
 		if (otmp->owornmask) {
-			get_item_property_list(tmp_property_list, otmp, otmp->otyp);
+			get_item_property_list(tmp_property_list, otmp, otmp->otyp, FALSE);
 			for (i = 0; tmp_property_list[i]; i++)
 			{
 				if (tmp_property_list[i] == which)
@@ -812,7 +810,7 @@ boolean on, silently;
     int which;
     long all_worn = ~0L; /* clang lint */
 	int property_list[LAST_PROP];
-	get_item_property_list(property_list, obj, obj->otyp);
+	get_item_property_list(property_list, obj, obj->otyp, FALSE);
 	/* only turn on properties from this list if obj is worn */
 	if (!on || obj->owornmask) {
 		which = 0;
