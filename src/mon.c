@@ -7798,8 +7798,10 @@ wake_nearby_noisy(){
 	register struct monst *mtmp;
 	wake_nearby();
 	for (mtmp = fmon; mtmp; mtmp = mtmp->nmon) {
-	    if (!DEADMONSTER(mtmp) && sensitive_ears(mtmp->data) && !is_deaf(mtmp) &&
-				 distu(mtmp->mx,mtmp->my) < (u.ulevel*20)/3){
+	    if (!DEADMONSTER(mtmp) && sensitive_ears(mtmp->data) && !is_deaf(mtmp)
+				&& distu(mtmp->mx,mtmp->my) < (u.ulevel*20)/3
+				&& !resist(mtmp, TOOL_CLASS, 0, NOTELL)
+			){
 			mtmp->mstun = 1;
 			mtmp->mconf = 1;
 			mtmp->mcanhear = 0;
@@ -7842,8 +7844,9 @@ register int x, y, distance;
 	distance /= 3;
 	for (mtmp = fmon; mtmp; mtmp = mtmp->nmon) {
 	    if (!DEADMONSTER(mtmp)){
-			if(sensitive_ears(mtmp->data) && !is_deaf(mtmp) &&
-			 dist2(mtmp->mx, mtmp->my, x, y) < distance
+			if(sensitive_ears(mtmp->data) && !is_deaf(mtmp)
+			 && dist2(mtmp->mx, mtmp->my, x, y) < distance
+			 && !resist(mtmp, TOOL_CLASS, 0, NOTELL)
 			){
 				mtmp->mstun = 1;
 				mtmp->mconf = 1;
