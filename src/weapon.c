@@ -5323,8 +5323,8 @@ process_etraits(unsigned long traits, int otyp, struct obj *obj, struct monst *m
 	}
 	/* the hero's blade-dance grace gives one-handed weapons blade dance at full HP, and light weapons and the hero's Kensei weapons above half HP */
 	if((obj->oclass == WEAPON_CLASS || is_weptool(obj))
-		&& ((full_grace_empowers(mon, AAT_GRACE_BLADES) && !bimanual_mon(obj, mon))
-			|| (grace_empowers(mon, AAT_GRACE_BLADES) && (light_weapon_mon(obj, mon) || is_hero_kensei_weapon(obj, mon))))
+		&& ((full_grace_empowers(mon, AAT_GRACE_BLADES) && (!bimanual_mon(obj, mon) || is_hero_kensei_weapon(obj, mon)))
+			|| (grace_empowers(mon, AAT_GRACE_BLADES) && light_weapon_mon(obj, mon)))
 	)
 		traits |= ETRAIT_BLADEDANCE;
 	/* the hero's lunge grace gives one-handed weapons and the hero's Kensei weapons lunge above half HP, and any weapon at full HP */
