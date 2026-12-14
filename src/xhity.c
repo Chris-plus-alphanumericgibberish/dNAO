@@ -3573,7 +3573,7 @@ int * tohitmod;					/* some attacks are made with decreased accuracy */
 
 	/* the hero's surya astra gives intelligent allies a surya deva's arrows of slaying */
 	if (is_null_attk(attk) && !youagr && astra_empowers(magr, AAT_SURYA_ASTRA) && intelligent_mon(magr)
-		&& pa->mtyp != PM_SURYA_DEVA && !mtarget_adjacent(magr) && !check_subout(subout, SUBOUT_ASTRA_ARROW)
+		&& pa->mtyp != PM_SURYA_DEVA && (by_the_book || !mtarget_adjacent(magr)) && !check_subout(subout, SUBOUT_ASTRA_ARROW)
 	) {
 		struct attack astra_arrow = {AT_ARRW, AD_SURY, 1, 1};
 		*attk = astra_arrow;
