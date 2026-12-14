@@ -4492,7 +4492,7 @@ jump(int magic, boolean drags_ball)
 	cc.y = u.uy;
 	if (getpos(&cc, TRUE, "the desired position") < 0)
 		return MOVE_CANCELLED;	/* user pressed ESC */
-	if (!magic && !(HJumping & ~INTRINSIC) && !EJumping && !(u.sealsActive&SEAL_OSE) &&
+	if (!magic && !(HJumping & ~(FROMEXPER|FROMOUTSIDE)) && Role_if(PM_KNIGHT) && !EJumping && !(u.sealsActive&SEAL_OSE) &&
 			distu(cc.x, cc.y) != 5) {
 		/* The Knight jumping restriction still applies when riding a
 		 * horse.  After all, what shape is the knight piece in chess?
