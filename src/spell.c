@@ -1607,6 +1607,7 @@ int atype;
 	case AD_HLUH:
 	case AD_MADF:
 	case AD_SFLM:
+    case AD_LASR:
 		return P_ATTACK_SPELL;
 	case AD_DRST:
 	case AD_ACID:

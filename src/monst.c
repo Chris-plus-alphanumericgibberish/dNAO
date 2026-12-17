@@ -11292,7 +11292,7 @@ is a red right hand
     MON("galvanic mechamorph", S_BLOB,//Upgrade
 	LVL(10, 12, 90, 0), G_NOGEN,
 	DEF(NAT_AC(7)),
-	A(POLYWEP_ATTK(AT_WEAP, AD_ELEC, 2, 10), ATTK(AT_GAZE, AD_ELEC, 6, 6)),//TODO: laser beam attack more like a breath. wanna see green beam.
+	A(POLYWEP_ATTK(AT_WEAP, AD_ELEC, 2, 10)),
 	SIZ(WT_HUMAN, CN_HUMAN, MS_SILENT, MZ_HUMAN), MR_ELEC, MR_ELEC,
 	MM_AMORPHOUS /*MM*/, 0 /*MT*/, MF_MARTIAL_B /*MF*/,
 	MB_HUMANOID|MB_HAS_FEET /*MB*/, 0  /*MC*/, MG_NASTY|MG_NOWISH|MG_NOPOLY|MG_INFRAVISIBLE /*MG*/,

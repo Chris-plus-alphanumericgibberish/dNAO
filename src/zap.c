@@ -105,6 +105,7 @@ int adtyp, ztyp;
 		case AD_DISN: return "disintegration ray";
 		case AD_MADF: return "burst of magenta fire";
 		case AD_VORP: return "blade of slicing wind";
+        case AD_LASR: return "alien green laser beam";
 		default:      impossible("unknown spell damage type in flash_type: %d", adtyp);
 			return "cube of questions";
 		}
@@ -155,6 +156,7 @@ int adtyp, ztyp;
 		case AD_SLEE: return "stun ray";
 		case AD_DEAD: return "death ray";
 		case AD_DISN: return "disintegration ray";
+        case AD_LASR: return "concentrated laser beam";
 		default:      impossible("unknown raygun damage type in flash_type: %d", adtyp);
 			return "barrage of lost packets";
 		}
@@ -220,6 +222,8 @@ int adtyp;
 		return CLR_WHITE;
 	case AD_DRLI:
 		return CLR_MAGENTA;
+    case AD_LASR:
+        return CLR_GREEN;
 	default:
 		impossible("unaccounted-for zap type in zap_glyph_color: %d", adtyp);
 		return CLR_WHITE;
@@ -4357,17 +4361,21 @@ struct zapdata * zapdata;	/* lots of flags and data about the zap */
 
 			/* disintegrate terrain */
 			/* maybe move this to dig.c? it's very very similar to zap_dig. */
-			if (zapdata->adtyp == AD_DISN) {
+			if (zapdata->adtyp == AD_DISN || zapdata->adtyp == AD_LASR) {
 				boolean shopdoor = FALSE, shopwall = FALSE;
 				if (!isok(sx, sy)) {
 					if (isok(sx-dx, sy-dy) && cansee(sx-dx, sy-dy))
 						pline("The wall glows then fades.");
-					range = 0;
+                    if (zapdata->adtyp != AD_LASR) {
+					    range = 0;
+                    }
 				}
 				else if (artifact_door(sx, sy)) {
 					if (cansee(sx, sy))
 						pline_The("door glows then fades.");
-					range = 0;
+                    if (zapdata->adtyp != AD_LASR) {
+					    range = 0;
+                    }
 				}
 				else if (closed_door(sx, sy) || lev->typ == SDOOR) {
 					/* might unbind otiax */
@@ -4397,7 +4405,9 @@ struct zapdata * zapdata;	/* lots of flags and data about the zap */
 					if (!may_dig(sx, sy)){
 						if (cansee(sx, sy))
 							pline_The("rock glows then fades!");
-						range = 0;
+                        if (zapdata->adtyp != AD_LASR) {
+                            range = 0;
+                        }
 					}
 					else if (IS_WALL(lev->typ)) {
 						/* maybe unbind Anrealphus */
@@ -4514,7 +4524,7 @@ struct zapdata * zapdata;	/* lots of flags and data about the zap */
 
 	/* calculate shop damage */
 	if (shopdamage) {
-		pay_for_damage(zapdata->adtyp == AD_FIRE ? "burn away" :
+		pay_for_damage(zapdata->adtyp == AD_FIRE || zapdata->adtyp == AD_LASR ? "burn away" :
 			(zapdata->adtyp == AD_COLD || zapdata->adtyp == AD_UHCD) ? "shatter" :
 			zapdata->adtyp == AD_DEAD ? "disintegrate" : "destroy", FALSE);
 	}
@@ -5279,6 +5289,16 @@ struct zapdata * zapdata;
 		mdef->mgmld_skin += dmg;
 		return xdamagey(magr, mdef, &attk, 0);
 	}
+
+    case AD_LASR:
+        domsg();
+        if (canseemon(mdef) && !youdef) {
+            pline("%s is struck by the laser-beam.", mon_nam(mdef));
+        }
+        else if (youdef) {
+            pline("You are struck by the laser-beam.");
+        }
+        return xdamagey(magr, mdef, &attk, dmg);
 	break;
 	default:
 		impossible("unhandled zap damage type %d", zapdata->adtyp);

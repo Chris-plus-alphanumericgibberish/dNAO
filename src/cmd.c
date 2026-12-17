@@ -616,6 +616,9 @@ boolean you_abilities;
 	if (mon_abilities && youracedata->mlet == S_NYMPH){
 		add_ability('I', "Remove an iron ball", MATTK_REMV);
 	}
+    if (mon_abilities && u.umonnum == PM_GALVANIC_MECHAMORPH){
+        add_ability('l', "Fire laser-beam", MATTK_GMORPH_LASR);
+    }
 	if (mon_abilities && (is_mind_flayer(youracedata)
 			|| Role_if(PM_MADMAN)
 			|| (check_mutation(TWIN_DREAMS) && u.specialSealsActive&SEAL_YOG_SOTHOTH)
@@ -895,6 +898,31 @@ boolean you_abilities;
 		    surface(u.ux, u.uy), (const char *)0);
 		return MOVE_STANDARD;
 	}
+    case MATTK_GMORPH_LASR: {
+        pline("Optical emission attempt initiated.");
+        int lasrstr = rn1(5, 5);//between 5 and 10 units
+        if(u.uen < 3*lasrstr) {
+            pline("Insufficient power. Attempt failed.");
+            u.uen = 0;
+            return MOVE_STANDARD;
+        }
+        if (!getdir((char *)0) || !(u.ux || u.dy)) {
+            pline("Aborted.");
+            return MOVE_CANCELLED;
+        }
+
+        /* ok enough energy and we pass */
+        struct zapdata beam = {0};
+        basiczap(&beam, AD_LASR, ZAP_SPELL, 0);
+        beam.damn = 2;
+        beam.damd = lasrstr;
+        u.uen -= 3*lasrstr;
+
+        zap(&youmonst, u.ux, u.uy, u.dx, u.dy, lasrstr, &beam);
+
+
+        return MOVE_STANDARD;
+    }
 	break;
 	}
 	return MOVE_CANCELLED;
