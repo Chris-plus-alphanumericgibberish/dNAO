@@ -617,7 +617,10 @@ boolean you_abilities;
 		add_ability('I', "Remove an iron ball", MATTK_REMV);
 	}
     if (mon_abilities && u.umonnum == PM_GALVANIC_MECHAMORPH){
-        add_ability('l', "Fire laser-beam", MATTK_GMORPH_LASR);
+        add_ability('l', "Laser-beam activation", MATTK_GMORPH_LASR);
+    }
+    if (mon_abilities && u.umonnum == PM_PYRONITE){
+        add_ability('L', "Launch fireball", MATTK_PYRONITE_FBALL);
     }
 	if (mon_abilities && (is_mind_flayer(youracedata)
 			|| Role_if(PM_MADMAN)
@@ -920,6 +923,30 @@ boolean you_abilities;
 
         zap(&youmonst, u.ux, u.uy, u.dx, u.dy, lasrstr, &beam);
 
+
+        return MOVE_STANDARD;
+    }
+    case MATTK_PYRONITE_FBALL: {
+        if(u.uen < 20) {
+            pline("Your fires go out in the attempt.");
+            u.uen = 0;
+            return MOVE_STANDARD;
+        }
+        if (!getdir((char *)0) || !(u.ux || u.dy)) {
+            return MOVE_CANCELLED;
+        }
+
+        /* ok enough energy and we pass */
+        struct zapdata beam = {0};
+        basiczap(&beam, AD_FIRE, ZAP_SPELL, 6);
+        beam.damd = 6;
+        beam.explosive = TRUE;
+        beam.no_bounce = TRUE;
+        beam.directly_hits = FALSE;
+        beam.single_target = TRUE;
+        u.uen -= 20;
+
+        zap(&youmonst, u.ux, u.uy, u.dx, u.dy, 10, &beam);
 
         return MOVE_STANDARD;
     }

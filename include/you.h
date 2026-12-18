@@ -647,6 +647,7 @@ struct you {
 #define MATTK_SILVERMAN_THREADS	34
 #define MATTK_SILVERMAN_GLAIVE	35
 #define MATTK_GMORPH_LASR   36
+#define MATTK_PYRONITE_FBALL   37
 
 	struct attribs	macurr,		/* for monster attribs */
 			mamax;		/* for monster attribs */

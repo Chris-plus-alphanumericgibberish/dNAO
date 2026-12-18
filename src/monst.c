@@ -11251,7 +11251,7 @@ is a red right hand
 
 //#define MON(nam,sym,lvl,gen,def,atk,siz,mr1,mr2,flgm,flgt,flgf,flgb,flgc,flgg,flga,flgv,flgw,light, col) \
 //	   {nam,sym,lvl,gen,def,atk,siz,mr1,mr2,flgm,flgt,flgf,flgb,flgc,flgg,flga,flgv,flgw, light, C(col),-1}
-    MON("vulpimancer", S_QUADRUPED,//Wild Mutt
+    MON("vulpimancer", S_QUADRUPED,//Wildmutt
 	LVL(10, 16, 10, 0), G_NOGEN,
 	DEF(NAT_AC(2)),
 	A(ATTK(AT_CLAW, AD_PHYS, 1, 5), ATTK(AT_CLAW, AD_PHYS, 1, 5),
@@ -11307,7 +11307,7 @@ is a red right hand
 	MB_HUMANOID /*MB*/, MC_THICK_HIDE  /*MC*/, MG_NASTY|MG_NOWISH|MG_NOPOLY|MG_INFRAVISIBLE /*MG*/,
 	MA_ET /*MA*/,  MV_NORMAL /*MV*/, 0 /*MW*/, 0 /*light radius*/, CLR_WHITE),
 
-    MON("pisciss volann", S_HUMAN,//Rip-jaws
+    MON("pisciss volann", S_HUMAN,//Ripjaws
 	LVL(10, 10, 10, 0), G_NOGEN,
 	DEF(NAT_AC(3)),
 	A(POLYWEP_ATTK(AT_WEAP, AD_PHYS, 1, 4), POLYWEP_ATTK(AT_XWEP, AD_PHYS, 1, 4),
@@ -11317,7 +11317,7 @@ is a red right hand
 	MB_HUMANOID /*MB*/, 0  /*MC*/, MG_NASTY|MG_NOWISH|MG_NOPOLY|MG_INFRAVISIBLE /*MG*/,
 	MA_ET|MA_AQUATIC /*MA*/,  MV_NORMAL|MV_LOWLIGHT3 /*MV*/, 0 /*MW*/, 1 /*light radius*/, CLR_GREEN),
 
-    MON("lepidopterran", S_ANT,//stinkfly
+    MON("lepidopterran", S_ANT,//Stinkfly
 	LVL(15, 18, 20, 0), G_NOGEN,
 	DEF(DEX_AC(8)),
 	A(ATTK(AT_STNG, AD_PHYS, 2, 4), ATTK(AT_SPIT, AD_ACID, 4, 4)),
@@ -11335,11 +11335,10 @@ is a red right hand
 	MB_HUMANOID|MB_NOFEET /*MB*/, MC_UNSOLID  /*MC*/, MG_NASTY|MG_NOWISH|MG_NOPOLY|MG_INFRAVISIBLE /*MG*/,
 	MA_ET|MA_UNDEAD /*MA*/,  MV_NORMAL|MV_LIFESENSE /*MV*/, 0 /*MW*/, 0 /*light radius*/, CLR_GRAY),
 
-    MON("pyronite", S_HUMAN,//Diamondhead
+    MON("pyronite", S_HUMAN,//Heatblast
 	LVL(20, 12, 70, 0), G_NOGEN,
 	DEF(),
-	A(ATTK(AT_WEAP, AD_FIRE, 2, 6), ATTK_LEV(AT_XWEP, AD_FIRE, 1, 6, 25),
-      ATTK(AT_BREA, AD_EFIR, 6, 6)),
+	A(ATTK(AT_WEAP, AD_FIRE, 2, 6), ATTK_LEV(AT_XWEP, AD_FIRE, 1, 6, 25)),
 	SIZ(WT_HUGE, CN_HUMAN, MS_CUSS, MZ_HUMAN), MR_FIRE|MR_POISON|MR_STONE|MR_SICK, 0,
 	0 /*MM*/, 0 /*MT*/, MF_BAB_FULL|MF_MARTIAL_B /*MF*/,
 	MB_HUMANOID /*MB*/, 0  /*MC*/, MG_NASTY|MG_NOWISH|MG_NOPOLY|MG_INFRAVISIBLE /*MG*/,
