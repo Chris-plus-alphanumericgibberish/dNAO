@@ -816,6 +816,7 @@ static struct trobj Money[] = {
 };
 #endif
 
+
 /* race-based substitutions for initial inventory;
    the weaker cloak for elven rangers is intentional--they shoot better */
 static struct inv_sub { short race_pm, item_otyp, subs_otyp; } inv_subs[] = {
@@ -2282,6 +2283,14 @@ u_init()
 			skill_init(Skill_Ana);
 			skill_add(Skill_All_Ana);
 		}
+        if (!rn2(100)) {
+            struct obj *Omnitrix;
+            Omnitrix = mksobj(PLASTEEL_GAUNTLETS, NO_MKOBJ_FLAGS);
+            Omnitrix = oname(Omnitrix, artiname(ART_OMNITRIX));
+            Omnitrix->cursed = FALSE;
+            fully_identify_obj(Omnitrix);
+            Omnitrix = addinv(Omnitrix);
+        }
 		/* lawful god is actually Ilsensine */
 		urole.lgod = GOD_ILSENSINE;
 		
@@ -4494,6 +4503,15 @@ scatter_weapons(){
 	obj->ox = stronghold_level.dnum;
 	obj->oy = rnd(stronghold_level.dlevel-1)+1; //2->castle
 	
+    if (!rnd(100)) { //1 in 100 androids or gynoids get omnitrix
+        obj = mksobj(PLASTEEL_GAUNTLETS, NO_MKOBJ_FLAGS);
+        obj = oname(obj, artiname(ART_OMNITRIX));
+        fully_identify_obj(obj);
+        obj->spe = abs(obj->spe);
+        add_to_migration(obj);
+        obj->ox = stronghold_level.dnum;
+        obj->oy = rnd(stronghold_level.dlevel-1)+1; //2->castle
+    }
 	// if(flags.female){
 		// add_to_migration(obj);
 		// obj->ox = sanctum_level.dnum;
