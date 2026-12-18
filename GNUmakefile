@@ -1,4 +1,4 @@
-GAMEDIR = /media/pranav/data/Personal/Temp/dnethackdir
+GAMEDIR = dnethackdir
 
 # only used for generating include/macromagic.h
 PYTHON = python3
