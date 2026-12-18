@@ -11251,10 +11251,10 @@ is a red right hand
 
 //#define MON(nam,sym,lvl,gen,def,atk,siz,mr1,mr2,flgm,flgt,flgf,flgb,flgc,flgg,flga,flgv,flgw,light, col) \
 //	   {nam,sym,lvl,gen,def,atk,siz,mr1,mr2,flgm,flgt,flgf,flgb,flgc,flgg,flga,flgv,flgw, light, C(col),-1}
-    MON("vulpimancer", S_QUADRUPED,//Wild Mutt
+    MON("vulpimancer", S_QUADRUPED,//Wildmutt
 	LVL(10, 16, 10, 0), G_NOGEN,
 	DEF(NAT_AC(2)),
-	A(ATTK(AT_CLAW, AD_PHYS, 1, 5), ATTK(AT_CLAW, AD_PHYS, 1, 5),
+	A(ATTK(AT_CLAW, AD_PHYS, 1, 4), ATTK(AT_CLAW, AD_PHYS, 1, 4),
     ATTK(AT_BITE, AD_PHYS, 2, 3)),
 	SIZ(WT_DWARF, CN_DWARF, MS_GROWL, MZ_LARGE), 0, 0,
 	0 /*MM*/, MT_CARNIVORE|MT_ANIMAL /*MT*/, MF_MARTIAL_B /*MF*/,
@@ -11283,7 +11283,7 @@ is a red right hand
     MON("kineceleran", S_HUMANOID,//XLR8
 	LVL(10, 50, 20, 0), G_NOGEN,
 	DEF(DEX_AC(6)),
-	A(POLYWEP_ATTK(AT_WEAP, AD_PHYS, 1, 10), ATTK(AT_KICK, AD_PHYS, 1, 12)),
+	A(POLYWEP_ATTK(AT_WEAP, AD_PHYS, 2, 4), ATTK_LEV(AT_KICK, AD_PHYS, 1, 12, 20)),
 	SIZ(WT_HUMAN, CN_HUMAN, MS_HISS, MZ_HUMAN), 0, 0,
 	MM_AMPHIBIOUS /*MM*/, MT_OMNIVORE /*MT*/, 0 /*MF*/,
 	MB_HUMANOID /*MB*/, 0  /*MC*/, MG_NASTY|MG_NOWISH|MG_NOPOLY|MG_INFRAVISIBLE /*MG*/,
@@ -11292,7 +11292,7 @@ is a red right hand
     MON("galvanic mechamorph", S_BLOB,//Upgrade
 	LVL(10, 12, 90, 0), G_NOGEN,
 	DEF(NAT_AC(7)),
-	A(POLYWEP_ATTK(AT_WEAP, AD_ELEC, 2, 10), ATTK(AT_GAZE, AD_ELEC, 6, 6)),//TODO: laser beam attack more like a breath. wanna see green beam.
+	A(POLYWEP_ATTK(AT_WEAP, AD_ELEC, 2, 6)),
 	SIZ(WT_HUMAN, CN_HUMAN, MS_SILENT, MZ_HUMAN), MR_ELEC, MR_ELEC,
 	MM_AMORPHOUS /*MM*/, 0 /*MT*/, MF_MARTIAL_B /*MF*/,
 	MB_HUMANOID|MB_HAS_FEET /*MB*/, 0  /*MC*/, MG_NASTY|MG_NOWISH|MG_NOPOLY|MG_INFRAVISIBLE /*MG*/,
@@ -11307,7 +11307,7 @@ is a red right hand
 	MB_HUMANOID /*MB*/, MC_THICK_HIDE  /*MC*/, MG_NASTY|MG_NOWISH|MG_NOPOLY|MG_INFRAVISIBLE /*MG*/,
 	MA_ET /*MA*/,  MV_NORMAL /*MV*/, 0 /*MW*/, 0 /*light radius*/, CLR_WHITE),
 
-    MON("pisciss volann", S_HUMAN,//Rip-jaws
+    MON("pisciss volann", S_HUMAN,//Ripjaws
 	LVL(10, 10, 10, 0), G_NOGEN,
 	DEF(NAT_AC(3)),
 	A(POLYWEP_ATTK(AT_WEAP, AD_PHYS, 1, 4), POLYWEP_ATTK(AT_XWEP, AD_PHYS, 1, 4),
@@ -11317,33 +11317,32 @@ is a red right hand
 	MB_HUMANOID /*MB*/, 0  /*MC*/, MG_NASTY|MG_NOWISH|MG_NOPOLY|MG_INFRAVISIBLE /*MG*/,
 	MA_ET|MA_AQUATIC /*MA*/,  MV_NORMAL|MV_LOWLIGHT3 /*MV*/, 0 /*MW*/, 1 /*light radius*/, CLR_GREEN),
 
-    MON("lepidopterran", S_ANT,//stinkfly
+    MON("lepidopterran", S_ANT,//Stinkfly
 	LVL(15, 18, 20, 0), G_NOGEN,
 	DEF(DEX_AC(8)),
 	A(ATTK(AT_STNG, AD_PHYS, 2, 4), ATTK(AT_SPIT, AD_ACID, 4, 4)),
 	SIZ(WT_HUMAN, CN_HUMAN, MS_CUSS, MZ_HUMAN), MR_POISON|MR_SICK, MR_POISON|MR_SICK,
 	MM_FLY /*MM*/, MT_OMNIVORE /*MT*/, MF_BAB_FULL|MF_MARTIAL_B /*MF*/,
-	MB_HUMANOID|MB_WINGS /*MB*/, MC_POIS  /*MC*/, MG_NASTY|MG_NOWISH|MG_NOPOLY|MG_INFRAVISIBLE /*MG*/,
+	MB_ANIMAL|MB_WINGS /*MB*/, MC_POIS  /*MC*/, MG_NASTY|MG_NOWISH|MG_NOPOLY|MG_INFRAVISIBLE /*MG*/,
 	MA_ET|MA_INSECTOID /*MA*/,  MV_NORMAL /*MV*/, 0 /*MW*/, 0 /*light radius*/, CLR_GREEN),
 
     MON("ectonurite", S_LICH,//Ghostfreak
 	LVL(15, 12, 10, 0), G_NOGEN,
 	DEF(),
-	A(POLYWEP_ATTK(AT_CLAW, AD_PHYS, 1, 6), ATTK(AT_TUCH, AD_SLOW, 0, 0)),
+	A(POLYWEP_ATTK(AT_CLAW, AD_PHYS, 1, 6)),
 	SIZ(WT_HUMAN, CN_HUMAN, MS_SHRIEK, MZ_HUMAN), 0, 0,
 	MM_FLY|MM_WALLWALK|MM_BREATHLESS /*MM*/, 0 /*MT*/, 0 /*MF*/,
 	MB_HUMANOID|MB_NOFEET /*MB*/, MC_UNSOLID  /*MC*/, MG_NASTY|MG_NOWISH|MG_NOPOLY|MG_INFRAVISIBLE /*MG*/,
 	MA_ET|MA_UNDEAD /*MA*/,  MV_NORMAL|MV_LIFESENSE /*MV*/, 0 /*MW*/, 0 /*light radius*/, CLR_GRAY),
 
-    MON("pyronite", S_HUMAN,//Diamondhead
+    MON("pyronite", S_HUMAN,//Heatblast
 	LVL(20, 12, 70, 0), G_NOGEN,
 	DEF(),
-	A(ATTK(AT_WEAP, AD_FIRE, 2, 6), ATTK_LEV(AT_XWEP, AD_FIRE, 1, 6, 25),
-      ATTK(AT_BREA, AD_EFIR, 6, 6)),
+	A(ATTK(AT_WEAP, AD_FIRE, 2, 6), ATTK_LEV(AT_XWEP, AD_FIRE, 1, 6, 25)),
 	SIZ(WT_HUGE, CN_HUMAN, MS_CUSS, MZ_HUMAN), MR_FIRE|MR_POISON|MR_STONE|MR_SICK, 0,
 	0 /*MM*/, 0 /*MT*/, MF_BAB_FULL|MF_MARTIAL_B /*MF*/,
 	MB_HUMANOID /*MB*/, 0  /*MC*/, MG_NASTY|MG_NOWISH|MG_NOPOLY|MG_INFRAVISIBLE /*MG*/,
-	MA_ET /*MA*/,  MV_NORMAL /*MV*/, 0 /*MW*/, 4 /*light radius*/, CLR_ORANGE),
+	MA_ET /*MA*/,  MV_NORMAL /*MV*/, 0 /*MW*/, 1 /*light radius*/, CLR_ORANGE),
 
 /*
  * last but not least, the mighty array terminator!

@@ -1607,6 +1607,7 @@ int atype;
 	case AD_HLUH:
 	case AD_MADF:
 	case AD_SFLM:
+    case AD_LASR:
 		return P_ATTACK_SPELL;
 	case AD_DRST:
 	case AD_ACID:
@@ -6511,6 +6512,12 @@ int spell;
 		int c = 100-chance;
 		chance = 100 - (c*c)/100;
 	}
+
+    /* Finally, being a Galvan makes it all better */
+    if (Upolyd && u.umonnum == PM_GALVAN){
+		int c = 100-chance;
+        chance = 100 -c/3;//1/3 chance of failure no matter what
+    }
 
 	return chance;
 }
