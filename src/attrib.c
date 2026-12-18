@@ -1594,7 +1594,7 @@ struct monst *mon;
 		 * stupid.  there are lower levels of cognition than "dunce".
 		 */
 		if (armh && armh->otyp == DUNCE_CAP) return(6);
-		else if(is_player && u.sealsActive&SEAL_HUGINN_MUNINN) return 25;
+		else if(is_player && (u.sealsActive&SEAL_HUGINN_MUNINN || u.umonnum == PM_GALVAN)) return 25;
 		if (x == A_WIS && armc && armc->oartifact == ART_SHI_PI_BU){
 			if(armc->cursed)
 				tmp -= armc->spe + 3;

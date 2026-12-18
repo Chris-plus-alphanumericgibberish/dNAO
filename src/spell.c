@@ -6513,6 +6513,12 @@ int spell;
 		chance = 100 - (c*c)/100;
 	}
 
+    /* Finally, being a Galvan makes it all better */
+    if (Upolyd && u.umonnum == PM_GALVAN){
+		int c = 100-chance;
+        chance = 100 -c/3;//1/3 chance of failure no matter what
+    }
+
 	return chance;
 }
 
