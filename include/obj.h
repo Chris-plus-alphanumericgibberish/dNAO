@@ -1478,6 +1478,7 @@ struct obj {
 				|| (otmp)->oartifact == ART_PEACE_KEEPER\
 				|| (otmp)->oartifact == ART_OGRESMASHER\
 				|| (otmp)->oartifact == ART_TROLLSBANE\
+				|| (otmp)->oartifact == ART_STAKE_OF_WITHERING\
 				|| (otmp)->oartifact == ART_PEN_OF_THE_VOID)
 				
 /* Eggs and other food */

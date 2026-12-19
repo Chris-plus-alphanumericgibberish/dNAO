@@ -81,6 +81,18 @@ struct attack grapple = { AT_HUGS, AD_PHYS, 0, 6 };	/* for grappler's grasp */
 int distance_2_rotation_dx[] = {-2,-1, 0, 1, 2, 2, 2, 2, 2, 1, 0,-1,-2,-2,-2,-2};
 int distance_2_rotation_dy[] = {-2,-2,-2,-2,-2,-1, 0, 1, 2, 2, 2, 2, 2, 1, 0,-1};
 
+/* Return the index of (dx, dy) in distance_2_rotation_dx/dy[], or -1 if it isn't there. */
+static int
+distance_2_rotation_index(int dx, int dy)
+{
+	int i;
+	for(i = 0; i < SIZE(distance_2_rotation_dx); i++){
+		if(distance_2_rotation_dx[i] == dx && distance_2_rotation_dy[i] == dy)
+			return i;
+	}
+	return -1;
+}
+
 void
 silverman_exhultation(int encouragement)
 {
@@ -423,8 +435,80 @@ atk_done:
 	return(TRUE);
 }
 
+/* Copy up to bufsize of magr's AT_MARI attacks into buf[], and return how many were copied. */
+static int
+collect_mari_attacks(struct monst *magr, struct attack *buf, int bufsize)
+{
+	struct attack *attk;
+	struct attack prev_attk = {0};
+	int indexnum = 0, tohitmod = 0, count = 0;
+	int subout[SUBOUT_ARRAY_SIZE] = {0};
+	int res[4] = {MM_MISS, MM_MISS, MM_MISS, MM_MISS};
+
+	for(attk = getattk(magr, (struct monst *) 0, res, &indexnum, &prev_attk, FALSE, subout, &tohitmod);
+		!is_null_attk(attk) && count < bufsize;
+		attk = getattk(magr, (struct monst *) 0, res, &indexnum, &prev_attk, FALSE, subout, &tohitmod)
+	){
+		if(attk->aatyp == AT_MARI)
+			buf[count++] = *attk;
+	}
+	return count;
+}
+
+/* If *weaponp's ETRAIT_SECOND trait procs, strike another hostile neighbor of magr with secattk.
+ * Strikes sharing one *rotation counter alternate turn direction; killwep is the weapon that made the kill.
+ * Return the MM_AGR_DIED and MM_AGR_STOP bits of the strike's result, or 0 if none was made.
+ */
+static int
+etrait_second_strike(struct monst *magr, struct monst *mdef, int tarx, int tary,
+	struct attack *secattk, struct obj **weaponp, struct obj *killwep,
+	int *rotation, int tohitmod)
+{
+	boolean youagr = (magr == &youmonst);
+	struct obj *weapon = *weaponp;
+	int dx = sgn(x(magr) - tarx);
+	int dy = sgn(y(magr) - tary);
+	int nx, ny;
+	int i;
+
+	if(!weapon || !CHECK_ETRAIT(weapon, magr, ETRAIT_SECOND) || !ROLL_ETRAIT(weapon, magr, TRUE, rn2(4)))
+		return 0;
+
+	for(i = 0; i < 8; i++){
+		if((*rotation)&1){
+			//-45 degree rotation
+			nx = sgn(dx+dy);
+			ny = sgn(dy-dx);
+		} else {
+			//45 degree rotation
+			nx = sgn(dx-dy);
+			ny = sgn(dx+dy);
+		}
+		dx = nx;
+		dy = ny;
+		if (isok(x(magr) + nx, y(magr) + ny))
+		{
+			struct monst *mdef2 = (youagr && u.uswallow) ? u.ustuck :
+									(nx || ny) ? m_at(x(magr) + nx, y(magr) + ny) :
+									(struct monst *)0;
+			if (mdef2 && (mdef2 != mdef) && !DEADMONSTER(mdef2)
+				&& !((youagr && mdef2->mpeaceful) || (!youagr && magr->mpeaceful == mdef2->mpeaceful) || nonthreat(mdef2))
+			){
+				int vis2 = (VIS_MAGR | VIS_NONE) | (canseemon(mdef2) ? VIS_MDEF : 0);
+				int subresult;
+				bhitpos.x = x(magr) + nx; bhitpos.y = y(magr) + ny;
+				(*rotation)++;
+				subresult = xmeleehity(magr, mdef2, secattk, weaponp, vis2, tohitmod, TRUE, (youagr && (ZFOCUS(killwep) || ZFOCUS(weapon)) && ROLL_ETRAIT(weapon, magr, TRUE, rn2(4))) ? ATTKFLAG_DOUBLE_DAMAGE : 0);
+				/* handle MM_AGR_DIED and MM_AGR_STOP by adding them to the overall result, ignore other outcomes */
+				return subresult&(MM_AGR_DIED|MM_AGR_STOP);
+			}
+		}
+	}
+	return 0;
+}
+
 /* xattacky()
- * 
+ *
  * Harmonized function for when a creature attempts to attack another creature.
  * 
  * Assumes that the agressor (now) knows the defender is there.
@@ -1036,7 +1120,7 @@ xattacky(struct monst *magr, struct monst *mdef, int tarx, int tary, long modifi
 						&& (result&MM_DEF_DIED)
 						&& ((CHECK_ETRAIT(otmp, magr, ETRAIT_CLEAVE)
 							&& !(otmp->o_e_trait == ETRAIT_HEW && CHECK_ETRAIT(otmp, magr, ETRAIT_HEW))
-							&& ROLL_ETRAIT(otmp, magr, TRUE, !rn2(4)))
+							&& ROLL_ETRAIT(otmp, magr, TRUE, rn2(4)))
 						  || surya_astra_sword(magr))
 					){
 						int subresult = 0;
@@ -1074,17 +1158,18 @@ xattacky(struct monst *magr, struct monst *mdef, int tarx, int tary, long modifi
 								}
 								//Focus gives second cleave
 								if(mdef2 && DEADMONSTER(mdef2)
-									&& youagr && ZFOCUS(otmp) && ROLL_ETRAIT(otmp, magr, TRUE, !rn2(4))
+									&& youagr && ZFOCUS(otmp) && ROLL_ETRAIT(otmp, magr, TRUE, rn2(4))
 								){
-									//Note: i is one more than above, so reverse the sign
-									if((monstermoves+indexnum+devai+i)&1){//Odd
-										//45 degree rotation
-										nx = sgn(dx-dy);
-										ny = sgn(dx+dy);
-									} else {
+									//Keep rotating the same way (i was incremented after the first cleave)
+									int ox = nx, oy = ny;
+									if((monstermoves+indexnum+devai+i-1)&1){//Odd
 										//-45 degree rotation
-										nx = sgn(dx+dy);
-										ny = sgn(dy-dx);
+										nx = sgn(ox+oy);
+										ny = sgn(oy-ox);
+									} else {
+										//45 degree rotation
+										nx = sgn(ox-oy);
+										ny = sgn(ox+oy);
 									}
 									if (isok(x(magr) + nx, y(magr) + ny))
 									{
@@ -1108,44 +1193,19 @@ xattacky(struct monst *magr, struct monst *mdef, int tarx, int tary, long modifi
 					/* Second weapon trait can cause melee attacks to hit an additional neighboring monster, if the blow kills the primary target */
 					if (!ranged && magr && (result&MM_DEF_DIED)){
 						struct obj *second = youagr ? (u.twoweap ? uswapwep : 0) : MON_SWEP(magr);
-						if(second && CHECK_ETRAIT(second, magr, ETRAIT_SECOND) && ROLL_ETRAIT(second, magr, TRUE, !rn2(4))){
-							struct attack secattk = {AT_XWEP, AD_PHYS, 0, 0, .bodypart = ATKBP(ARM_OFFHAND)};
-							int subresult = 0;
-							/* try to find direction (u.dx and u.dy may be incorrect) */
-							int dx = sgn(x(magr) - tarx);
-							int dy = sgn(y(magr) - tary);
-							int nx, ny;
-							int i = 0;
-							boolean target = FALSE;
-							while(i < 8 && !target){
-								if((monstermoves+indexnum+devai)&1){//Odd
-									//-45 degree rotation
-									nx = sgn(dx+dy);
-									ny = sgn(dy-dx);
-								} else {
-									//45 degree rotation
-									nx = sgn(dx-dy);
-									ny = sgn(dx+dy);
-								}
-								dx = nx;
-								dy = ny;
-								i++;
-								if (isok(x(magr) + nx, y(magr) + ny))
-								{
-									struct monst *mdef2 = (youagr && u.uswallow) ? u.ustuck : 
-															(nx || ny) ? m_at(x(magr) + nx, y(magr) + ny) : 
-															(struct monst *)0;
-									if (mdef2 && (mdef2 != mdef) && !DEADMONSTER(mdef2)
-										&& !((youagr && mdef2->mpeaceful) || (!youagr && magr->mpeaceful == mdef2->mpeaceful) || nonthreat(mdef2))
-									){
-										target = TRUE;
-										int vis2 = (VIS_MAGR | VIS_NONE) | (canseemon(mdef2) ? VIS_MDEF : 0);
-										bhitpos.x = x(magr) + nx; bhitpos.y = y(magr) + ny;
-										subresult = xmeleehity(magr, mdef2, &secattk, &second, vis2, tohitmod, TRUE, (youagr && (ZFOCUS(otmp) || ZFOCUS(second)) && ROLL_ETRAIT(second, magr, TRUE, !rn2(4))) ? ATTKFLAG_DOUBLE_DAMAGE : 0);
-										/* handle MM_AGR_DIED and MM_AGR_STOP by adding them to the overall result, ignore other outcomes */
-										result |= subresult&(MM_AGR_DIED|MM_AGR_STOP);
-									}
-								}
+						struct attack secattk = {AT_XWEP, AD_PHYS, 0, 0, .bodypart = ATKBP(ARM_OFFHAND)};
+						int rotation = monstermoves+indexnum+devai;
+						result |= etrait_second_strike(magr, mdef, tarx, tary, &secattk, &second, otmp, &rotation, tohitmod);
+						/* marilith-arm weapons; an unarmed PC's marilith arms hold none */
+						if(!(result&(MM_AGR_DIED|MM_AGR_STOP)) && !(youagr && !uwep && !(u.twoweap && uswapwep))){
+							struct attack mariattks[2*NATTK];
+							int nmari = collect_mari_attacks(magr, mariattks, SIZE(mariattks));
+							int k;
+							for(k = 0; k < nmari && !(result&(MM_AGR_DIED|MM_AGR_STOP)); k++){
+								struct obj *mariwep = get_mariwep(magr, pa, k);
+								if(!mariwep)
+									break;
+								result |= etrait_second_strike(magr, mdef, tarx, tary, &mariattks[k], &mariwep, otmp, &rotation, tohitmod);
 							}
 						}
 					}
@@ -16498,7 +16558,7 @@ hmoncore(struct monst *magr, struct monst *mdef, struct attack *attk, struct att
 	/* what kind of attack is being made? */
 	if (weapon) {
 		if(magr && CHECK_ETRAIT(weapon, magr, ETRAIT_BRACED)
-			&& ROLL_ETRAIT(weapon, magr, TRUE, !rn2(10))
+			&& ROLL_ETRAIT(weapon, magr, TRUE, rn2(4))
 			&& magr != mdef
 			&& ((!youdef && mdef->mprev_attk.x == sgn(x(magr) - x(mdef)) && mdef->mprev_attk.y == sgn(y(magr) - y(mdef)))
 				|| (youdef && u.uattked && u.prev_dir.x == sgn(x(magr) - x(mdef)) && u.prev_dir.y == sgn(y(magr) - y(mdef)))
@@ -16776,7 +16836,7 @@ hmoncore(struct monst *magr, struct monst *mdef, struct attack *attk, struct att
 		}
 		if(!recursed && weapon && valid_weapon_attack && 
 			 magr && CHECK_ETRAIT(weapon, magr, ETRAIT_CREATE_OPENING) &&
-			 ROLL_ETRAIT(weapon, magr, TRUE, !rn2(10))
+			 ROLL_ETRAIT(weapon, magr, TRUE, rn2(4))
 		){
 			mdef->mopen = 2; //includes youmonst.mopen
 		}
@@ -16914,8 +16974,8 @@ hmoncore(struct monst *magr, struct monst *mdef, struct attack *attk, struct att
 		 magr && CHECK_ETRAIT(weapon, magr, ETRAIT_STUNNING_STRIKE)
 	){
 		if((youagr && ZFOCUS(weapon)) 
-		? ROLL_ETRAIT(weapon, magr, rn2(4), !rn2(5))
-		: ROLL_ETRAIT(weapon, magr, rn2(2), !rn2(10))
+		? ROLL_ETRAIT(weapon, magr, rn2(4), !rn2(3))
+		: ROLL_ETRAIT(weapon, magr, rn2(2), !rn2(5))
 		)
 			stunning_strike = TRUE;
 	}
@@ -16944,8 +17004,8 @@ hmoncore(struct monst *magr, struct monst *mdef, struct attack *attk, struct att
 		 magr && CHECK_ETRAIT(weapon, magr, ETRAIT_ANTI_UNDEAD)
 	){
 		if((youagr && ZFOCUS(weapon)) 
-		? ROLL_ETRAIT(weapon, magr, rn2(4), !rn2(5))
-		: ROLL_ETRAIT(weapon, magr, rn2(2), !rn2(10))
+		? ROLL_ETRAIT(weapon, magr, rn2(4), !rn2(2))
+		: ROLL_ETRAIT(weapon, magr, rn2(2), !rn2(4))
 		)
 			anti_undead_strike = TRUE;
 	}
@@ -18648,7 +18708,7 @@ hmoncore(struct monst *magr, struct monst *mdef, struct attack *attk, struct att
 			if(weapon->o_e_trait == ETRAIT_HEW
 				&& CHECK_ETRAIT(weapon, magr, ETRAIT_HEW)
 				&& (!youagr || (weapon == uwep && !u.twoweap))
-				&& ROLL_ETRAIT(weapon, magr, TRUE, !rn2(10))
+				&& ROLL_ETRAIT(weapon, magr, TRUE, rn2(4))
 			){
 				struct weapon_dice wdice;
 				/* grab the weapon dice from dmgval_core */
@@ -18673,7 +18733,7 @@ hmoncore(struct monst *magr, struct monst *mdef, struct attack *attk, struct att
 			if(weapon->o_e_trait == ETRAIT_FELL
 				&& CHECK_ETRAIT(weapon, magr, ETRAIT_FELL)
 				&& (!youagr || (weapon == uwep && !u.twoweap))
-				&& ROLL_ETRAIT(weapon, magr, TRUE, !rn2(10))
+				&& ROLL_ETRAIT(weapon, magr, TRUE, rn2(4))
 			){
 				if(youdef){
 					if(!Wounded_legs){
@@ -18706,12 +18766,12 @@ hmoncore(struct monst *magr, struct monst *mdef, struct attack *attk, struct att
 				if(youagr)
 					morehungry(1*get_uhungersizemod());
 			}
-			int lhs = 5;
-			int s = 10;
+			int lhs = 2;
+			int s = 4;
 			int e = 2;
 			if(youagr && ZFOCUS(weapon)){
-				lhs = 3;
-				s = 6;
+				lhs = 4;
+				s = 2;
 				e = 3;
 			}
 			if((youdef ? has_blood(youracedata) : has_blood_mon(mdef))
@@ -18719,7 +18779,7 @@ hmoncore(struct monst *magr, struct monst *mdef, struct attack *attk, struct att
 				    || weapon->oartifact == ART_BLEEDING_VOID
 				    || (
 						CHECK_ETRAIT(weapon, magr, ETRAIT_BLEED)
-						&& ((weapon->oartifact == ART_LIFEHUNT_SCYTHE) ? ROLL_ETRAIT(weapon, magr, TRUE, !rn2(lhs)) : ROLL_ETRAIT(weapon, magr, rn2(e), !rn2(s)))
+						&& ((weapon->oartifact == ART_LIFEHUNT_SCYTHE) ? ROLL_ETRAIT(weapon, magr, TRUE, rn2(lhs)) : ROLL_ETRAIT(weapon, magr, rn2(e), !rn2(s)))
 					)
 				)
 			){
@@ -18760,7 +18820,7 @@ hmoncore(struct monst *magr, struct monst *mdef, struct attack *attk, struct att
 				}
 			}
 			if(CHECK_ETRAIT(weapon, magr, ETRAIT_STOP_THRUST)
-				&& ROLL_ETRAIT(weapon, magr, TRUE, !rn2(10))
+				&& ROLL_ETRAIT(weapon, magr, TRUE, rn2(4))
 				&& magr != mdef
 				&& !((youdef || youagr) && (u.ustuck == magr || u.ustuck == mdef))
 				&& ((!youdef && mdef->mprev_dir.x == sgn(x(magr) - x(mdef)) && mdef->mprev_dir.y == sgn(y(magr) - y(mdef)))
@@ -19275,7 +19335,7 @@ hmoncore(struct monst *magr, struct monst *mdef, struct attack *attk, struct att
 				hit_slot = ROLL_FROM(hewslots);
 			}
 			else if(weapon->o_e_trait&ETRAIT_FOCUS_FIRE && CHECK_ETRAIT(weapon, magr, ETRAIT_FOCUS_FIRE)){
-				if(ROLL_ETRAIT(weapon, magr, TRUE, !rn2(5))){
+				if(ROLL_ETRAIT(weapon, magr, TRUE, rn2(2))){
 					int min_slot = UPPER_TORSO_DR;
 					int min_dr = (youdef ? roll_udr(magr, UPPER_TORSO_DR) : roll_mdr(mdef, magr, UPPER_TORSO_DR));
 					for(hit_slot = LOWER_TORSO_DR; hit_slot <= ARM_DR; hit_slot = hit_slot<<1){
@@ -19406,11 +19466,11 @@ hmoncore(struct monst *magr, struct monst *mdef, struct attack *attk, struct att
 
 	/* deep dwellers resist attacks, but have a 1/10 chance of being slain outright */
 	if (pd->mtyp == PM_DEEP_DWELLER){
-		int chance = 10;
+		boolean brain_struck = !rn2(10);
 		if(weapon && valid_weapon_attack && weapon->o_e_trait&ETRAIT_FOCUS_FIRE && CHECK_ETRAIT(weapon, magr, ETRAIT_FOCUS_FIRE)){
-			chance = ROLL_ETRAIT(weapon, magr, 2, 5);
+			brain_struck = ROLL_ETRAIT(weapon, magr, rn2(4), !rn2(2));
 		}
-		if(!rn2(chance)){
+		if(brain_struck){
 			/*Brain struck.  Ouch.*/
 			if (youdef){
 				pline("Your brain-organ is struck!");
@@ -24210,11 +24270,7 @@ sweep_polearm_target(boolean armored)
 	}
 	//Locate facing
 	int dx = -2*u.dx, dy = -2*u.dy;
-	int i = 0;
-	for(i = 0; i < SIZE(distance_2_rotation_dx); i++){
-		if(distance_2_rotation_dx[i] == dx && distance_2_rotation_dy[i] == dy)
-			break;
-	}
+	int i = max_ints(0, distance_2_rotation_index(dx, dy));
 	//Advance one step to the right
 	i = (i+1)%SIZE(distance_2_rotation_dx);
 	int wedge = SIZE(distance_2_rotation_dx)-3;
@@ -26393,10 +26449,7 @@ pole_cyclone(void)
 		return FALSE;
 	pline("Pole cyclone!");
 	//locate facing
-	for(i = 0; i < SIZE(distance_2_rotation_dx); i++){
-		if(distance_2_rotation_dx[i] == 2*u.dx && distance_2_rotation_dy[i] == 2*u.dy)
-			break;
-	}
+	i = max_ints(0, distance_2_rotation_index(2*u.dx, 2*u.dy));
 	for(j = 0; j < SIZE(distance_2_rotation_dx); j++){
 		k = (i+j)%SIZE(distance_2_rotation_dx);
 		ox = u.ux + distance_2_rotation_dx[k];
@@ -26447,11 +26500,7 @@ pole_sweep()
 	pline("Pole sweep!");
 	//Locate facing
 	int dx = -2*u.dx, dy = -2*u.dy;
-	int i = 0;
-	for(i = 0; i < SIZE(distance_2_rotation_dx); i++){
-		if(distance_2_rotation_dx[i] == dx && distance_2_rotation_dy[i] == dy)
-			break;
-	}
+	int i = max_ints(0, distance_2_rotation_index(dx, dy));
 	//Advance one step to the right
 	i = (i+1)%SIZE(distance_2_rotation_dx);
 	int wedge = SIZE(distance_2_rotation_dx)-3;
@@ -26540,11 +26589,7 @@ boolean
 pole_triple_thrust()
 {
 	//Find facing
-	int i;
-	for(i = 0; i < SIZE(distance_2_rotation_dx); i++){
-		if(distance_2_rotation_dx[i] == 2*u.dx && distance_2_rotation_dy[i] == 2*u.dy)
-			break;
-	}
+	int i = max_ints(0, distance_2_rotation_index(2*u.dx, 2*u.dy));
 	struct monst *mon;
 	struct attack polethrust = wielded_weapon_attack(&youmonst, uwep);
 	boolean vis;
@@ -29164,10 +29209,7 @@ bleeding_void_void_wind(void)
 	pline("Void wind!");
 	weaponhit = wielded_weapon_attack(&youmonst, uwep);
 	//locate facing
-	for(i = 0; i < SIZE(distance_2_rotation_dx); i++){
-		if(distance_2_rotation_dx[i] == 2*u.dx && distance_2_rotation_dy[i] == 2*u.dy)
-			break;
-	}
+	i = max_ints(0, distance_2_rotation_index(2*u.dx, 2*u.dy));
 	for(j = 0; j < SIZE(distance_2_rotation_dx) && uwep; j++){
 		k = (i+j)%SIZE(distance_2_rotation_dx);
 		/* the adjacent square the sweep passes over (each is struck only once) */
@@ -29458,7 +29500,7 @@ u_pole_pound(struct monst *mdef, long attack_flags)
 	if((res&MM_DEF_DIED)
 		&& CHECK_ETRAIT(uwep, &youmonst, ETRAIT_CLEAVE)
 		&& !(uwep->o_e_trait == ETRAIT_HEW && CHECK_ETRAIT(uwep, &youmonst, ETRAIT_HEW))
-		&& ROLL_ETRAIT(uwep, &youmonst, TRUE, !rn2(4))
+		&& ROLL_ETRAIT(uwep, &youmonst, TRUE, rn2(4))
 	){
 		int dx = bhitpos.x - u.ux;
 		int dy = bhitpos.y - u.uy;
@@ -29491,6 +29533,30 @@ u_pole_pound(struct monst *mdef, long attack_flags)
 			if(mdef && !DEADMONSTER(mdef) && !nonthreat_ful(mdef) && couldsee(mdef->mx, mdef->my)){
 				subres = xmeleehity(&youmonst, mdef, &poleattk, &uwep, vis, 0, TRUE, attack_flags);
 				res |= subres&(MM_AGR_DIED|MM_AGR_STOP);
+				//Focus gives second cleave, one step further along the same side
+				if(DEADMONSTER(mdef)
+					&& !(subres&(MM_AGR_DIED|MM_AGR_STOP))
+					&& uwep && ZFOCUS(uwep) && ROLL_ETRAIT(uwep, &youmonst, TRUE, rn2(4))
+				){
+					int ti = distance_2_rotation_index(dx, dy);
+					int ci = distance_2_rotation_index(nx - u.ux, ny - u.uy);
+					if(ti >= 0 && ci >= 0){
+						int k = (2*ci - ti + SIZE(distance_2_rotation_dx)) % SIZE(distance_2_rotation_dx);
+						nx = u.ux + distance_2_rotation_dx[k];
+						ny = u.uy + distance_2_rotation_dy[k];
+					}
+					else {
+						nx += nx - (u.ux + dx);
+						ny += ny - (u.uy + dy);
+					}
+					if(isok(nx, ny)){
+						mdef = m_at(nx, ny);
+						if(mdef && !DEADMONSTER(mdef) && !nonthreat_ful(mdef) && couldsee(mdef->mx, mdef->my)){
+							subres = xmeleehity(&youmonst, mdef, &poleattk, &uwep, vis, 0, TRUE, attack_flags);
+							res |= subres&(MM_AGR_DIED|MM_AGR_STOP);
+						}
+					}
+				}
 				break;
 			}
 		}

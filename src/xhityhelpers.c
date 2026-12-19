@@ -4026,7 +4026,7 @@ struct attack * attk;
 static void
 holyspear_trip(struct monst *magr, struct monst *mdef2, struct obj *otmp)
 {
-	if(!ROLL_ETRAIT(otmp, magr, TRUE, !rn2(10)))
+	if(!ROLL_ETRAIT(otmp, magr, TRUE, rn2(2)))
 		return;
 	if(mdef2 == &youmonst){
 		if(!Wounded_legs){
