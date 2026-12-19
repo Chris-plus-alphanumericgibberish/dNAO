@@ -2018,9 +2018,9 @@ hatesobjdmg(struct monst *mdef, struct obj *otmp, struct monst *magr, int hmonco
 		}
 
 		if ((is_self_righteous(otmp) || (amalg_otyp && self_righteous_otyp(amalg_otyp))) && 
-			((otmp->otyp != CHURCH_SHORTSWORD && (!amalg_otyp || amalg_otyp != CHURCH_SHORTSWORD)) || !(resist_pierce(pd) && !resist_slash(pd)))
+			((otmp->otyp != CHURCH_SHORTSWORD && (!amalg_otyp || (amalg_otyp != CHURCH_SHORTSWORD && amalg_otyp != CHURCH_PICK))) || !(resist_pierce(pd) && !resist_slash(pd)))
 		)
-			diesize *= otmp->otyp == CHURCH_SHORTSWORD && Insight >= 40 ? 5 : 2.5;
+			diesize *= (otmp->otyp == CHURCH_SHORTSWORD || otmp->otyp == CHURCH_PICK || amalg_otyp == CHURCH_SHORTSWORD || amalg_otyp == CHURCH_PICK) && Insight >= 40 ? 5 : 2.5;
 
 		//Late adjustments (increase dice and double previous damage)
 		if(magr && is_undead(mdef->data) && CHECK_ETRAIT(otmp, magr, ETRAIT_ANTI_UNDEAD)
@@ -2126,9 +2126,9 @@ hatesobjdmg(struct monst *mdef, struct obj *otmp, struct monst *magr, int hmonco
 			ndice *= 2;
 		}
 		if ((is_self_righteous(otmp) || (amalg_otyp && self_righteous_otyp(amalg_otyp))) && 
-			((otmp->otyp != CHURCH_SHORTSWORD && (!amalg_otyp || amalg_otyp != CHURCH_SHORTSWORD)) || !(resist_pierce(pd) && !resist_slash(pd)))
+			((otmp->otyp != CHURCH_SHORTSWORD && (!amalg_otyp || (amalg_otyp != CHURCH_SHORTSWORD && amalg_otyp != CHURCH_PICK))) || !(resist_pierce(pd) && !resist_slash(pd)))
 		)
-			diesize *= otmp->otyp == CHURCH_SHORTSWORD && Insight >= 40 ? 5 : 2.5;
+			diesize *= (otmp->otyp == CHURCH_SHORTSWORD || otmp->otyp == CHURCH_PICK || amalg_otyp == CHURCH_SHORTSWORD || amalg_otyp == CHURCH_PICK) && Insight >= 40 ? 5 : 2.5;
 
 		//Late adjustments (increase dice and double previous damage)
 		if(magr && is_undead(mdef->data) && CHECK_ETRAIT(otmp, magr, ETRAIT_ANTI_UNDEAD)
