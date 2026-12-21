@@ -711,7 +711,7 @@ dotwoweapon()
 		You("begin two-weapon combat.");
 		u.twoweap = 1;
 		update_inventory();
-		return (rnd(20) > ACURR(A_DEX)) ? MOVE_STANDARD : MOVE_INSTANT;
+		return MOVE_INSTANT;
 	}
 	return MOVE_INSTANT;
 }
