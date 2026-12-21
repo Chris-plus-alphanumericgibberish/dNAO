@@ -28171,7 +28171,7 @@ perform_monk_move(int moveID, int *move_cost)
 				if(is_magical(mdef->data)){
 					pline("%s!", move_name(moveID));
 					boolean vis = (VIS_MAGR | VIS_NONE) | (canseemon(mdef) ? VIS_MDEF : 0);
-					xmeleehity(&youmonst, mdef, &weaponhit, &uwep, vis, 0, FALSE, ATTKFLAG_DOUBLE_DAMAGE|MELEEHURT_SUPER_SNEAK);
+					xmeleehity(&youmonst, mdef, &weaponhit, &uwep, vis, 0, FALSE, ATTKFLAG_DOUBLE_DAMAGE|ATTKFLAG_SUPER_SNEAK);
 					return TRUE;
 				}
 			}
