@@ -909,6 +909,7 @@ struct obj {
 			 || (otyp) == LIVING_MASK\
 			 || (otyp) == ANTIMAGIC_RIFT\
 			 || (otyp) == CATAPSI_VORTEX\
+			 || (otyp) == TROPHY_RELIQUARY\
 			)
 #define goat_acidable(otmp)	(accepts_weapon_oprops(otmp)\
 				&& !check_oprop((otmp), OPROP_GOATW) && !check_oprop((otmp), OPROP_ACIDW) && !check_oprop((otmp), OPROP_LESSER_ACIDW))
