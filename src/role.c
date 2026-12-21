@@ -2586,6 +2586,32 @@ genl_player_setup(void)
 #undef NUM_RS
 #undef RS_menu_arg
 
+/* Return encoded strength str raised by pts whole points. */
+STATIC_OVL int
+str_add_points(int str, int pts)
+{
+	int fifths;
+
+	/* convert to fifths of a point on a linear scale: 25 fractional points
+	 * (18/xx) count as one whole point, and 18/** -> 19 is one whole point
+	 */
+	if (str <= 18)
+		fifths = str*5;
+	else if (str <= STR18(100))
+		fifths = 18*5 + (str - 18);
+	else
+		fifths = 22*5 + (str - STR18(100))*5;
+
+	fifths += pts*5;
+
+	if (fifths <= 18*5)
+		return fifths/5;
+	else if (fifths <= 22*5)
+		return 18 + (fifths - 18*5);
+	else	/* partial points past 18/** round down */
+		return STR18(100) + (fifths - 22*5)/5;
+}
+
 /*
  *	Special setup modifications here:
  *
@@ -2689,6 +2715,19 @@ int newgame;
 
 	if(Race_if(PM_HALF_DRAGON) && Humanoid_half_dragon(urole.malenum)){
 		urace.attrmax[A_DEX] = 18;
+	}
+
+	if(Role_if(PM_VALKYRIE)){
+		int i;
+		for(i = 0; i < A_MAX; i++){
+			if(i == A_STR){
+				if(urace.attrmax[i] < STR19(25))
+					urace.attrmax[i] = min(str_add_points(urace.attrmax[i], 2), STR19(25));
+			}
+			else if(urace.attrmax[i] < 25){
+				urace.attrmax[i] = min(urace.attrmax[i] + 2, 25);
+			}
+		}
 	}
 
 	/* Fix up the god names */
