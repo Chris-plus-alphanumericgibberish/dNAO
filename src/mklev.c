@@ -83,7 +83,7 @@ STATIC_DCL int NDECL(hallway_fb_door_type);
 STATIC_DCL void FDECL(carve_hallway,(int,int,XCHAR_P,XCHAR_P));
 STATIC_DCL void NDECL(wallify_mithardir_corridors);
 STATIC_DCL void NDECL(wallify_hallway_corridors);
-STATIC_DCL int FDECL(hallway_legs,(int,int,int,int,xchar *,xchar *,xchar *,boolean *));
+STATIC_DCL int FDECL(hallway_legs,(int,int,int,int,xchar *,xchar *,xchar *,boolean *,xchar *));
 STATIC_DCL boolean FDECL(hallway_legs_overlap,(int,int,int,int,int,int,int,int));
 STATIC_DCL boolean FDECL(hallway_wall_square_stat,(int,int,int,int,boolean *));
 STATIC_DCL void FDECL(hallway_paint_floor,(int,xchar *,xchar *,xchar *,boolean *,int));
@@ -101,7 +101,7 @@ STATIC_DCL void FDECL(fb_commit_endpoint,(struct fb_endpoint *));
 STATIC_DCL int FDECL(fb_try_direct_hit,(struct fb_endpoint *,int));
 STATIC_DCL boolean FDECL(hallway_fallback_attempt,(int,int,int,int,int,int));
 STATIC_DCL boolean FDECL(hallway_fallback,(int));
-STATIC_DCL void FDECL(greenway,(int,xchar *,xchar *,xchar *,boolean *,xchar,xchar));
+STATIC_DCL void FDECL(greenway,(int,xchar *,xchar *,xchar *,boolean *,xchar *,xchar,xchar));
 STATIC_DCL void FDECL(tree_lined,(int,int,int,boolean));
 STATIC_DCL void FDECL(statue_lined,(int,int,int,boolean));
 STATIC_DCL void NDECL(makehallways);
@@ -1140,9 +1140,12 @@ wallify_hallway_corridors(void)
    elbow, extend-one-step-past-the-corner geometry carve_hallway() already
    uses to carve, just producing rectangle descriptions instead of
    digging.  lo/hi/fixed/horiz are caller-supplied length-2 arrays; only
-   index 0 is meaningful when the return value is 1. */
+   index 0 is meaningful when the return value is 1.  start, if non-null,
+   is another length-2 array that receives each leg's door-step end (its
+   travel coordinate just outside its room's door, equal to either lo or
+   hi); for a straight hallway that is room a's end. */
 STATIC_OVL int
-hallway_legs(int a, int b, int ex, int ey, xchar *lo, xchar *hi, xchar *fixed, boolean *horiz)
+hallway_legs(int a, int b, int ex, int ey, xchar *lo, xchar *hi, xchar *fixed, boolean *horiz, xchar *start)
 {
 	xchar pax, pay, pbx, pby;
 	schar dxa, dya, dxb, dyb;
@@ -1161,6 +1164,7 @@ hallway_legs(int a, int b, int ex, int ey, xchar *lo, xchar *hi, xchar *fixed, b
 		hi[0] = max(s1, s2);
 		fixed[0] = horiz_a ? pay : pax;
 		horiz[0] = horiz_a;
+		if (start) start[0] = s1;
 		return 1;
 	}
 
@@ -1170,6 +1174,7 @@ hallway_legs(int a, int b, int ex, int ey, xchar *lo, xchar *hi, xchar *fixed, b
 	hi[0] = max(s1, s2);
 	fixed[0] = horiz_a ? pay : pax;
 	horiz[0] = horiz_a;
+	if (start) start[0] = s1;
 
 	s1 = horiz_b ? pbx + dxb : pby + dyb;
 	s2 = horiz_b ? ex + dxb : ey + dyb;
@@ -1177,6 +1182,7 @@ hallway_legs(int a, int b, int ex, int ey, xchar *lo, xchar *hi, xchar *fixed, b
 	hi[1] = max(s1, s2);
 	fixed[1] = horiz_b ? pby : pbx;
 	horiz[1] = horiz_b;
+	if (start) start[1] = s1;
 	return 2;
 }
 
@@ -1778,14 +1784,16 @@ hallway_fallback(int a)
    paint the ENTIRE swath of every leg (center lane included, corner
    block included), then walk each leg's center lane back over and
    restore it to plain corridor floor.  ex/ey (the elbow's own pivot,
-   unused when nlegs == 1) are what make pass 2 possible: each leg's own
+   unused when nlegs == 1) and start (each leg's door-step end, from
+   hallway_legs()) are what make pass 2 possible: each leg's own
    lo/hi was extended one step past the pivot purely so pass 1's
    perpendicular sweep would reach the corner block's outer edge (see
    hallway_legs()) -- that extended cell is real outer-edge flank, not
    part of the true single-file walking path, which actually bends AT the
-   pivot.  So pass 2 must stop restoring each leg's center at ex (for the
-   horizontal leg) / ey (for the vertical leg), one short of that leg's
-   own extended endpoint, rather than walking its full lo..hi.  Same
+   pivot.  So pass 2 restores each leg's center only from its door-step
+   end to ex (for the horizontal leg) / ey (for the vertical leg), one
+   short of that leg's own extended endpoint, rather than walking its
+   full lo..hi.  Same
    CORR/SCORR-only guard as hallway_paint_floor() on what pass 1 touches
    -- doors and any terrain this leg merely coasted through (belonging to
    some other hallway) have their terrain left alone, though still get
@@ -1793,7 +1801,7 @@ hallway_fallback(int a)
    (TREE/GRASS/FOUNTAIN), so it can't clobber anything pass 1 skipped.
    Must run before wallify_hallway_corridors() removes CORR/SCORR distinctions. */
 STATIC_OVL void
-greenway(int nlegs, xchar *lo, xchar *hi, xchar *fixed, boolean *horiz, xchar ex, xchar ey)
+greenway(int nlegs, xchar *lo, xchar *hi, xchar *fixed, boolean *horiz, xchar *start, xchar ex, xchar ey)
 {
 	int i, p, w, x, y, roll;
 
@@ -1831,10 +1839,8 @@ greenway(int nlegs, xchar *lo, xchar *hi, xchar *fixed, boolean *horiz, xchar ex
 		if (nlegs == 2) {
 			int corner_p = horiz[i] ? ex : ey;
 
-			if (corner_p == hi[i] - 1)
-				rhi = corner_p;
-			else if (corner_p == lo[i] + 1)
-				rlo = corner_p;
+			rlo = min(start[i], corner_p);
+			rhi = max(start[i], corner_p);
 		}
 
 		for (p = rlo; p <= rhi; p++) {
@@ -2072,7 +2078,7 @@ makehallways(void)
 				hallway_endpoint(a, ex, ey, &pax, &pay, &dxa, &dya);
 				hallway_endpoint(b, ex, ey, &pbx, &pby, &dxb, &dyb);
 				straight = ((dya == 0) == (dyb == 0));
-				nlegs = hallway_legs(a, b, ex, ey, lo, hi, fixed, horiz);
+				nlegs = hallway_legs(a, b, ex, ey, lo, hi, fixed, horiz, NULL);
 
 				/* did any OTHER placed hallway's carve physically merge
 				   with this one anywhere along its length?  Only
@@ -2090,7 +2096,7 @@ makehallways(void)
 						if (!hallelbow[c][d][2]) continue;
 						onlegs = hallway_legs(c, d, hallelbow[c][d][0],
 									hallelbow[c][d][1],
-									olo, ohi, ofixed, ohoriz);
+									olo, ohi, ofixed, ohoriz, NULL);
 						for (i = 0; i < nlegs && !intersected; i++)
 							for (j = 0; j < onlegs; j++)
 								if (hallway_legs_overlap(lo[i], hi[i], fixed[i], horiz[i],
@@ -2155,7 +2161,7 @@ makehallways(void)
 		int k;
 
 		for (k = 0; k < ncorridor_traits; k++) {
-			xchar lo[2], hi[2], fixed[2];
+			xchar lo[2], hi[2], fixed[2], start[2];
 			boolean horiz[2];
 			int nlegs, traits, ca, cb;
 
@@ -2164,7 +2170,7 @@ makehallways(void)
 			traits = corridor_traits[k][2];
 			ca = corridor_traits[k][3];
 			cb = corridor_traits[k][4];
-			nlegs = hallway_legs(ca, cb, ex, ey, lo, hi, fixed, horiz);
+			nlegs = hallway_legs(ca, cb, ex, ey, lo, hi, fixed, horiz, start);
 
 			if ((traits & (STRAIGHT | ODD)) == (STRAIGHT | ODD)){
 				if(!rn2(4)){
@@ -2174,12 +2180,12 @@ makehallways(void)
 					tree_lined(lo[0], hi[0], fixed[0], horiz[0]);
 				}
 				else if(!rn2(2)){
-					greenway(nlegs, lo, hi, fixed, horiz, ex, ey);
+					greenway(nlegs, lo, hi, fixed, horiz, start, ex, ey);
 				}
 			}
 			else {
 				if(!rn2(4)){
-					greenway(nlegs, lo, hi, fixed, horiz, ex, ey);
+					greenway(nlegs, lo, hi, fixed, horiz, start, ex, ey);
 				}
 				else if(!rn2(10)){
 					hallway_paint_floor(nlegs, lo, hi, fixed, horiz, ICE);
