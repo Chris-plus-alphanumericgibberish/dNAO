@@ -56,7 +56,8 @@ extern struct atkbp_set FDECL(leg_ordinal_bit, (int));
 #define ATKBP_MODIFIER_MASK() \
 	atkbp_or((struct atkbp_set[]){ \
 	    ATKBP(INNUMERABLE), ATKBP(EQUIPPED_LIKE_WING), ATKBP(HIT_WITH_SHIELD), \
-	    ATKBP(PHASED), ATKBP(HITS_INSUBSTANTIAL), ATKBP(ARMOR_SKIN), ATKBP(NONE) })
+	    ATKBP(PHASED), ATKBP(HITS_INSUBSTANTIAL), ATKBP(ARMOR_SKIN), \
+	    ATKBP(AURA), ATKBP(NONE) })
 
 /* Arms past the dominant/offhand pair -- vague ARM counts, since it only
  * survives into a body plan under INNUMERABLE.

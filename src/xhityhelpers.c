@@ -1236,8 +1236,8 @@ attk_protection(struct monst *magr, struct attack *attk)
 	else if (atkbp_intersects(attk->bodypart, ATKBP(HIT_WITH_SHIELD))) {
 		slot = W_ARMS;
 	}
-	/* PHASED is a modifier on an otherwise-ordinary identity bit */
-	else if (atkbp_intersects(attk->bodypart, ATKBP(PHASED))) {
+	/* PHASED and AURA are modifiers on an otherwise-ordinary identity bit */
+	else if (atkbp_intersects(attk->bodypart, atkbp_union(ATKBP(PHASED), ATKBP(AURA)))) {
 		slot = ~0L;
 	}
 	/* No physical contact between attack and defender */

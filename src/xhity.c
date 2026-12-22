@@ -20000,6 +20000,9 @@ hmoncore(struct monst *magr, struct monst *mdef, struct attack *attk, struct att
 				light_noun = atkbp_bodypart_name(ATKBP(AURA_ARM), youagr ? youracedata : magr->data);
 			else if (atkbp_intersects(attk->bodypart, ATKBP(HORNED_LIGHT)))
 				light_noun = atkbp_bodypart_name(ATKBP(HORNED_LIGHT), youagr ? youracedata : magr->data);
+			else if (atkbp_intersects(attk->bodypart, ATKBP(AURA)))
+				light_noun = atkbp_bodypart_name(atkbp_diff(attk->bodypart, ATKBP_MODIFIER_MASK()),
+					youagr ? youracedata : magr->data);
 		}
 		/* Examples:
 		 * Your silver skin and blessed silver ring sear Foo's flesh!

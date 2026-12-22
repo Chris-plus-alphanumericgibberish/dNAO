@@ -2,9 +2,10 @@
 
 /* atkbp_name_list[]: ordered ATKBP_* vocabulary -- the single source of
  * truth include/atkbpbits.h and util/attkbpdefs.c's symbolic-name table
- * are both built from. Reorder/delete entries freely -- word/bit values
- * are assigned by position (atkbp_assign_bits(), below) and aren't
- * persisted across builds, so there's no compatibility cost.
+ * are both built from. Word/bit values are assigned by position and written
+ * to save files (struct monst), so append new entries at the end to keep
+ * saves compatible. The save version check won't catch a shift unless
+ * ATKBP_NWORDS changes.
  */
 
 #include "config.h"
@@ -69,6 +70,12 @@ struct atkbp_name_entry atkbp_name_list[] = {
      * back to W_SKIN when that slot is actually empty.
      */
     { "ARMOR_SKIN" },
+
+    /* orthogonal modifier, OR'd onto another bit above: this limb is made of
+     * the attacker's aura rather than flesh. It can't be harmed by touching
+     * the target, but unlike PHASED it does make contact.
+     */
+    { "AURA" },
 
     /* generic claw/grasp/touch/reach, NOT confirmed to be a true arm/hand
      * (AT_CLAW/AT_HUGS/AT_TUCH/AT_LRCH baseline, unconfirmed)

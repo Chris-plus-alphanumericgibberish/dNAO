@@ -7844,6 +7844,7 @@ struct monst *magr;
 			attkbuff.adtyp = AD_SESN;
 			attkbuff.damn = 4;
 			attkbuff.damd = 4;
+			attkbuff.bodypart = atkbp_union(ATKBP(VINE), ATKBP(AURA));
 			attk = &attkbuff;
 		}
 		else return;

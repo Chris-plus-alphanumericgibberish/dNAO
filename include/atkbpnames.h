@@ -8,10 +8,9 @@
  * generate include/atkbpbits.h (the ATKBP_WORD_ / ATKBP_BIT_ #defines);
  * util/attkbpdefs.c walks it again (via the same atkbp_assign_bits(), so
  * the two can't disagree) to build the symbolic name table it uses when
- * printing src/attkbp.c. Reordering entries here is purely cosmetic --
- * word/bit values are assigned by position, and attkbp[] is never
- * persisted across builds, so there's no compatibility reason to keep bit
- * numbers stable.
+ * printing src/attkbp.c. Bit positions are written to save files
+ * (struct monst), so reordering or inserting entries breaks existing saves;
+ * append new ones at the end to keep saves compatible.
  *
  * `word`/`bit` start at 0 and are filled in by atkbp_assign_bits(); they
  * aren't meaningful until that's been called.
