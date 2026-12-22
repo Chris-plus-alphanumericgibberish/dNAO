@@ -22,6 +22,7 @@ STATIC_DCL int FDECL(disarm_fire_trap, (struct trap *));
 STATIC_DCL int FDECL(disarm_magic_trap, (struct trap *));
 STATIC_DCL int FDECL(disarm_landmine, (struct trap *));
 STATIC_DCL int FDECL(disarm_squeaky_board, (struct trap *));
+STATIC_DCL int FDECL(disarm_pressure_plate, (struct trap *));
 STATIC_DCL int FDECL(disarm_shooting_trap, (struct trap *));
 STATIC_DCL boolean FDECL(try_lift, (struct monst *, struct trap *, int, BOOLEAN_P));
 STATIC_DCL int FDECL(help_monster_out, (struct monst *, struct trap *));
@@ -441,6 +442,9 @@ register int x, y, typ;
 	else ttmp->tseen = 0;
 	ttmp->once = 0;
 	ttmp->madeby_u = 0;
+	ttmp->pure_effector = 0;
+	ttmp->shotdx = 0;
+	ttmp->shotdy = 0;
 	ttmp->dst.dnum = -1;
 	ttmp->dst.dlevel = -1;
 	if (!oldplace) {
@@ -899,6 +903,9 @@ unsigned trflags;
 	boolean webmsgok = (!(trflags & NOWEBMSG));
 	boolean forcebungle = (trflags & FORCEBUNGLE);
 
+	if (trap->pure_effector)
+		return;
+
 	if(
 		uwep && is_lightsaber(uwep) && litsaber(uwep) && 
 			((activeFightingForm(FFORM_SHIEN) && rnd(3) < FightingFormSkillLevel(FFORM_SHIEN)) || 
@@ -1024,6 +1031,20 @@ unsigned trflags;
 		    wake_nearby_noisy();
 			nomul(0, NULL);
 		}
+		break;
+
+		case PRESSURE_PLATE:
+			if ((Levitation || Flying) && !forcebungle) {
+				if (!Blind && !already_seen) {
+					seetrap(trap);
+					You("notice a pressure plate below you.");
+					nomul(0, NULL);
+				}
+				break;
+			}
+			seetrap(trap);
+			pline("A pressure plate clicks beneath you, but nothing happens.");
+			nomul(0, NULL);
 		break;
 
 		case MUMMY_TRAP:	    /* step onto the mummy trap */
@@ -2269,6 +2290,9 @@ mintrap_core(struct monst *mtmp, boolean forcebungle)
 				   In_sokoban(&u.uz) && !trap->madeby_u) || tt == STATUE_TRAP);
 	    const char *fallverb;
 
+	    if (trap->pure_effector)
+		return 0;
+
 	    /* true when called from dotrap, inescapable is not an option */
 	    /* steed trap evasion is handled by the PC */
 	    if (mtmp == u.usteed) inescapable = TRUE;
@@ -2349,6 +2373,15 @@ mintrap_core(struct monst *mtmp, boolean forcebungle)
 			   You_hear("a distant squeak.");
 			/* wake up nearby monsters */
 			wake_nearto_noisy(mtmp->mx, mtmp->my, 40);
+			break;
+
+		case PRESSURE_PLATE:
+			if ((mon_resistance(mtmp,FLYING) || mon_resistance(mtmp,LEVITATION)) && !forcebungle)
+				break;
+			if (in_sight) {
+				pline("A pressure plate clicks beneath %s, but nothing happens.", mon_nam(mtmp));
+				seetrap(trap);
+			}
 			break;
 
 		case BEAR_TRAP:
@@ -4921,6 +4954,18 @@ struct trap *ttmp;
 	return 1;
 }
 
+STATIC_OVL int
+disarm_pressure_plate(struct trap *ttmp)
+{
+	int fails = try_disarm(ttmp, FALSE);
+
+	if (fails < 2) return (fails==0 ? MOVE_CANCELLED : MOVE_STANDARD);
+	You("disarm %s pressure plate.", the_your[ttmp->madeby_u]);
+	deltrap(ttmp);
+	newsym(u.ux + u.dx, u.uy + u.dy);
+	return MOVE_STANDARD;
+}
+
 /* removes traps that shoot arrows, darts, etc. */
 STATIC_OVL int
 disarm_shooting_trap(ttmp)
@@ -5275,6 +5320,8 @@ struct obj * tool;
 				return disarm_landmine(ttmp);
 			case SQKY_BOARD:
 				return disarm_squeaky_board(ttmp);
+			case PRESSURE_PLATE:
+				return disarm_pressure_plate(ttmp);
 			case DART_TRAP:
 				return disarm_shooting_trap(ttmp);
 			case ARROW_TRAP:
@@ -5734,6 +5781,7 @@ register struct trap *ttmp;
 	/* Destroy a trap that emanates from the floor. */
 	/* some of these are arbitrary -dlc */
 	if (ttmp && ((ttmp->ttyp == SQKY_BOARD) ||
+		     (ttmp->ttyp == PRESSURE_PLATE) ||
 		     (ttmp->ttyp == BEAR_TRAP) ||
 		     (ttmp->ttyp == FLESH_HOOK) ||
 		     (ttmp->ttyp == LANDMINE) ||

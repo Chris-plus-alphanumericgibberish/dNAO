@@ -125,6 +125,7 @@ static struct {
 	{ "rolling boulder",	ROLLING_BOULDER_TRAP },
 	{ "mummy trap",	MUMMY_TRAP },
 	{ "switch",	SWITCH_TRAP },
+	{ "pressure plate",	PRESSURE_PLATE },
 	{ "sleep gas",	SLP_GAS_TRAP },
 	{ "rust",	RUST_TRAP },
 	{ "fire",	FIRE_TRAP },

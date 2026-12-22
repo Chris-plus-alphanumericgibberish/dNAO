@@ -1260,6 +1260,11 @@ dospinweb()
 			deltrap(ttmp);
 			newsym(u.ux, u.uy);
 			return MOVE_STANDARD;
+		case PRESSURE_PLATE:
+			You("spin a web, jamming the pressure plate.");
+			deltrap(ttmp);
+			newsym(u.ux, u.uy);
+			return MOVE_STANDARD;
 		case VIVI_TRAP:
 			You("spin a web, ruining the delicate machinery.");
 			deltrap(ttmp);

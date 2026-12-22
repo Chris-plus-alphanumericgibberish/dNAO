@@ -6,6 +6,8 @@
 
 #ifndef TRAP_H
 #define TRAP_H
+struct trap_link;
+
 struct trap {
 	struct trap *ntrap;
 	xchar tx,ty;
@@ -22,6 +24,7 @@ struct trap {
 				 easy to make a monster peaceful if you could
 				 set a trap for it and then untrap it. */
 	Bitfield(special,1);
+	Bitfield(pure_effector,1);	/* not set off by being stepped on */
 	
 	union { /* extra data for specific traps */
 		/* rolling boulder */
@@ -31,6 +34,8 @@ struct trap {
 		unsigned int statueid;	/* object id of original statue trap on square to activate */
 	};
 	struct obj* ammo;	/* stored ammo */
+	schar shotdx, shotdy;	/* fire direction; 0,0 hits its own square */
+	struct trap_link *links;
 };
 
 extern struct trap *ftrap;
@@ -88,7 +93,8 @@ extern struct trap *ftrap;
 #define MUMMY_TRAP	24
 #define SWITCH_TRAP	25
 #define FLESH_HOOK	26
-#define TRAPNUM 27
+#define PRESSURE_PLATE 27
+#define TRAPNUM 28
 
 //Flags for the water damage function.
 #define WD_LETHE 0x1

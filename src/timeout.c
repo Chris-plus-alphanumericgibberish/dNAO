@@ -1227,6 +1227,7 @@ long timeout;
 			if (underwater && (Flying || Levitation || Wwalking)) {
 			    if (Wwalking && x == u.ux && y == u.uy) {
 				struct trap trap;
+				(void) memset((genericptr_t)&trap, 0, sizeof(struct trap));
 				trap.ntrap = NULL;
 				trap.tx = x;
 				trap.ty = y;
