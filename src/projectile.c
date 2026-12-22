@@ -296,6 +296,13 @@ begin_projectile_flight(
 	}
 
 	/* z direction */
+	boolean explodes = (
+		pf->thrownobj->otyp == ROCKET ||
+		pf->thrownobj->otyp == BLASTER_BOLT ||
+		pf->thrownobj->otyp == HEAVY_BLASTER_BOLT ||
+		pf->thrownobj->otyp == CARCOSAN_BOLT ||
+		(fired && is_grenade(pf->thrownobj))
+	);
 	if (dz < 0) {
 		/* up -- PLAYER ONLY */
 		/* random slips can cause projectiles to go down, though */
@@ -303,7 +310,7 @@ begin_projectile_flight(
 		/* if we are outdoors... */
 		if (In_outdoors(&u.uz)) {
 			/* some projectiles will explode mid-air */
-			if (pf->thrownobj->otyp == ROCKET || pf->thrownobj->otyp == BLASTER_BOLT || pf->thrownobj->otyp == HEAVY_BLASTER_BOLT || pf->thrownobj->otyp == CARCOSAN_BOLT) {
+			if (explodes) {
 				pline("%s explodes harmlessly far up in the air.", Doname2(pf->thrownobj));
 				obfree(pf->thrownobj, 0);
 				return FALSE;
@@ -317,7 +324,7 @@ begin_projectile_flight(
 		/* or if we are indoors... */
 		else {
 			/* some projectiles will always hit the ceiling */
-			if (pf->thrownobj->otyp == ROCKET || pf->thrownobj->otyp == BLASTER_BOLT || pf->thrownobj->otyp == HEAVY_BLASTER_BOLT || pf->thrownobj->otyp == CARCOSAN_BOLT) {
+			if (explodes) {
 				pline("%s the %s and explodes!", Tobjnam(pf->thrownobj, "hit"), ceiling(bhitpos.x, bhitpos.y));
 				destroy_projectile(magr, pf->thrownobj);
 				return FALSE;
@@ -363,7 +370,7 @@ begin_projectile_flight(
 		/* returning weapons don't return when thrown downwards */
 
 		/* some projectiles have special effects */
-		if (pf->thrownobj->otyp == ROCKET || pf->thrownobj->otyp == BLASTER_BOLT || pf->thrownobj->otyp == HEAVY_BLASTER_BOLT || pf->thrownobj->otyp == CARCOSAN_BOLT) {
+		if (explodes) {
 			if (youagr || couldsee(bhitpos.x, bhitpos.y))
 				pline("%s the %s and explodes!", Tobjnam(pf->thrownobj, "hit"), surface(bhitpos.x, bhitpos.y));
 			destroy_projectile(magr, pf->thrownobj);
@@ -4042,6 +4049,7 @@ boolean forcedestroy;
 	m_shot.s = (launcher) ? TRUE : FALSE;
 	m_shot.o = ammo->otyp;
 	m_shot.n = multishot;
+	m_shot.x = ammo;
 
 	/* message (TODO: check if working correctly) */
 	if (canseemon(magr)) {
@@ -4071,14 +4079,14 @@ boolean forcedestroy;
 	int range = calc_range(magr, ammo, launcher, &hurtle_dist);
 
 	/* call projectile() to shoot n times */
-	for (m_shot.i = 1; m_shot.i <= m_shot.n; m_shot.i++) {
+	for (m_shot.i = 1; m_shot.x && m_shot.i <= m_shot.n; m_shot.i++) {
 		int dx = odx, dy = ody, dz = 0;
 		/* a shooter killed by an earlier shot (whose inventory has been dropped) stops firing */
 		if (DEADMONSTER(magr))
 			break;
-		boolean impaired = misthrow(magr, ammo, launcher, m_shot.s, &dx, &dy, &dz);
+		boolean impaired = misthrow(magr, m_shot.x, launcher, m_shot.s, &dx, &dy, &dz);
 		/* note: we actually don't care if the projectile hit anything */
-		result = projectile(magr, ammo, launcher, HMON_PROJECTILE|(m_shot.s ? HMON_PROJECTILE|HMON_FIRED : 0),
+		result = projectile(magr, m_shot.x, launcher, HMON_PROJECTILE|(m_shot.s ? HMON_PROJECTILE|HMON_FIRED : 0),
 			x(magr), y(magr), dx, dy, dz, range, forcedestroy, FALSE, impaired);
 		/* monsters don't hurtle like the player does at the moment */
 	}
@@ -4087,6 +4095,7 @@ boolean forcedestroy;
 	m_shot.n = m_shot.i = 0;
 	m_shot.o = STRANGE_OBJECT;
 	m_shot.s = FALSE;
+	m_shot.x = (struct obj *)0;
 	return result;
 }
 
