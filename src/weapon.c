@@ -437,7 +437,7 @@ struct monst *magr;
 			attackmask = WHACK; // only bashing
 	}
 	if (obj && magr){
-		if((obj->otyp == TOOTH || obj->otyp == GOEDENDAG || obj->otyp == POLEAXE || obj->otyp == PEST_GLAIVE || obj->oartifact == ART_STORM_CURSE || obj->oartifact == ART_YORSHKA_S_SPEAR) && obj->o_e_trait&ETRAIT_FOCUS_FIRE && CHECK_ETRAIT(obj, magr, ETRAIT_FOCUS_FIRE))
+		if((obj->otyp == TOOTH || obj->otyp == GOEDENDAG || obj->otyp == POLEAXE || obj->otyp == ATGEIR || obj->otyp == PEST_GLAIVE || obj->oartifact == ART_STORM_CURSE || obj->oartifact == ART_YORSHKA_S_SPEAR) && obj->o_e_trait&ETRAIT_FOCUS_FIRE && CHECK_ETRAIT(obj, magr, ETRAIT_FOCUS_FIRE))
 			attackmask = PIERCE; // only thrusting
 		else if((obj->otyp == POLEAXE) && obj->o_e_trait&ETRAIT_HEW && CHECK_ETRAIT(obj, magr, ETRAIT_HEW))
 			attackmask = SLASH; // only slashing
@@ -5235,6 +5235,10 @@ process_etraits(unsigned long traits, int otyp, struct obj *obj, struct monst *m
 		if(obj->o_e_trait & (ETRAIT_STUNNING_STRIKE|ETRAIT_HEW)){
 			traits |= ETRAIT_PENETRATE_ARMOR;
 		}
+	}
+	else if(otyp == ATGEIR){
+		if(obj->o_e_trait & ETRAIT_FOCUS_FIRE)
+			traits |= ETRAIT_PUNCTURE;
 	}
 	else if(otyp == PEST_GLAIVE){
 		if(obj->o_e_trait && !(obj->o_e_trait & ETRAIT_FOCUS_FIRE)){
