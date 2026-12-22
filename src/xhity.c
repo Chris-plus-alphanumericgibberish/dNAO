@@ -17263,7 +17263,7 @@ hmoncore(struct monst *magr, struct monst *mdef, struct attack *attk, struct att
 		seardmg += hatesobjdmg(mdef, otmp, magr, hmoncode, vpointer, FALSE);
 	}
 	/* direct contact (includes rings) */
-	else {
+	else if (attk_body_contact(attk)) {
 		/* skin/touch/etc */
 		if (hates_silver(pd) && !(youdef && u.sealsActive&SEAL_EDEN)) {
 			if (is_silver_mon(magr)) {
@@ -19993,6 +19993,14 @@ hmoncore(struct monst *magr, struct monst *mdef, struct attack *attk, struct att
 		char * obuf;
 		boolean plural = FALSE;
 		char searcount = 0;
+		/* noun to use in place of "skin" for limbs of light or aura */
+		const char *light_noun = (const char *)0;
+		if (magr && attk) {
+			if (atkbp_intersects(attk->bodypart, ATKBP(AURA_ARM)))
+				light_noun = atkbp_bodypart_name(ATKBP(AURA_ARM), youagr ? youracedata : magr->data);
+			else if (atkbp_intersects(attk->bodypart, ATKBP(HORNED_LIGHT)))
+				light_noun = atkbp_bodypart_name(ATKBP(HORNED_LIGHT), youagr ? youracedata : magr->data);
+		}
 		/* Examples:
 		 * Your silver skin and blessed silver ring sear Foo's flesh!
 		 * Bar's white-burning blade sears Foo!
@@ -20037,7 +20045,7 @@ hmoncore(struct monst *magr, struct monst *mdef, struct attack *attk, struct att
 			{
 				Strcat(buf, "shards of broken mirrors");
 			}
-			else if (youagr && u.sealsActive&SEAL_SIMURGH && u.sealsActive&SEAL_EDEN)
+			else if (!light_noun && youagr && u.sealsActive&SEAL_SIMURGH && u.sealsActive&SEAL_EDEN)
 			{
 				Strcat(buf, "cold-iron claws and silver skin");
 			}
@@ -20058,10 +20066,11 @@ hmoncore(struct monst *magr, struct monst *mdef, struct attack *attk, struct att
 				if (grnstlobj & slot)
 					Strcat(buf, "green-steel ");
 				Strcat(buf,
-					(youagr && u.sealsActive&SEAL_SIMURGH) ? "claws"
+					light_noun ? light_noun
+					: (youagr && u.sealsActive&SEAL_SIMURGH) ? "claws"
 					: (youagr && unarmed_wing && check_mutation(TT_WINGS_6)) ? "wings"
 					: (youagr ? body_part(BODY_SKIN) : mbodypart(magr, BODY_SKIN)));
-				if (youagr && (u.sealsActive&SEAL_SIMURGH || (unarmed_wing && check_mutation(TT_WINGS_6))))
+				if (!light_noun && youagr && (u.sealsActive&SEAL_SIMURGH || (unarmed_wing && check_mutation(TT_WINGS_6))))
 					plural = TRUE;
 			}
 		}

@@ -1330,6 +1330,53 @@ attk_equip_slot(struct monst *magr, struct attack *attk)
 	return armor_skin_slot(magr, attk, slot);
 }
 
+/* attk_body_contact()
+ * Returns TRUE if [attk] brings the attacker's own body, including limbs of
+ * light or aura, into contact with the target. [attk] may be null.
+ */
+boolean
+attk_body_contact(struct attack *attk)
+{
+	struct atkbp_set no_contact;
+
+	if (!attk)
+		return TRUE;
+
+	/* AT_NONE is omitted because it can be a rider on a real blow, so it is
+	 * judged by attribution alone */
+	switch (attk->aatyp) {
+	case AT_SPIT:
+	case AT_EXPL:
+	case AT_BOOM:
+	case AT_GAZE:
+	case AT_WDGZ:
+	case AT_BREA:
+	case AT_BRSH:
+	case AT_MAGC:
+	case AT_MMGC:
+	case AT_BEAM:
+	case AT_ARRW:
+	case AT_SRPR:
+	case AT_XSPR:
+	case AT_MSPR:
+	case AT_DSPR:
+	case AT_ESPR:
+	case AT_WISP:
+	case AT_VOMT:
+	case AT_HITS:
+		return FALSE;
+	}
+
+	if (atkbp_intersects(attk->bodypart, ATKBP(PHASED)))
+		return FALSE;
+
+	no_contact = atkbp_or((struct atkbp_set[]){
+		ATKBP(MIND_NOLIMB), ATKBP(EYES), ATKBP(HALO), ATKBP(SHADOW),
+		ATKBP(LAUNCHER_GENERIC), ATKBP(MECHANISM_GENERIC),
+		ATKBP_MODIFIER_MASK(), ATKBP(NONE) });
+	return !atkbp_is_none(atkbp_diff(attk->bodypart, no_contact));
+}
+
 /* find_freehand_set()
  * Which of the PC's arms are free to make a bare-handed attack -- the set
  * behind freehand()'s yes-or-no, so an attack it gates can be attributed to
@@ -2356,6 +2403,7 @@ struct obj * weapon;
 		/* some worn armor may be involved depending on the attack type */
 		struct obj * otmp;
 		long slot = attk_equip_slot(magr, attk);
+		boolean body_contact = magr && attk_body_contact(attk);
 		switch (magr ? slot : 0L)
 		{
 		case W_ARMG:
@@ -2435,9 +2483,9 @@ struct obj * weapon;
 			return 2; /* likely will be swapped out to wormwood (poisonous/starlight/water damage) at some point */
 
 		if ((hates_silver(pd) && !(youdef && u.sealsActive&SEAL_EDEN)) && (
-			(youagr && u.sealsActive&SEAL_EDEN) ||
+			(body_contact && youagr && u.sealsActive&SEAL_EDEN) ||
 			(attk && attk->adtyp == AD_GLSS) ||
-			(magr && is_silver_mon(magr)) ||
+			(body_contact && is_silver_mon(magr)) ||
 			(otmp && (obj_silver_searing(otmp) || obj_jade_searing(otmp) || check_oprop(otmp, OPROP_SFLMW) || otmp->opoisoned&OPOISON_SILVER)) ||
 			(youagr && slot == W_ARMG && uright && (obj_silver_searing(uright) || obj_jade_searing(uright) || check_oprop(uright, OPROP_SFLMW))) ||
 			(youagr && slot == W_ARMG && uleft && (obj_silver_searing(uleft) || obj_jade_searing(uleft) || check_oprop(uleft, OPROP_SFLMW)))
@@ -2446,7 +2494,7 @@ struct obj * weapon;
 
 		if (hates_iron(pd) && (
 			(attk && attk->adtyp == AD_SIMURGH) ||
-			(magr && is_iron_mon(magr)) ||
+			(body_contact && is_iron_mon(magr)) ||
 			(otmp && is_iron_obj(otmp)) ||
 			(youagr && slot == W_ARMG && uright && is_iron_obj(uright)) ||
 			(youagr && slot == W_ARMG && uleft && is_iron_obj(uleft))
@@ -2455,7 +2503,7 @@ struct obj * weapon;
 
 		if (hates_holy_mon(mdef) && (
 			(attk->adtyp == AD_ACFR) ||
-			(magr && (is_holy_mon(magr) || magr->mtyp == PM_UVUUDAUM)) ||
+			(body_contact && (is_holy_mon(magr) || magr->mtyp == PM_UVUUDAUM)) ||
 			(otmp && is_holy(otmp)) ||
 			(youagr && slot == W_ARMG && uright && is_holy(uright)) ||
 			(youagr && slot == W_ARMG && uleft && is_holy(uleft))
@@ -2464,7 +2512,7 @@ struct obj * weapon;
 
 		if (hates_unholy_mon(mdef) && (
 			(attk->adtyp == AD_UHCD) ||
-			(magr && (is_unholy_mon(magr) || magr->mtyp == PM_UVUUDAUM)) ||
+			(body_contact && (is_unholy_mon(magr) || magr->mtyp == PM_UVUUDAUM)) ||
 			(otmp && (obj_is_material(otmp, GREEN_STEEL) || is_unholy(otmp))) ||
 			(youagr && slot == W_ARMG && uright && is_unholy(uright)) ||
 			(youagr && slot == W_ARMG && uleft && is_unholy(uleft))
@@ -2472,7 +2520,7 @@ struct obj * weapon;
 			return 1;
 
 		if (hates_unblessed_mon(mdef) && (
-			(magr && is_unblessed_mon(magr)) ||
+			(body_contact && is_unblessed_mon(magr)) ||
 			(otmp && is_unblessed(otmp)) ||
 			(youagr && slot == W_ARMG && uright && is_unblessed(uright)) ||
 			(youagr && slot == W_ARMG && uleft && is_unblessed(uleft))

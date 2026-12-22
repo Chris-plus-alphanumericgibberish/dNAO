@@ -3936,6 +3936,7 @@ E void FDECL(hurtarmor, (int, boolean));
 E void FDECL(hurtmarmor, (struct monst *, int, boolean));
 E long FDECL(attk_protection, (struct monst *, struct attack *));
 E long FDECL(attk_equip_slot, (struct monst *, struct attack *));
+E boolean FDECL(attk_body_contact, (struct attack *));
 E struct atkbp_set NDECL(find_freehand_set);
 E boolean FDECL(mon_freehand, (struct monst *));
 E boolean FDECL(has_extra_arms, (struct monst *));
