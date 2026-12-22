@@ -292,7 +292,7 @@ register int x, y, typ;
 	}
 
 	if (oldplace && ttmp->ttyp != typ && ttmp->ammo) {
-		remove_trap_ammo(ttmp);
+		remove_trap_ammo(ttmp, FALSE);
 		/* have to re-call maketrap, because remove_trap_ammo() deleted the trap */
 		return maketrap(x, y, typ);
 	}
@@ -4601,20 +4601,32 @@ struct trap *ttmp;
 	return rn2(chance);
 }
 
-/* Extract a trap's ammo, and place it on the trap's location. Helge Hafting */
+/* Extract a trap's ammo and place it on the trap's location, then delete the trap. If by_you, ammo that
+ * can't be placed there lands at your feet. Helge Hafting */
 void
-remove_trap_ammo(ttmp)
-struct trap *ttmp;
+remove_trap_ammo(struct trap *ttmp, boolean by_you)
 {
 	struct obj *otmp;
+	int x = ttmp->tx, y = ttmp->ty;
+	boolean at_you = by_you && (!ZAP_POS(levl[x][y].typ) || closed_door(x, y) || IS_BARS(x, y));
+
+	if (at_you) {
+		x = u.ux;
+		y = u.uy;
+	}
 	while (ttmp->ammo) {
 		otmp = ttmp->ammo;
 		extract_nobj(otmp, &ttmp->ammo);
 		otmp->otrap = 0;
-		place_object(otmp, ttmp->tx, ttmp->ty);
+		if (at_you) {
+			pline("%s to the %s.", Tobjnam(otmp, "fall"), surface(x, y));
+			if (flooreffects(otmp, x, y, "fall"))
+				continue;
+		}
+		place_object(otmp, x, y);
 		/* Sell your own traps only... */
 		if (ttmp->madeby_u)
-			sellobj(otmp, ttmp->tx, ttmp->ty);
+			sellobj(otmp, x, y);
 		stackobj(otmp);
 	}
 	newsym(ttmp->tx, ttmp->ty);
@@ -4700,6 +4712,10 @@ boolean force_failure;
 	int ttype = ttmp->ttyp;
 	boolean under_u = (!u.dx && !u.dy);
 	boolean holdingtrap = (ttype == BEAR_TRAP || ttype == FLESH_HOOK || ttype == WEB);
+	boolean in_wall = !ZAP_POS(levl[ttmp->tx][ttmp->ty].typ);
+	boolean can_enter = under_u || goodpos(ttmp->tx, ttmp->ty, &youmonst, 0);
+	boolean misfires = (ttype == ARROW_TRAP || ttype == DART_TRAP) && (ttmp->shotdx || ttmp->shotdy)
+		&& (ttmp->pure_effector || !can_enter);
 	
 	/* Test for monster first, monsters are displayed instead of trap. */
 	if (mtmp && (!mtmp->mtrapped || !holdingtrap)) {
@@ -4724,8 +4740,8 @@ boolean force_failure;
 		return 0;
 	    }
 	}
-	/* untrappable traps are located on the ground. */
-	if (!can_reach_floor()) {
+	/* untrappable traps are located on the ground, or in walls. */
+	if (in_wall ? u.uswallow : !can_reach_floor()) {
 #ifdef STEED
 		if (u.usteed && P_SKILL(P_RIDING) < P_BASIC)
 			You("aren't skilled enough to reach from %s.",
@@ -4739,7 +4755,7 @@ boolean force_failure;
 
 	/* Will our hero succeed? */
 	if (force_failure || untrap_prob(ttmp)) {
-		if (rnl(100) >= 20) {
+		if (rnl(100) >= 20 && (mtmp || misfires || can_enter)) {
 		    pline("Whoops...");
 		    if (mtmp) {		/* must be a trap that holds monsters */
 			if (ttype == BEAR_TRAP || ttype == FLESH_HOOK) {
@@ -4761,6 +4777,8 @@ boolean force_failure;
 			    } else
 				pline("%s remains entangled.", Monnam(mtmp));
 			}
+		    } else if (misfires) {
+			set_off_shooting_trap(ttmp);
 		    } else if (under_u) {
 			dotrap(ttmp, 0);
 		    } else {
@@ -4833,10 +4851,10 @@ struct trap *ttmp;
 	} else {
 		if (ttmp->ttyp == BEAR_TRAP) {
 			You("disarm %s %s.", the_your[ttmp->madeby_u], xname(ttmp->ammo));
-			remove_trap_ammo(ttmp);
+			remove_trap_ammo(ttmp, TRUE);
 		} else if (ttmp->ttyp == FLESH_HOOK) {
 			You("yank out %s %s.", the_your[ttmp->madeby_u], xname(ttmp->ammo));
-			remove_trap_ammo(ttmp);
+			remove_trap_ammo(ttmp, TRUE);
 		} else if(!Is_lolth_level(&u.uz) && !(u.specialSealsActive&SEAL_BLACK_WEB)) /* if (ttmp->ttyp == WEB) */ {
 			You("succeed in removing %s web.", the_your[ttmp->madeby_u]);
 			deltrap(ttmp);
@@ -4905,7 +4923,7 @@ struct trap *ttmp;
 
 	if (fails < 2) return (fails==0 ? MOVE_CANCELLED : MOVE_STANDARD);
 	You("disarm %s land mine.", the_your[ttmp->madeby_u]);
-	remove_trap_ammo(ttmp);
+	remove_trap_ammo(ttmp, TRUE);
 	return MOVE_STANDARD;
 }
 
@@ -4919,9 +4937,11 @@ struct trap *ttmp;
 	if (fails < 2) return (fails==0 ? MOVE_CANCELLED : MOVE_STANDARD);
 	You("disarm the water trap!");
 	deltrap(ttmp);
-	levl[trapx][trapy].typ = FOUNTAIN;
+	if (ACCESSIBLE(levl[trapx][trapy].typ)) {
+		levl[trapx][trapy].typ = FOUNTAIN;
+		level.flags.nfountains++;
+	}
 	newsym(trapx, trapy);
-	level.flags.nfountains++;
 	return 1;
 }
 
@@ -5018,7 +5038,7 @@ struct trap *ttmp;
 	useup(obj);
 	makeknown(POT_WATER);
 	You("manage to extinguish the pilot light!");
-	remove_trap_ammo(ttmp);
+	remove_trap_ammo(ttmp, TRUE);
 	more_experienced(1, 5);
 	newexplevel();
 	return 1;
@@ -5079,7 +5099,7 @@ struct trap *ttmp;
 
 	if (fails < 2) return (fails==0 ? MOVE_CANCELLED : MOVE_STANDARD);
 	You("disarm %s trap.", the_your[ttmp->madeby_u]);
-	remove_trap_ammo(ttmp);
+	remove_trap_ammo(ttmp, TRUE);
 	return MOVE_STANDARD;
 }
 

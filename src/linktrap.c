@@ -12,6 +12,7 @@ STATIC_DCL void FDECL(free_if_spent, (struct linked_trap *));
 STATIC_DCL void FDECL(prime_triggered_by, (struct primed_links *, struct trap *, int));
 STATIC_DCL void FDECL(set_off_linked_trap, (struct linked_trap *));
 STATIC_DCL boolean FDECL(can_shoot, (struct trap *));
+STATIC_DCL boolean FDECL(load_shot, (struct trap *, struct volley_shot *, struct trap *));
 STATIC_DCL void FDECL(fire_shooting_traps, (struct linked_trap *));
 STATIC_DCL void FDECL(save_links, (int, struct trap_link *));
 STATIC_DCL void FDECL(rest_links, (int, struct linked_trap *, boolean));
@@ -243,6 +244,38 @@ can_shoot(struct trap *trap)
 	return isok(x, y) && ZAP_POS(levl[x][y].typ) && (!closed_door(x, y) || IS_BARS(x, y));
 }
 
+/* Takes a projectile out of the trap and fills in shot and shooter to shoot it. Returns FALSE if the trap can't shoot. */
+STATIC_OVL boolean
+load_shot(struct trap *trap, struct volley_shot *shot, struct trap *shooter)
+{
+	struct obj *ammo;
+
+	if (!can_shoot(trap))
+		return FALSE;
+
+	ammo = trap->ammo;
+	if (ammo->quan > 1L)
+		ammo = splitobj(ammo, 1L);
+	extract_nobj(ammo, &trap->ammo);
+	ammo->otrap = (struct trap *)0;
+
+	/* a copy, because the volley may destroy the real one */
+	*shooter = *trap;
+	shooter->ntrap = (struct trap *)0;
+	shooter->ammo = (struct obj *)0;
+	shooter->links = (struct trap_link *)0;
+
+	(void) memset((genericptr_t)shot, 0, sizeof(struct volley_shot));
+	shot->ammo = ammo;
+	shot->vpointer = (genericptr_t)shooter;
+	shot->x = trap->tx;
+	shot->y = trap->ty;
+	shot->dx = trap->shotdx;
+	shot->dy = trap->shotdy;
+	shot->range = (shot->dx || shot->dy) ? SHOOTING_TRAP_RANGE : 0;
+	return TRUE;
+}
+
 /* Shoots one projectile from each of the set's arrow and dart traps, all at once. */
 STATIC_OVL void
 fire_shooting_traps(struct linked_trap *set)
@@ -262,42 +295,19 @@ fire_shooting_traps(struct linked_trap *set)
 		return;
 
 	shots = (struct volley_shot *) alloc(nshooters * sizeof(struct volley_shot));
-	(void) memset((genericptr_t)shots, 0, nshooters * sizeof(struct volley_shot));
-	/* copies, because the volley may destroy the real ones */
 	shooters = (struct trap *) alloc(nshooters * sizeof(struct trap));
 
 	for (link = set->effectors; link; link = link->next_in_set) {
 		struct trap *trap = link->trap;
-		struct volley_shot *shot = &shots[nshots];
-		struct obj *ammo;
 
-		if (!can_shoot(trap))
+		if (!load_shot(trap, &shots[nshots], &shooters[nshots]))
 			continue;
-
-		ammo = trap->ammo;
-		if (ammo->quan > 1L)
-			ammo = splitobj(ammo, 1L);
-		extract_nobj(ammo, &trap->ammo);
-		ammo->otrap = (struct trap *)0;
+		nshots++;
 
 		if (cansee(trap->tx, trap->ty)) {
 			seetrap(trap);
 			visible = TRUE;
 		}
-
-		shooters[nshots] = *trap;
-		shooters[nshots].ntrap = (struct trap *)0;
-		shooters[nshots].ammo = (struct obj *)0;
-		shooters[nshots].links = (struct trap_link *)0;
-
-		shot->ammo = ammo;
-		shot->vpointer = (genericptr_t)&shooters[nshots];
-		shot->x = trap->tx;
-		shot->y = trap->ty;
-		shot->dx = trap->shotdx;
-		shot->dy = trap->shotdy;
-		shot->range = (shot->dx || shot->dy) ? SHOOTING_TRAP_RANGE : 0;
-		nshots++;
 	}
 
 	if (nshots) {
@@ -315,6 +325,24 @@ fire_shooting_traps(struct linked_trap *set)
 
 	free((genericptr_t)shots);
 	free((genericptr_t)shooters);
+}
+
+/* Sets off an arrow or dart trap in its fire direction, along with any linked traps that it triggers. */
+void
+set_off_shooting_trap(struct trap *trap)
+{
+	struct primed_links primed;
+	struct volley_shot shot;
+	struct trap shooter;
+
+	prime_linked_traps(&primed, trap, FALSE);
+	if (load_shot(trap, &shot, &shooter)) {
+		pline("%s shoots out!", An(xname(shot.ammo)));
+		(void) projectile_volley((struct monst *)0, &shot, 1, HMON_PROJECTILE|HMON_FIRED|HMON_TRAP, FALSE);
+	}
+	else
+		You_hear("a loud click!");
+	resolve_linked_traps(&primed, PRIMED_BY_TRAP);
 }
 
 /* Sets off any pressure plates at x,y, where the boulder now is. */
