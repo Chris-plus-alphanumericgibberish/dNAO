@@ -220,6 +220,7 @@ struct mutationtype {
 #define AAT_CLARITY_MUDRA		LAST_TIEFLING_TRAIT+42
 #define AAT_THREATENING_MUDRA	LAST_TIEFLING_TRAIT+43
 #define AAT_GRACE_TRAPS			LAST_TIEFLING_TRAIT+44
+#define FIRST_GRACE_MUTATION		AAT_GRACE_TRAPS
 #define AAT_GRACE_DODGE			LAST_TIEFLING_TRAIT+45
 #define AAT_GRACE_SWIFT			LAST_TIEFLING_TRAIT+46
 #define AAT_GRACE_PRECISION		LAST_TIEFLING_TRAIT+47
@@ -235,6 +236,7 @@ struct mutationtype {
 #define AAT_GRACE_PARRY			LAST_TIEFLING_TRAIT+57
 #define AAT_GRACE_LUNGE			LAST_TIEFLING_TRAIT+58
 #define AAT_GRACE_CRYSTAL		LAST_TIEFLING_TRAIT+59
+#define LAST_GRACE_MUTATION		AAT_GRACE_CRYSTAL
 #define AAT_CLOUDFACE_INFRAVISION	LAST_TIEFLING_TRAIT+60
 #define AAT_CLOUDFACE_BLOODSENSE	LAST_TIEFLING_TRAIT+61
 #define AAT_CLOUDFACE_LIFESENSE		LAST_TIEFLING_TRAIT+62
@@ -307,6 +309,9 @@ struct mutationtype {
 	 || has_mutation(AAT_ELADRIN_GAZE) \
 	)
 
+#define is_grace_mut(mut) \
+	((mut) >= FIRST_GRACE_MUTATION && (mut) <= LAST_GRACE_MUTATION)
+
 #define AASIMAR_HALOS \
 	(has_mutation(AAT_HALO_PURIFY) \
 	 || has_mutation(AAT_HALO_CLEANSE) \
@@ -349,11 +354,30 @@ struct mutationtype {
 
 /* eladrin graces work at high HP, and eladrin auto-attacks at low HP */
 #define eladrin_low_hp()	(Upolyd ? (u.mh < u.mhmax/2) : (u.uhp < u.uhpmax/2))
-#define check_grace(mut)	(check_mutation(mut) && !eladrin_low_hp())
 #define eladrin_full_hp()	(Upolyd ? (u.mh >= u.mhmax) : (u.uhp >= u.uhpmax))
-#define check_full_grace(mut)	(check_mutation(mut) && eladrin_full_hp())
 #define eladrin_high_hp()	(Upolyd ? (u.mh*10 >= u.mhmax*9) : (u.uhp*10 >= u.uhpmax*9))
-#define check_high_grace(mut)	(check_mutation(mut) && eladrin_high_hp())
+
+/* grace_active() power tiers */
+#define GRACE_STRONG		0
+#define GRACE_WEAK			1
+#define GRACE_VERY_WEAK		2
+
+/* grace_active() reasons a grace is inactive */
+#define GRACE_R_NO_MUTATION		0x0001
+#define GRACE_R_UNUSED_TIER		0x0002	/* the grace has no such tier */
+#define GRACE_R_NOT_ALLY		0x0004	/* not the hero, or not a tame pet in beast-mastery range */
+#define GRACE_R_POLYMORPHED		0x0008
+#define GRACE_R_HP_HALF			0x0010
+#define GRACE_R_HP_HIGH			0x0020	/* the hero is below 90% HP */
+#define GRACE_R_HP_FULL			0x0040
+#define GRACE_R_NO_WEAPON		0x0080
+#define GRACE_R_NOT_WEAPON		0x0100	/* not a weapon or weapon-tool */
+#define GRACE_R_TWO_HANDED		0x0200
+#define GRACE_R_NOT_LIGHT		0x0400
+#define GRACE_R_NOT_CRYSTAL		0x0800	/* not a crystal (or glass) item */
+#define GRACE_R_NO_FREE_HAND	0x1000
+#define GRACE_R_NO_HANDS		0x2000	/* unarmed and handless */
+#define GRACE_R_LOCATION		0x4000	/* the grace doesn't work here */
 
 #define AASIMAR_BLESSING_SIGHT \
 	(check_mutation(AAT_BLESSINGS_1) \

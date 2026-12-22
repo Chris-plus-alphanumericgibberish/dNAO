@@ -936,7 +936,7 @@ unsigned trflags;
 		(!rn2(5) ||
 	    ((ttype == PIT || ttype == SPIKED_PIT) && is_clinger(youracedata)) ||
 		((ttype == HOLE || ttype == TRAPDOOR || ttype == PIT || ttype == SPIKED_PIT) && u.sealsActive&SEAL_SIMURGH) ||
-		check_grace(AAT_GRACE_TRAPS)
+		grace_active(AAT_GRACE_TRAPS, &youmonst, (struct obj *)0, 0, GRACE_STRONG, (int *)0)
 		)) {
 		You("escape %s %s.",
 		    ((ttype == ARROW_TRAP || ttype == VIVI_TRAP) && !trap->madeby_u) ? "an" :
@@ -945,7 +945,7 @@ unsigned trflags;
 		nomul(0, NULL);
 		return;
 	    }
-	} else if(check_grace(AAT_GRACE_TRAPS) && rn2(3)
+	} else if(grace_active(AAT_GRACE_TRAPS, &youmonst, (struct obj *)0, 0, GRACE_STRONG, (int *)0) && rn2(3)
 		&& !Fumbling && ttype != MAGIC_PORTAL && ttype != ANTI_MAGIC && !forcebungle
 		/* flying or levitating over these is handled by the trap itself */
 		&& !((Levitation || Flying) && (ttype == PIT || ttype == SPIKED_PIT || ttype == HOLE || ttype == BEAR_TRAP))
@@ -2203,7 +2203,7 @@ grace_escapes_trap(struct monst *mtmp, struct trap *trap)
 	int tt = trap->ttyp;
 
 	/* steed trap evasion is handled by the PC */
-	if (!grace_empowers(mtmp, AAT_GRACE_TRAPS) || mtmp == u.usteed)
+	if (!grace_active(AAT_GRACE_TRAPS, mtmp, (struct obj *)0, 0, GRACE_STRONG, (int *)0) || mtmp == u.usteed)
 		return FALSE;
 	if (((tt == HOLE || tt == PIT) && In_sokoban(&u.uz) && !trap->madeby_u) || tt == STATUE_TRAP)
 		return FALSE;
@@ -2281,11 +2281,11 @@ mintrap_core(struct monst *mtmp, boolean forcebungle)
 		    ((mtmp->mtrapseen & (1 << (tt-1))) != 0 ||
 			(tt == HOLE && !mindless_mon(mtmp)))) {
 		/* it has been in such a trap - perhaps it escapes */
-		if (!forcebungle && (rn2(4) || grace_empowers(mtmp, AAT_GRACE_TRAPS))) return(0);
+		if (!forcebungle && (rn2(4) || grace_active(AAT_GRACE_TRAPS, mtmp, (struct obj *)0, 0, GRACE_STRONG, (int *)0))) return(0);
 	    } else {
 		mtmp->mtrapseen |= (1 << (tt-1));
 		/* the hero's grace lets pets escape traps they hadn't seen */
-		if (!inescapable && !forcebungle && grace_empowers(mtmp, AAT_GRACE_TRAPS) && rn2(3))
+		if (!inescapable && !forcebungle && grace_active(AAT_GRACE_TRAPS, mtmp, (struct obj *)0, 0, GRACE_STRONG, (int *)0) && rn2(3))
 			return(0);
 	    }
 	    /* Monster is aggravated by being trapped by you.

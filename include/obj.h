@@ -785,7 +785,7 @@ struct obj {
 #define is_knight_sword(otmp) (\
 			    otmp->otyp == LONG_SWORD \
 			 || otmp->otyp == SILVERKNIGHT_SWORD \
-			 || (otmp->otyp == CRYSTAL_SWORD && has_mutation(AAT_GRACE_CRYSTAL)) \
+			 || (otmp->otyp == CRYSTAL_SWORD && grace_active(AAT_GRACE_CRYSTAL, &youmonst, otmp, 0, GRACE_VERY_WEAK, (int *)0)) \
 			 || (otmp->otyp == CRYSTAL_SWORD && Role_if(PM_KENSEI) && u.role_variant == ART_WHIRLING_SWORD) \
 			)
 #define is_rapier(otmp)	(otmp->oclass == WEAPON_CLASS && (\
@@ -804,8 +804,7 @@ struct obj {
 			 (otmp)->oartifact != ART_ANNULUS && (otmp)->ovar1_lightsaberHandle == 0)
 /* rapiers, lit plain lightsabers, or any one-handed weapon or weapon-tool (or the hero's Kensei weapons) if the hero's parry grace empowers mon */
 #define can_parry_with(otmp, mon)	(is_rapier(otmp) || is_parrying_lightsaber(otmp) || \
-			 (((otmp)->oclass == WEAPON_CLASS || is_weptool(otmp)) \
-			  && grace_empowers((mon), AAT_GRACE_PARRY) && (!bimanual_mon((otmp), (mon)) || is_hero_kensei_weapon((otmp), (mon)))))
+			 grace_active(AAT_GRACE_PARRY, (mon), (otmp), 0, GRACE_STRONG, (int *)0))
 #define parries_as_phasing(otmp)	(arti_phasing(otmp) || (is_lightsaber(otmp) && litsaber(otmp)))
 #define is_rakuyo(otmp)	(otmp->otyp == RAKUYO || \
 			 otmp->otyp == RAKUYO_SABER || \

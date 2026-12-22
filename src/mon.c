@@ -1688,13 +1688,13 @@ struct monst *mon;
 	if(mon->data->mlet == S_DRAGON && mon->mtame && Dragon_trainer)
 		mmove += 4;
 	/* monsters don't track whether they moved, so graced pets always get the bonus mmove */
-	if(mon->data->mmove > 0 && grace_empowers(mon, AAT_GRACE_SWIFT))
+	if(mon->data->mmove > 0 && grace_active(AAT_GRACE_SWIFT, mon, (struct obj *)0, 0, GRACE_STRONG, (int *)0))
 		mmove += 3;
 	/* not for the steed, whose movement becomes the riding hero's */
 	if(mon->data->mmove > 0 && mon != u.usteed){
-		if(full_grace_empowers(mon, AAT_GRACE_STRIKE))
+		if(grace_active(AAT_GRACE_STRIKE, mon, (struct obj *)0, 0, GRACE_STRONG, (int *)0))
 			mmove += 2;
-		else if(grace_empowers(mon, AAT_GRACE_STRIKE))
+		else if(grace_active(AAT_GRACE_STRIKE, mon, (struct obj *)0, 0, GRACE_WEAK, (int *)0))
 			mmove += 1;
 	}
 	if(mon->mtyp == PM_CHOKHMAH_SEPHIRAH)

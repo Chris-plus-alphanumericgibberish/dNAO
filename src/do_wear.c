@@ -2993,7 +2993,7 @@ base_uac()
 		dexbonus = -5;
 	} else {
 		int dexmod = (int)( (ACURR(A_DEX)-11)/2 ); /*ranges from -5 to +7 (1 to 25) */
-		if(check_grace(AAT_GRACE_TRAPS))
+		if(grace_active(AAT_GRACE_TRAPS, &youmonst, (struct obj *)0, 0, GRACE_STRONG, (int *)0))
 			dexmod = max(3, dexmod + dexmod*2/3);
 		dexbonus += dexmod;
 		if(u.umadness&MAD_RAGE && !BlockableClearThoughts){

@@ -4811,7 +4811,7 @@ grace_dbon(struct obj *otmp, struct monst *magr, struct monst *mdef, int basedmg
 {
 	int original_truedmgptr = *truedmgptr;
 
-	if(otmp->otyp == CRYSTAL_SWORD && full_grace_empowers(magr, AAT_GRACE_CRYSTAL) && !Magic_res(mdef)){
+	if(otmp->otyp == CRYSTAL_SWORD && grace_active(AAT_GRACE_CRYSTAL, magr, otmp, 0, GRACE_STRONG, (int *)0) && !Magic_res(mdef)){
 		double mult = 1;
 		if(magm_vulnerable(mdef))
 			mult *= 1.5;

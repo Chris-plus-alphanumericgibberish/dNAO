@@ -666,11 +666,7 @@ boolean affect_game_state;
 			if ((uwep && fast_weapon(uwep))
 				|| (!uwep && uarmg && fast_weapon(uarmg))
 				|| (uwep && uwep->oartifact == ART_FROST_BRAND && u.twoweap && uswapwep && uswapwep->oartifact == ART_FIRE_BRAND && fast_weapon(uswapwep))
-				|| (uwep && (uwep->oclass == WEAPON_CLASS || is_weptool(uwep)) && (
-						(!bimanual_mon(uwep, &youmonst) && full_grace_empowers(&youmonst, AAT_GRACE_STRIKE))
-						|| ((light_weapon_mon(uwep, &youmonst) || is_hero_kensei_weapon(uwep, &youmonst)) && grace_empowers(&youmonst, AAT_GRACE_STRIKE))
-					)
-				)
+				|| grace_active(AAT_GRACE_STRIKE, &youmonst, uwep, 0, GRACE_STRONG, (int *)0)
 			){
 				current_cost -= NORMAL_SPEED / 6;
 			}
@@ -829,7 +825,7 @@ you_calc_movement()
 	}
 	
 	/* When moving while riding the PC gets the extra move from the steed's mcalcmove() instead. */
-	if(u.umoved && !u.usteed && check_grace(AAT_GRACE_SWIFT))
+	if(u.umoved && !u.usteed && grace_active(AAT_GRACE_SWIFT, &youmonst, (struct obj *)0, 0, GRACE_STRONG, (int *)0))
 		moveamt += 3;
 	
 	if(u.specialSealsActive&SEAL_BLACK_WEB && u.utrap && u.utraptype == TT_WEB)

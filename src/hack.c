@@ -1421,7 +1421,7 @@ domove()
 					result |= hit_with_tonguesnake(&youmonst, x, y, 0);
 				}
 				/* Dancers hit additional targets */
-				if(!(result&(MM_AGR_DIED|MM_AGR_STOP)) && (is_dancer(&youmonst) || dance_grace_empowers(&youmonst, otmp))){
+				if(!(result&(MM_AGR_DIED|MM_AGR_STOP)) && (is_dancer(&youmonst) || grace_active(AAT_GRACE_DANCE, &youmonst, otmp, 0, GRACE_STRONG, (int *)0))){
 					result |= hit_with_dance(&youmonst, otmp, x, y, 0, attk);
 				}
 				/* Rejection antennae hit additional targets (last) */
@@ -3201,8 +3201,6 @@ inv_weight()
 	int objwt;
 	boolean nymph = youracedata->mlet == S_NYMPH;
 	boolean silverknight = Race_if(PM_SILVERKNIGHT) || youracedata->mtyp == PM_SILVERKNIGHT;
-	/* the crystal grace never switches off, since a sudden weight gain could be fatal */
-	boolean crystal = has_mutation(AAT_GRACE_CRYSTAL);
 	int wtmod = mlev(&youmonst)*5;
 
 #ifndef GOLDOBJ
@@ -3249,7 +3247,7 @@ inv_weight()
 					objwt = max(0, objwt - wtmod);
 				if(silverknight && otmp->obj_material == SILVER)
 					objwt = max(0, objwt - wtmod);
-				if(crystal && (otmp->obj_material == GLASS || is_crystal_armor(otmp) || is_crystal_weapon(otmp)))
+				if(grace_active(AAT_GRACE_CRYSTAL, &youmonst, otmp, 0, GRACE_VERY_WEAK, (int *)0))
 					objwt = max(0, objwt - wtmod);
 				wt += objwt;
 			}

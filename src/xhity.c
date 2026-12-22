@@ -1224,7 +1224,7 @@ xattacky(struct monst *magr, struct monst *mdef, int tarx, int tary, long modifi
 						result |= hit_with_tonguesnake(magr, tarx, tary, 0);
 					}
 					/* Dancers hit additional targets */
-					if(!ranged && !(result&(MM_AGR_DIED|MM_AGR_STOP)) && (is_dancer(magr->data) || dance_grace_empowers(magr, otmp))){
+					if(!ranged && !(result&(MM_AGR_DIED|MM_AGR_STOP)) && (is_dancer(magr->data) || grace_active(AAT_GRACE_DANCE, magr, otmp, 0, GRACE_STRONG, (int *)0))){
 						result |= hit_with_dance(magr, otmp, tarx, tary, tohitmod, attk)&(MM_AGR_DIED|MM_AGR_STOP);
 					}
 					/* Rejection antennae hit additional targets (last) */
@@ -3132,7 +3132,7 @@ int * tohitmod;					/* some attacks are made with decreased accuracy */
 	}
 
 	/* the hero's extra-attack grace gives the hero and allies a bonus weapon attack at full HP */
-	if (full_grace_empowers(magr, AAT_GRACE_EXTRA) && (*indexnum > 0)
+	if (grace_active(AAT_GRACE_EXTRA, magr, (struct obj *)0, 0, GRACE_STRONG, (int *)0) && (*indexnum > 0)
 		&& ((is_null_attk(attk) || (attk->aatyp != AT_WEAP && attk->aatyp != AT_XWEP))
 		&& (prev_attack.aatyp == AT_WEAP || prev_attack.aatyp == AT_XWEP))
 		&& !check_subout(subout, SUBOUT_GRACE_EXTRA)
@@ -3643,7 +3643,7 @@ int * tohitmod;					/* some attacks are made with decreased accuracy */
 	}
 
 	/* the hero's mantle grace gives the hero and allies a mantle, unless they already have one of its type */
-	if (is_null_attk(attk) && high_grace_empowers(magr, AAT_GRACE_MANTLE)
+	if (is_null_attk(attk) && grace_active(AAT_GRACE_MANTLE, magr, (struct obj *)0, 0, GRACE_STRONG, (int *)0)
 		&& !check_subout(subout, SUBOUT_GRACE_MANTLE)
 	) {
 		int adtyp = grace_mantle_adtyp();
@@ -7463,7 +7463,7 @@ xmeleehurty_core(struct monst *magr, struct monst *mdef, struct attack *attk, st
 				(youagr ? "You" : Monnam(magr)),
 				(youagr ? "are" : "is")
 				);
-			else if (youdef && check_grace(AAT_GRACE_TRAPS))
+			else if (youdef && grace_active(AAT_GRACE_TRAPS, &youmonst, (struct obj *)0, 0, GRACE_STRONG, (int *)0))
 				You("gracefully avoid getting stuck!");
 			else
 				u.ustuck = (youagr ? mdef : youdef ? magr : u.ustuck);
@@ -8866,7 +8866,7 @@ xmeleehurty_core(struct monst *magr, struct monst *mdef, struct attack *attk, st
 					(youagr ? "is" : "are")
 					);
 			}
-			else if (youdef && check_grace(AAT_GRACE_TRAPS))
+			else if (youdef && grace_active(AAT_GRACE_TRAPS, &youmonst, (struct obj *)0, 0, GRACE_STRONG, (int *)0))
 				You("gracefully slip free!");
 			else
 				u.ustuck = (youdef ? magr : youagr ? mdef : u.ustuck); /* it is now stuck to you, and you to it */
@@ -10561,7 +10561,7 @@ xmeleehurty_core(struct monst *magr, struct monst *mdef, struct attack *attk, st
 							(youagr ? "is" : "are")
 							);
 					}
-					else if (youdef && check_grace(AAT_GRACE_TRAPS))
+					else if (youdef && grace_active(AAT_GRACE_TRAPS, &youmonst, (struct obj *)0, 0, GRACE_STRONG, (int *)0))
 						You("gracefully slip free!");
 					else
 						u.ustuck = mtmp; /* it is now stuck to you, and you to it */
@@ -17184,17 +17184,7 @@ hmoncore(struct monst *magr, struct monst *mdef, struct attack *attk, struct att
 	if (magr && !noanatomy(pd)
 		&& ((weapon && valid_weapon_attack) || unarmed_punch || unarmed_kick || unarmed_wing)
 	) {
-		boolean armed = (weapon && valid_weapon_attack);
-		boolean light = !armed || light_weapon_mon(weapon, magr);
-		boolean one_handed = !armed || !bimanual_mon(weapon, magr);
-		boolean kensei_wep = armed && is_hero_kensei_weapon(weapon, magr);
-		boolean precise;
-		if (attackmask == PIERCE)
-			precise = (one_handed && full_grace_empowers(magr, AAT_GRACE_PRECISION))
-				|| ((light || kensei_wep) && grace_empowers(magr, AAT_GRACE_PRECISION));
-		else
-			precise = (light || kensei_wep) && full_grace_empowers(magr, AAT_GRACE_PRECISION);
-		if (precise)
+		if (grace_active(AAT_GRACE_PRECISION, magr, (weapon && valid_weapon_attack) ? weapon : (struct obj *)0, attackmask, GRACE_STRONG, (int *)0))
 			precision_mult = (precision_mult ? precision_mult : 1) + 1;
 	}
 	/* fake weapons */
@@ -18932,7 +18922,7 @@ hmoncore(struct monst *magr, struct monst *mdef, struct attack *attk, struct att
 						You("twirl and strike!");
 					}
 				}
-				else if((is_elf(pa) || grace_empowers(magr, AAT_GRACE_BLADES)) && ROLL_ETRAIT(weapon, magr, rn2(3), !rn2(3))){
+				else if((is_elf(pa) || grace_active(AAT_GRACE_BLADES, magr, (struct obj *)0, 0, GRACE_WEAK, (int *)0)) && ROLL_ETRAIT(weapon, magr, rn2(3), !rn2(3))){
 					tratdmg += weapon_dmg_roll(&wdice, youdef);
 					if (wizard && (iflags.wizcombatdebug & WIZCOMBATDEBUG_DMG) && WIZCOMBATDEBUG_APPLIES(magr, mdef))
 						pline("Blade dance!");
@@ -19094,10 +19084,8 @@ hmoncore(struct monst *magr, struct monst *mdef, struct attack *attk, struct att
 				otmp->ovar1_charges += rnd(5);
 		}
 		/* The hero's power grace duplicates the purity bonus for certain weapons, unless the weapon already gives it. */
-		if (valid_weapon_attack && weapon && magr && (melee || thrust) && !on_level(&spire_level, &u.uz)
-			&& (weapon->oclass == WEAPON_CLASS || is_weptool(weapon))
-			&& ((full_grace_empowers(magr, AAT_GRACE_POWER) && !bimanual_mon(weapon, magr))
-				|| (grace_empowers(magr, AAT_GRACE_POWER) && (light_weapon_mon(weapon, magr) || is_hero_kensei_weapon(weapon, magr))))
+		if (valid_weapon_attack && weapon && magr && (melee || thrust)
+			&& grace_active(AAT_GRACE_POWER, magr, weapon, 0, GRACE_STRONG, (int *)0)
 		) {
 			if (!grants_purity_bonus(weapon, magr))
 				artidmg += basedmg*.2;
@@ -22866,7 +22854,7 @@ has_mantle_attack(struct monst * mon, int adtyp)
 
 	if (attacktype_fordmg(ptr, AT_MNTL, adtyp) != (struct attack *)0)
 		return TRUE;
-	return (high_grace_empowers(mon, AAT_GRACE_MANTLE) && grace_mantle_adtyp() == adtyp);
+	return (grace_active(AAT_GRACE_MANTLE, mon, (struct obj *)0, 0, GRACE_STRONG, (int *)0) && grace_mantle_adtyp() == adtyp);
 }
 
 /* Return TRUE if mon has a mantle that acts as a mantle of damage type adtyp

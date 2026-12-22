@@ -1170,7 +1170,7 @@ struct monst *mon;
 	else {
 		struct obj * armor = which_armor(mon, W_ARM);
 		register int mondodgeac = mon->data->dac;
-		if(grace_empowers(mon, AAT_GRACE_TRAPS))
+		if(grace_active(AAT_GRACE_TRAPS, mon, (struct obj *)0, 0, GRACE_STRONG, (int *)0))
 			mondodgeac = max(3, mondodgeac + mondodgeac*2/3);
 		if(u.ustuck == mon)
 			mondodgeac = min(-5, mondodgeac);
@@ -1485,7 +1485,7 @@ struct monst *mon;
 	else {
 		struct obj * armor = which_armor(mon, W_ARM);
 		register int mondodgeac = mon->data->dac;
-		if(grace_empowers(mon, AAT_GRACE_TRAPS))
+		if(grace_active(AAT_GRACE_TRAPS, mon, (struct obj *)0, 0, GRACE_STRONG, (int *)0))
 			mondodgeac = max(3, mondodgeac + mondodgeac*2/3);
 		if(u.ustuck == mon)
 			mondodgeac = min(-5, mondodgeac);

@@ -3316,7 +3316,7 @@ int atr;
 				(otmp->otyp == LIGHTSABER && !otmp->oartifact && otmp->ovar1_lightsaberHandle == 0))
 				mod += 1;
 
-			if (otmp->otyp == CRYSTAL_SWORD && grace_empowers(mtmp, AAT_GRACE_CRYSTAL))
+			if (otmp->otyp == CRYSTAL_SWORD && grace_active(AAT_GRACE_CRYSTAL, mtmp, otmp, 0, GRACE_WEAK, (int *)0))
 				mod += 1;
 
 			return mod;
@@ -3386,7 +3386,7 @@ int atr;
 			if(is_silverknight_weapon(otmp) && (check_oprop(otmp, OPROP_VORPW) || check_oprop(otmp, OPROP_ACIDW) || check_oprop(otmp, OPROP_OCLTW)))
 				mod += 1;
 
-			if (otmp->otyp == CRYSTAL_SWORD && full_grace_empowers(mtmp, AAT_GRACE_CRYSTAL))
+			if (otmp->otyp == CRYSTAL_SWORD && grace_active(AAT_GRACE_CRYSTAL, mtmp, otmp, 0, GRACE_STRONG, (int *)0))
 				mod += 1;
 
 			return mod;
@@ -5211,7 +5211,7 @@ process_etraits(unsigned long traits, int otyp, struct obj *obj, struct monst *m
 			traits |= ETRAIT_LUNGE|ETRAIT_STOP_THRUST;
 		}
 	}
-	if(obj->otyp == CRYSTAL_SWORD && grace_empowers(mon, AAT_GRACE_CRYSTAL)){
+	if(obj->otyp == CRYSTAL_SWORD && grace_active(AAT_GRACE_CRYSTAL, mon, obj, 0, GRACE_WEAK, (int *)0)){
 		if(youagr && activeFightingForm(FFORM_HALF_SWORD))
 			traits |= ETRAIT_PUNCTURE;
 		else if(youagr && activeFightingForm(FFORM_POMMEL))
@@ -5322,16 +5322,10 @@ process_etraits(unsigned long traits, int otyp, struct obj *obj, struct monst *m
 		traits &= ~(ETRAIT_HEW|ETRAIT_STUNNING_STRIKE);
 	}
 	/* the hero's blade-dance grace gives one-handed weapons blade dance at full HP, and light weapons and the hero's Kensei weapons above half HP */
-	if((obj->oclass == WEAPON_CLASS || is_weptool(obj))
-		&& ((full_grace_empowers(mon, AAT_GRACE_BLADES) && (!bimanual_mon(obj, mon) || is_hero_kensei_weapon(obj, mon)))
-			|| (grace_empowers(mon, AAT_GRACE_BLADES) && light_weapon_mon(obj, mon)))
-	)
+	if(grace_active(AAT_GRACE_BLADES, mon, obj, 0, GRACE_STRONG, (int *)0))
 		traits |= ETRAIT_BLADEDANCE;
 	/* the hero's lunge grace gives one-handed weapons and the hero's Kensei weapons lunge above half HP, and any weapon at full HP */
-	if((obj->oclass == WEAPON_CLASS || is_weptool(obj))
-		&& (full_grace_empowers(mon, AAT_GRACE_LUNGE)
-			|| (grace_empowers(mon, AAT_GRACE_LUNGE) && (!bimanual_mon(obj, mon) || is_hero_kensei_weapon(obj, mon))))
-	)
+	if(grace_active(AAT_GRACE_LUNGE, mon, obj, 0, GRACE_STRONG, (int *)0))
 		traits |= ETRAIT_LUNGE;
 
 	return traits;

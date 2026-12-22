@@ -1438,51 +1438,283 @@ shield_aura_deflects(struct monst *mdef)
 		&& mdef->mtame && in_beast_mastery_range(mdef) && !rn2(3);
 }
 
-/* Return TRUE if the hero's grace mutation empowers mon (hero at or above half HP version). */
-boolean
-grace_empowers(struct monst *mon, int grace)
+/* hero HP thresholds a grace can require */
+#define GRACE_HP_NEVER	(-1)	/* gear or hands rule the grace out at any HP */
+#define GRACE_HP_ALWAYS	0
+#define GRACE_HP_HALF	1
+#define GRACE_HP_HIGH	2
+#define GRACE_HP_FULL	3
+
+static boolean
+grace_hp_suffices(int need)
 {
-	if(!check_grace(grace) || !mon)
-		return FALSE;
-	return mon == &youmonst || (mon->mtame && in_beast_mastery_range(mon));
+	switch(need){
+		case GRACE_HP_HALF:
+			return !eladrin_low_hp();
+		case GRACE_HP_HIGH:
+			return eladrin_high_hp();
+		case GRACE_HP_FULL:
+			return eladrin_full_hp();
+	}
+	return TRUE;
 }
 
-/* Return TRUE if the hero's grace mutation empowers mon (hero at full HP version). */
-boolean
-full_grace_empowers(struct monst *mon, int grace)
+/* Return the GRACE_R_* reason for the hero's HP falling short of threshold need. */
+static int
+grace_hp_reason(int need)
 {
-	if(!check_full_grace(grace) || !mon)
-		return FALSE;
-	return mon == &youmonst || (mon->mtame && in_beast_mastery_range(mon));
+	switch(need){
+		case GRACE_HP_HALF:
+			return GRACE_R_HP_HALF;
+		case GRACE_HP_HIGH:
+			return GRACE_R_HP_HIGH;
+		case GRACE_HP_FULL:
+			return GRACE_R_HP_FULL;
+	}
+	return 0;
 }
 
-/* Return TRUE if the hero's grace mutation empowers mon (hero at or above 90% of max HP version). */
-boolean
-high_grace_empowers(struct monst *mon, int grace)
+/* Return loose_hp if loose_ok, else strict_hp if strict_ok, else add fail_why to *why and return GRACE_HP_NEVER. */
+static int
+grace_weapon_hp_need(boolean strict_ok, int strict_hp, boolean loose_ok, int loose_hp, int fail_why, int *why)
 {
-	if(!check_high_grace(grace) || !mon)
-		return FALSE;
-	return mon == &youmonst || (mon->mtame && in_beast_mastery_range(mon));
+	if(loose_ok)
+		return loose_hp;
+	if(strict_ok)
+		return strict_hp;
+	*why |= fail_why;
+	return GRACE_HP_NEVER;
 }
 
-/* otmp may be NULL (an unarmed or natural attack). */
+/* Return TRUE if the hero's grace is on at power tier for mon (the hero, or
+ * a tame pet in beast-mastery range) attacking or defending with obj (NULL
+ * for none, or an unarmed blow) and an attack of physical type attackmask
+ * (0 if unknown).  If reason is not NULL, it is set to the GRACE_R_* flags
+ * saying why the grace is off (0 if it is on).
+ */
 boolean
-dance_grace_empowers(struct monst *mon, struct obj *otmp)
+grace_active(int grace, struct monst *mon, struct obj *obj, int attackmask, int tier, int *reason)
 {
-	if(!otmp || light_weapon_mon(otmp, mon) || is_hero_kensei_weapon(otmp, mon))
-		return high_grace_empowers(mon, AAT_GRACE_DANCE);
-	if(bimanual_mon(otmp, mon))
+	static boolean warned_unhandled = FALSE;
+	int why = 0;
+	int need = GRACE_HP_HALF;
+	boolean armed = (obj != (struct obj *)0);
+
+	if(reason)
+		*reason = 0;
+	if(!has_mutation(grace))
+		why = GRACE_R_NO_MUTATION;
+	else if(!mon)
+		why = GRACE_R_NOT_ALLY;
+	if(why){
+		if(reason)
+			*reason = why;
 		return FALSE;
-	return full_grace_empowers(mon, AAT_GRACE_DANCE);
+	}
+
+/* weapon shapes; evaluated lazily, since bimanual_mon() can ask about the crystal grace */
+#define GRACE_ONE_HANDED	(!armed || !bimanual_mon(obj, mon))
+#define GRACE_LIGHT			(!armed || light_weapon_mon(obj, mon))
+#define GRACE_KENSEI		(armed && is_hero_kensei_weapon(obj, mon))
+#define GRACE_WEAPON		(armed && (obj->oclass == WEAPON_CLASS || is_weptool(obj)))
+	switch(grace){
+		case AAT_GRACE_TRAPS:
+		case AAT_GRACE_SWIFT:
+			if(tier != GRACE_STRONG)
+				why |= GRACE_R_UNUSED_TIER;
+			need = GRACE_HP_HALF;
+			break;
+		case AAT_GRACE_EXTRA:
+		case AAT_GRACE_GIFTS:
+		case AAT_GRACE_DEFLECT_SPELLS:
+			if(tier != GRACE_STRONG)
+				why |= GRACE_R_UNUSED_TIER;
+			need = GRACE_HP_FULL;
+			break;
+		case AAT_GRACE_MANTLE:
+			if(tier != GRACE_STRONG)
+				why |= GRACE_R_UNUSED_TIER;
+			need = GRACE_HP_HIGH;
+			break;
+		case AAT_GRACE_DODGE:
+			if(tier == GRACE_STRONG)
+				need = GRACE_HP_FULL;
+			else if(tier == GRACE_WEAK)
+				need = GRACE_HP_HALF;
+			else
+				why |= GRACE_R_UNUSED_TIER;
+			break;
+		case AAT_GRACE_PRECISION:
+			if(tier != GRACE_STRONG)
+				why |= GRACE_R_UNUSED_TIER;
+			/* piercing-only blows get the looser rule (an unknown mask of 0 doesn't count) */
+			else if(attackmask == PIERCE)
+				need = grace_weapon_hp_need(GRACE_ONE_HANDED, GRACE_HP_FULL, GRACE_LIGHT || GRACE_KENSEI, GRACE_HP_HALF,
+					GRACE_R_TWO_HANDED|GRACE_R_NOT_LIGHT, &why);
+			else
+				need = grace_weapon_hp_need(FALSE, GRACE_HP_NEVER, GRACE_LIGHT || GRACE_KENSEI, GRACE_HP_FULL,
+					GRACE_R_NOT_LIGHT, &why);
+			break;
+		case AAT_GRACE_BLADES:
+			/* weak (pets only): no weapon gate */
+			if(tier == GRACE_WEAK && mon != &youmonst)
+				need = GRACE_HP_HALF;
+			else if(tier != GRACE_STRONG)
+				why |= GRACE_R_UNUSED_TIER;
+			else if(!armed)
+				why |= GRACE_R_NO_WEAPON;
+			else if(!GRACE_WEAPON)
+				why |= GRACE_R_NOT_WEAPON;
+			else
+				need = grace_weapon_hp_need(GRACE_ONE_HANDED, GRACE_HP_FULL, GRACE_LIGHT || GRACE_KENSEI, GRACE_HP_HALF,
+					GRACE_R_TWO_HANDED|GRACE_R_NOT_LIGHT, &why);
+			break;
+		case AAT_GRACE_POWER:
+			if(tier != GRACE_STRONG)
+				why |= GRACE_R_UNUSED_TIER;
+			else if(!armed)
+				why |= GRACE_R_NO_WEAPON;
+			else if(!GRACE_WEAPON)
+				why |= GRACE_R_NOT_WEAPON;
+			else
+				need = grace_weapon_hp_need(GRACE_ONE_HANDED, GRACE_HP_FULL, GRACE_LIGHT || GRACE_KENSEI, GRACE_HP_HALF,
+					GRACE_R_TWO_HANDED|GRACE_R_NOT_LIGHT, &why);
+			if(on_level(&spire_level, &u.uz))
+				why |= GRACE_R_LOCATION;
+			break;
+		case AAT_GRACE_STRIKE:
+			/* pets: no weapon gate, and a weaker version above half HP */
+			if(mon != &youmonst){
+				if(tier == GRACE_STRONG)
+					need = GRACE_HP_FULL;
+				else if(tier == GRACE_WEAK)
+					need = GRACE_HP_HALF;
+				else
+					why |= GRACE_R_UNUSED_TIER;
+			}
+			else if(tier != GRACE_STRONG)
+				why |= GRACE_R_UNUSED_TIER;
+			else if(!armed)
+				why |= GRACE_R_NO_WEAPON;
+			else if(!GRACE_WEAPON)
+				why |= GRACE_R_NOT_WEAPON;
+			else
+				need = grace_weapon_hp_need(GRACE_ONE_HANDED, GRACE_HP_FULL, GRACE_LIGHT || GRACE_KENSEI, GRACE_HP_HALF,
+					GRACE_R_TWO_HANDED|GRACE_R_NOT_LIGHT, &why);
+			break;
+		case AAT_GRACE_LUNGE:
+			if(tier != GRACE_STRONG)
+				why |= GRACE_R_UNUSED_TIER;
+			else if(!armed)
+				why |= GRACE_R_NO_WEAPON;
+			else if(!GRACE_WEAPON)
+				why |= GRACE_R_NOT_WEAPON;
+			else
+				need = grace_weapon_hp_need(TRUE, GRACE_HP_FULL, GRACE_ONE_HANDED || GRACE_KENSEI, GRACE_HP_HALF,
+					0, &why);
+			break;
+		case AAT_GRACE_DANCE:
+			if(tier != GRACE_STRONG)
+				why |= GRACE_R_UNUSED_TIER;
+			else
+				need = grace_weapon_hp_need(GRACE_ONE_HANDED || GRACE_KENSEI, GRACE_HP_FULL, GRACE_LIGHT, GRACE_HP_HIGH,
+					GRACE_R_TWO_HANDED, &why);
+			break;
+		case AAT_GRACE_PARRY:
+			if(tier != GRACE_STRONG)
+				why |= GRACE_R_UNUSED_TIER;
+			else if(!armed)
+				why |= GRACE_R_NO_WEAPON;
+			else if(!GRACE_WEAPON)
+				why |= GRACE_R_NOT_WEAPON;
+			else
+				need = grace_weapon_hp_need(FALSE, GRACE_HP_NEVER, GRACE_ONE_HANDED || GRACE_KENSEI, GRACE_HP_HALF,
+					GRACE_R_TWO_HANDED, &why);
+			break;
+		case AAT_GRACE_DEFLECT:
+			/* strong: redirecting projectiles; weak: blocking them */
+			if(tier == GRACE_STRONG){
+				need = GRACE_HP_FULL;
+				if(!mon_freehand(mon)){
+					why |= GRACE_R_NO_FREE_HAND;
+					need = GRACE_HP_NEVER;
+				}
+			}
+			else if(tier == GRACE_WEAK){
+				need = GRACE_HP_HALF;
+				if(mon == &youmonst ? !(GRACE_ONE_HANDED || GRACE_KENSEI) : (armed && !GRACE_ONE_HANDED)){
+					why |= GRACE_R_TWO_HANDED;
+					need = GRACE_HP_NEVER;
+				}
+				else if(mon != &youmonst && !armed && nohands(mon->data)){
+					why |= GRACE_R_NO_HANDS;
+					need = GRACE_HP_NEVER;
+				}
+			}
+			else
+				why |= GRACE_R_UNUSED_TIER;
+			break;
+		case AAT_GRACE_CRYSTAL:
+			if(!armed || !(obj->obj_material == GLASS || is_crystal_armor(obj) || is_crystal_weapon(obj))){
+				why |= GRACE_R_NOT_CRYSTAL;
+				need = GRACE_HP_NEVER;
+			}
+			else if(tier == GRACE_STRONG)
+				need = GRACE_HP_FULL;
+			else if(tier == GRACE_WEAK)
+				need = GRACE_HP_HALF;
+			/* very weak: never switches off, since a sudden weight gain could be fatal */
+			else if(tier == GRACE_VERY_WEAK)
+				need = GRACE_HP_ALWAYS;
+			else
+				why |= GRACE_R_UNUSED_TIER;
+			break;
+		default:
+			if(!warned_unhandled){
+				impossible("grace_active: unhandled grace %d", grace);
+				warned_unhandled = TRUE;
+			}
+			if(tier == GRACE_STRONG)
+				need = GRACE_HP_FULL;
+			else if(tier == GRACE_WEAK)
+				need = GRACE_HP_HALF;
+			else if(tier == GRACE_VERY_WEAK)
+				need = GRACE_HP_ALWAYS;
+			else
+				why |= GRACE_R_UNUSED_TIER;
+			break;
+	}
+#undef GRACE_ONE_HANDED
+#undef GRACE_LIGHT
+#undef GRACE_KENSEI
+#undef GRACE_WEAPON
+
+	if(why & GRACE_R_UNUSED_TIER){
+		if(reason)
+			*reason = GRACE_R_UNUSED_TIER;
+		return FALSE;
+	}
+	if(mon != &youmonst && !(mon->mtame && in_beast_mastery_range(mon)))
+		why |= GRACE_R_NOT_ALLY;
+	/* thresholds are the hero's HP; polymorphing turns off every tier that has one */
+	if(need != GRACE_HP_NEVER && need != GRACE_HP_ALWAYS){
+		if(Upolyd)
+			why |= GRACE_R_POLYMORPHED;
+		if(!grace_hp_suffices(need))
+			why |= grace_hp_reason(need);
+	}
+	if(reason)
+		*reason = why;
+	return why == 0;
 }
 
 /* Return TRUE if the hero's dodge grace makes an attack on mdef miss. */
 boolean
 grace_dodges(struct monst *mdef)
 {
-	if(full_grace_empowers(mdef, AAT_GRACE_DODGE))
+	if(grace_active(AAT_GRACE_DODGE, mdef, (struct obj *)0, 0, GRACE_STRONG, (int *)0))
 		return !rn2(3);
-	if(grace_empowers(mdef, AAT_GRACE_DODGE))
+	if(grace_active(AAT_GRACE_DODGE, mdef, (struct obj *)0, 0, GRACE_WEAK, (int *)0))
 		return !rn2(6);
 	return FALSE;
 }
@@ -1502,7 +1734,7 @@ grace_gifts_offer(struct monst *magr, struct monst *mdef)
 	int n = 0;
 	int i;
 
-	if(magr == &youmonst || !full_grace_empowers(mdef, AAT_GRACE_GIFTS) || !intelligent_mon(magr))
+	if(magr == &youmonst || !grace_active(AAT_GRACE_GIFTS, mdef, (struct obj *)0, 0, GRACE_STRONG, (int *)0) || !intelligent_mon(magr))
 		return FALSE;
 	if(!could_seduce(mdef, magr, (struct attack *)0))
 		return FALSE;
@@ -1554,7 +1786,7 @@ crystal_grace_armor(struct obj *otmp, boolean full)
 		return FALSE;
 	wearer = (otmp->where == OBJ_INVENT) ? &youmonst
 		: (otmp->where == OBJ_MINVENT) ? otmp->ocarry : (struct monst *)0;
-	return full ? full_grace_empowers(wearer, AAT_GRACE_CRYSTAL) : grace_empowers(wearer, AAT_GRACE_CRYSTAL);
+	return grace_active(AAT_GRACE_CRYSTAL, wearer, otmp, 0, full ? GRACE_STRONG : GRACE_WEAK, (int *)0);
 }
 
 /* Return TRUE if otmp is crystal armor whose enchantment the hero's crystal grace strengthens. */
@@ -1567,7 +1799,7 @@ crystal_grace_enchants(struct obj *otmp)
 		return FALSE;
 	wearer = (otmp->where == OBJ_INVENT) ? &youmonst
 		: (otmp->where == OBJ_MINVENT) ? otmp->ocarry : (struct monst *)0;
-	return grace_empowers(wearer, AAT_GRACE_CRYSTAL);
+	return grace_active(AAT_GRACE_CRYSTAL, wearer, otmp, 0, GRACE_WEAK, (int *)0);
 }
 
 /* Return the damage type of the mantle granted by the hero's mantle grace, determined by the hero's eladrin subtype. */

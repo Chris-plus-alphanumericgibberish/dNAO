@@ -3181,6 +3181,278 @@ aasimar_enlightenment_subroutine(boolean dumping)
 #undef p
 }
 
+/* Append to buf a noun phrase naming the GRACE_R_* flags in why. */
+STATIC_OVL void
+grace_reason_text(int why, char *buf)
+{
+	static const struct {
+		int flag;
+		const char *text;
+	} reasons[] = {
+		{ GRACE_R_HP_HALF, "HP below half" },
+		{ GRACE_R_HP_HIGH, "HP below 90%" },
+		{ GRACE_R_HP_FULL, "HP below full" },
+		{ GRACE_R_NO_WEAPON, "no wielded weapon" },
+		{ GRACE_R_NOT_WEAPON, "wielding a non-weapon" },
+		{ GRACE_R_TWO_HANDED, "two-handed weapon" },
+		{ GRACE_R_NOT_LIGHT, "non-light weapon" },
+		{ GRACE_R_NOT_CRYSTAL, "no crystal gear" },
+		{ GRACE_R_NO_FREE_HAND, "no free hand" },
+		{ GRACE_R_LOCATION, "location" },
+		{ 0, (const char *)0 }
+	};
+	boolean first = TRUE;
+	int i;
+
+	/* a two-handed weapon is never light */
+	if(why & GRACE_R_TWO_HANDED)
+		why &= ~GRACE_R_NOT_LIGHT;
+	for(i = 0; reasons[i].flag; i++){
+		if(!(why & reasons[i].flag))
+			continue;
+		if(!first)
+			bufsz_strcat(buf, " and ");
+		bufsz_strcat(buf, reasons[i].text);
+		first = FALSE;
+	}
+	if(first)
+		bufsz_strcat(buf, "unknown causes");
+}
+
+/* grace skill rolls are rnd(3) < skill: never at Unskilled, always at Expert */
+#define GRACE_SKILL_USELESS(skill)	((skill) == P_NONE || P_SKILL(skill) <= P_UNSKILLED)
+#define GRACE_SKILL_IMPROVABLE(skill)	((skill) != P_NONE && P_SKILL(skill) < min(P_MAX_SKILL(skill), P_EXPERT))
+
+/* Append to buf the reasons in why, then "needs <skill> skill" for the nskills skills in skills. */
+STATIC_OVL void
+grace_skill_reason_text(int why, int *skills, int nskills, char *buf)
+{
+	int i;
+
+	if(why || !nskills)
+		grace_reason_text(why, buf);
+	if(!nskills)
+		return;
+	if(why)
+		bufsz_strcat(buf, " and ");
+	bufsz_strcat(buf, "needs ");
+	for(i = 0; i < nskills; i++){
+		if(i)
+			bufsz_strcat(buf, " and ");
+		if(skills[i] == P_BARE_HANDED_COMBAT)
+			bufsz_strcat(buf, martial_bonus() ? "martial arts" : "bare-handed");
+		else
+			bufsz_strcat(buf, P_NAME(skills[i]));
+	}
+	bufsz_strcat(buf, nskills > 1 ? " skills" : " skill");
+}
+
+/* Add skill to skills unless already there; P_NONE adds GRACE_R_NOT_WEAPON to *why instead. */
+STATIC_OVL void
+grace_add_skill(int skill, int *skills, int *nskills, int *why)
+{
+	int i;
+
+	if(skill == P_NONE){
+		*why |= GRACE_R_NOT_WEAPON;
+		return;
+	}
+	for(i = 0; i < *nskills; i++)
+		if(skills[i] == skill)
+			return;
+	skills[(*nskills)++] = skill;
+}
+
+/* Set buf to the status of the hero's Deflect grace with weapon obj. */
+STATIC_OVL void
+deflect_grace_status_text(char *buf, struct obj *obj)
+{
+	int strong_why = 0, weak_why = 0, why = 0;
+	int skills[2], nskills = 0;
+	int block_skill = weapon_type(obj);
+	boolean strong_on = grace_active(AAT_GRACE_DEFLECT, &youmonst, obj, 0, GRACE_STRONG, &strong_why);
+	boolean weak_on = grace_active(AAT_GRACE_DEFLECT, &youmonst, obj, 0, GRACE_WEAK, &weak_why);
+	/* strong tier redirects on a bare-handed roll; weak tier blocks on a roll of obj's skill */
+	boolean redirects = strong_on && !GRACE_SKILL_USELESS(P_BARE_HANDED_COMBAT);
+	boolean blocks = weak_on && !GRACE_SKILL_USELESS(block_skill);
+	boolean name_bare_handed = P_MAX_SKILL(P_BARE_HANDED_COMBAT) >= P_SKILLED;
+
+	buf[0] = '\0';
+	if(!redirects && !blocks){
+		bufsz_strcat(buf, "inactive; ");
+		if(!weak_on){
+			grace_reason_text(weak_why, buf);
+			return;
+		}
+		if(strong_on && name_bare_handed)
+			grace_add_skill(P_BARE_HANDED_COMBAT, skills, &nskills, &why);
+		grace_add_skill(block_skill, skills, &nskills, &why);
+		grace_skill_reason_text(why, skills, nskills, buf);
+		return;
+	}
+	if(!strong_on)
+		why |= strong_why;
+	if(name_bare_handed && GRACE_SKILL_IMPROVABLE(P_BARE_HANDED_COMBAT))
+		grace_add_skill(P_BARE_HANDED_COMBAT, skills, &nskills, &why);
+	if(weak_on && GRACE_SKILL_IMPROVABLE(block_skill))
+		grace_add_skill(block_skill, skills, &nskills, &why);
+	if(!why && !nskills)
+		return;
+	bufsz_strcat(buf, "weakened; ");
+	grace_skill_reason_text(why, skills, nskills, buf);
+}
+
+/* Set buf to the status of the hero's grace with obj and attackmask:
+ * "inactive; <reason>" or "weakened; <reason>", or "" if the grace is fully
+ * active.
+ */
+STATIC_OVL void
+grace_status_text(char *buf, int grace, struct obj *obj, int attackmask)
+{
+	int strong_why, why, loosest_why;
+	int tier;
+
+	if(grace == AAT_GRACE_DEFLECT){
+		deflect_grace_status_text(buf, obj);
+		return;
+	}
+	buf[0] = '\0';
+	if(grace_active(grace, &youmonst, obj, attackmask, GRACE_STRONG, &strong_why)){
+		/* the spell-deflection roll uses the wielded weapon's skill */
+		if(grace == AAT_GRACE_DEFLECT_SPELLS){
+			int skills[1], nskills = 0, why = 0;
+			int skill = weapon_type(obj);
+
+			if(GRACE_SKILL_USELESS(skill))
+				bufsz_strcat(buf, "inactive; ");
+			else if(GRACE_SKILL_IMPROVABLE(skill))
+				bufsz_strcat(buf, "weakened; ");
+			else
+				return;
+			grace_add_skill(skill, skills, &nskills, &why);
+			grace_skill_reason_text(why, skills, nskills, buf);
+		}
+		return;
+	}
+	/* try each weaker tier until one is on or the grace has no such tier */
+	loosest_why = strong_why;
+	for(tier = GRACE_WEAK; tier <= GRACE_VERY_WEAK; tier++){
+		if(grace_active(grace, &youmonst, obj, attackmask, tier, &why)){
+			bufsz_strcat(buf, "weakened; ");
+			grace_reason_text(strong_why, buf);
+			return;
+		}
+		if(why & GRACE_R_UNUSED_TIER)
+			break;
+		loosest_why = why;
+	}
+	bufsz_strcat(buf, "inactive; ");
+	grace_reason_text(loosest_why, buf);
+}
+
+#undef GRACE_SKILL_USELESS
+#undef GRACE_SKILL_IMPROVABLE
+
+/* Set buf to the status of the hero's Crystal grace for the crystal gear the hero wields or wears. */
+STATIC_OVL void
+crystal_grace_status_text(char *buf)
+{
+	struct obj *strong_gear = (struct obj *)0, *weak_gear;
+	struct obj *otmp;
+	int strong_why = 0, why;
+
+	buf[0] = '\0';
+	if(uwep && is_crystal_weapon(uwep))
+		strong_gear = uwep;
+	else if(u.twoweap && uswapwep && is_crystal_weapon(uswapwep))
+		strong_gear = uswapwep;
+	else if(uarm && uarm->otyp == CRYSTAL_PLATE_MAIL)
+		strong_gear = uarm;
+	weak_gear = strong_gear;
+	for(otmp = invent; otmp && !weak_gear; otmp = otmp->nobj)
+		if((otmp->owornmask & W_ARMOR) && is_crystal_armor(otmp))
+			weak_gear = otmp;
+	if(!weak_gear){
+		bufsz_strcat(buf, "inactive; ");
+		grace_reason_text(GRACE_R_NOT_CRYSTAL, buf);
+		return;
+	}
+	if(strong_gear && grace_active(AAT_GRACE_CRYSTAL, &youmonst, strong_gear, 0, GRACE_STRONG, &strong_why))
+		return;
+	if(grace_active(AAT_GRACE_CRYSTAL, &youmonst, weak_gear, 0, GRACE_WEAK, &why)){
+		if(strong_gear){
+			bufsz_strcat(buf, "weakened; ");
+			grace_reason_text(strong_why, buf);
+		}
+		return;
+	}
+	bufsz_strcat(buf, "inactive; ");
+	grace_reason_text(why, buf);
+}
+
+STATIC_OVL int
+grace_weapon_mask(struct obj *obj)
+{
+	return obj ? attack_mask(obj, 0, 0, &youmonst) : 0;
+}
+
+#define GRACE_MAX_SLOTS	3
+
+/* Print the hero's grace mutation mut with description desc, prefixed by
+ * why it is inactive or weakened, if it is.
+ */
+STATIC_OVL void
+grace_enlightenment(int mut, const char *desc, boolean dumping)
+{
+	char buf[BUFSZ];
+	char status[GRACE_MAX_SLOTS][BUFSZ];
+	const char *labels[GRACE_MAX_SLOTS];
+	int nslots = 0;
+	int i;
+	boolean agree = TRUE;
+	boolean per_weapon = (mut == AAT_GRACE_PRECISION || mut == AAT_GRACE_POWER
+		|| mut == AAT_GRACE_BLADES || mut == AAT_GRACE_DANCE);
+
+	if(mut == AAT_GRACE_CRYSTAL){
+		crystal_grace_status_text(status[nslots]);
+		labels[nslots++] = (const char *)0;
+	}
+	else {
+		grace_status_text(status[nslots], mut, uwep, grace_weapon_mask(uwep));
+		labels[nslots++] = "Main hand";
+		if(per_weapon && u.twoweap && uswapwep){
+			grace_status_text(status[nslots], mut, uswapwep, grace_weapon_mask(uswapwep));
+			labels[nslots++] = "Off hand";
+		}
+		if(mut == AAT_GRACE_PRECISION && uquiver && (uquiver->oclass == WEAPON_CLASS || is_weptool(uquiver))){
+			grace_status_text(status[nslots], mut, uquiver, grace_weapon_mask(uquiver));
+			labels[nslots++] = "Quiver";
+		}
+	}
+	for(i = 1; i < nslots; i++)
+		if(strcmp(status[i], status[0]))
+			agree = FALSE;
+
+	/* if the slots disagree, give each slot its own line */
+	if(!agree){
+		put_or_dump(desc, dumping);
+		for(i = 0; i < nslots; i++){
+			Sprintf(buf, "  %s: ", labels[i]);
+			bufsz_strcat(buf, *status[i] ? status[i] : "active");
+			put_or_dump(buf, dumping);
+		}
+		return;
+	}
+	Strcpy(buf, status[0]);
+	if(*buf){
+		buf[0] = highc(buf[0]);
+		bufsz_strcat(buf, ": ");
+	}
+	bufsz_strcat(buf, desc);
+	put_or_dump(buf, dumping);
+}
+#undef GRACE_MAX_SLOTS
+
 STATIC_OVL void
 mutations_enlightenment(boolean dumping)
 {
@@ -3208,7 +3480,13 @@ mutations_enlightenment(boolean dumping)
 		}
 	}
 	for(i= 0; mutationtypes[i].mutation; i++){
-		if(check_mutation(mutationtypes[i].mutation)
+		if(is_grace_mut(mutationtypes[i].mutation)){
+			if(check_mutation(mutationtypes[i].mutation)){
+				grace_enlightenment(mutationtypes[i].mutation, mutationtypes[i].description, dumping);
+				any_shown = TRUE;
+			}
+		}
+		else if(check_mutation(mutationtypes[i].mutation)
 			&& (mutationtypes[i].mutation != YOG_GAZE_1 || u.specialSealsActive&SEAL_YOG_SOTHOTH)
 			&& (mutationtypes[i].mutation != YOG_GAZE_2 || u.specialSealsActive&SEAL_YOG_SOTHOTH)
 			&& (mutationtypes[i].mutation != TWIN_MIND || u.specialSealsActive&SEAL_YOG_SOTHOTH)

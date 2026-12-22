@@ -3117,7 +3117,7 @@ xcasty(struct monst *magr, struct monst *mdef, struct attack *attk, int tarx, in
 	}
 	/* the hero's deflect-spells grace turns directed spells back on their caster */
 	else if(!youagr && !notarget && foundem && !(spellnum && is_undirected_spell(spellnum))
-		&& full_grace_empowers(mdef, AAT_GRACE_DEFLECT_SPELLS) && (youdef || intelligent_mon(mdef))
+		&& grace_active(AAT_GRACE_DEFLECT_SPELLS, mdef, (struct obj *)0, 0, GRACE_STRONG, (int *)0) && (youdef || intelligent_mon(mdef))
 		&& rn2(3)
 		&& rnd(3) < (youdef ? P_SKILL(weapon_type(uwep))
 			: (mdef->data->mflagsf&MF_MARTIAL_E) ? P_EXPERT : (mdef->data->mflagsf&MF_MARTIAL_S) ? P_SKILLED : P_BASIC)

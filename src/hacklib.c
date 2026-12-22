@@ -19,6 +19,7 @@ NetHack, except that rounddiv may call panic().
 	char *		mungspaces	(char *)
 	char *		eos		(char *)
 	char *		strkitten	(char *,char)
+	char *		bufsz_strcat	(char *, const char *)
 	char *		s_suffix	(const char *)
 	char *		ing_suffix	(const char *)
 	char *		xcrypt		(const char *, char *)
@@ -144,6 +145,17 @@ strkitten(s, c)		/* append a character to a string (in place) */
     *p++ = c;
     *p = '\0';
     return s;
+}
+
+/* Append str to buf, never letting buf exceed BUFSZ-1 characters. */
+char *
+bufsz_strcat(char *buf, const char *str)
+{
+	int room = BUFSZ - 1 - (int)strlen(buf);
+
+	if(room > 0)
+		(void) strncat(buf, str, room);
+	return buf;
 }
 
 /* replace (in place) characters below space in the string */

@@ -1417,9 +1417,9 @@ boolean forcedestroy;			/* TRUE if projectile should be forced to be destroyed a
 		return MM_HIT;
 	}
 	/* the hero's deflect grace lets the hero redirect projectiles in any direction; intelligent pets always throw them back at the attacker */
-	else if (!blaster_proj && !is_bullet(thrownobj) && !youagr && full_grace_empowers(mdef, AAT_GRACE_DEFLECT)
-		&& (youdef ? (freehand() && rnd(3) < P_SKILL(P_BARE_HANDED_COMBAT))
-			: (magr && !magr->mtame && intelligent_mon(mdef) && mon_freehand(mdef) && rnd(3) < mon_deflect_skill))
+	else if (!blaster_proj && !is_bullet(thrownobj) && !youagr && grace_active(AAT_GRACE_DEFLECT, mdef, (struct obj *)0, 0, GRACE_STRONG, (int *)0)
+		&& (youdef ? rnd(3) < P_SKILL(P_BARE_HANDED_COMBAT)
+			: (magr && !magr->mtame && intelligent_mon(mdef) && rnd(3) < mon_deflect_skill))
 	){
 		boolean redirected = FALSE;
 		if (youdef) {
@@ -1461,10 +1461,9 @@ boolean forcedestroy;			/* TRUE if projectile should be forced to be destroyed a
 		return MM_REFLECT;
 	}
 	/* the deflect grace also lets the hero and intelligent pets block projectiles that weren't redirected */
-	else if (!blaster_proj && !youagr && !(magr && magr->mtame) && grace_empowers(mdef, AAT_GRACE_DEFLECT)
-		&& (youdef ? ((!uwep || !bimanual_mon(uwep, &youmonst) || is_hero_kensei_weapon(uwep, &youmonst)) && rnd(3) < P_SKILL(weapon_type(uwep)))
-			: (intelligent_mon(mdef) && (MON_WEP(mdef) ? !bimanual_mon(MON_WEP(mdef), mdef) : !nohands(pd))
-				&& rnd(3) < mon_deflect_skill))
+	else if (!blaster_proj && !youagr && !(magr && magr->mtame && !youdef) && grace_active(AAT_GRACE_DEFLECT, mdef, youdef ? uwep : MON_WEP(mdef), 0, GRACE_WEAK, (int *)0)
+		&& (youdef ? rnd(3) < P_SKILL(weapon_type(uwep))
+			: (intelligent_mon(mdef) && rnd(3) < mon_deflect_skill))
 	){
 		if (youdef)
 			You("deflect %s!", the(xname(thrownobj)));

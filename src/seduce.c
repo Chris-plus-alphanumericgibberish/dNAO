@@ -34,7 +34,7 @@ struct attack *mattk;
 	xchar genagr, gendef;
 	boolean tiefling = (youagr && (check_mutation(TT_ATTRACTIVE_1) || check_mutation(TT_ATTRACTIVE_2)));
 	boolean tiefling_nymph = (youagr && check_mutation(TT_ATTRACTIVE_1));
-	boolean grace_gifts = full_grace_empowers(magr, AAT_GRACE_GIFTS);
+	boolean grace_gifts = grace_active(AAT_GRACE_GIFTS, magr, (struct obj *)0, 0, GRACE_STRONG, (int *)0);
 	if(youdef || youagr){
 		if(Chastity) return 0;
 		
