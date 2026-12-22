@@ -18,11 +18,14 @@ struct projectile_flight {
 	int initrange;				/* starting range; adjusted when reflected */
 	int boomerang_init;			/* index into xdir[]/ydir[] of a boomerang's starting direction */
 	int result;					/* MM_* flags from the last creature it interacted with */
+	long old_wep_mask;			/* owornmask of the ammo just before it was fired */
 	Bitfield(forcedestroy, 1);	/* destroy it at the end of its flight */
 	Bitfield(impaired, 1);		/* thrower is in no state to catch it */
 	Bitfield(returning, 1);		/* should magically return to magr */
 	Bitfield(is_wheel, 1);		/* is a spinning breaking wheel */
 	Bitfield(firstmove, 1);		/* hasn't left its launch position yet */
+	Bitfield(u_was_twoweap, 1);	/* you were two-weaponing just before it was fired */
+	Bitfield(u_was_swallowed, 1);	/* you were swallowed just before it was fired */
 };
 
 STATIC_DCL boolean FDECL(begin_projectile_flight, (struct projectile_flight *, struct monst *, struct obj *, void *, int, int, int, int, int, int, int, boolean, boolean));
@@ -30,11 +33,12 @@ STATIC_DCL boolean FDECL(step_projectile_flight, (struct projectile_flight *));
 STATIC_DCL void FDECL(finish_projectile_flight, (struct projectile_flight *));
 STATIC_DCL void FDECL(do_digging_projectile, (struct monst *, struct obj *, int, int));
 STATIC_DCL void FDECL(destroy_projectile, (struct monst *, struct obj *));
-STATIC_DCL void FDECL(end_projectile, (struct monst *, struct monst *, struct obj **, struct obj *, boolean, boolean));
-STATIC_DCL int FDECL(projectile_attack, (struct monst *, struct monst *, struct obj **, void *, int, int*, int*, int*, int*, boolean));
+STATIC_DCL void FDECL(end_projectile, (struct projectile_flight *));
+STATIC_DCL void FDECL(projectile_hits_floor, (struct projectile_flight *));
+STATIC_DCL int FDECL(projectile_attack, (struct projectile_flight *));
 STATIC_DCL void FDECL(quest_art_swap, (struct obj **, struct monst *));
 STATIC_DCL void FDECL(sho_obj_return, (struct obj *, int, int));
-STATIC_DCL void FDECL(return_thrownobj, (struct monst *, struct obj *));
+STATIC_DCL void FDECL(return_thrownobj, (struct projectile_flight *));
 STATIC_DCL void FDECL(toss_up, (struct obj *, boolean));
 STATIC_DCL boolean FDECL(misthrow, (struct monst *, struct obj *, struct obj *, boolean, int *, int *, int *));
 STATIC_DCL boolean FDECL(aerodynamic_projectile, (struct obj *, struct obj *));
@@ -48,13 +52,6 @@ extern void FDECL(check_shop_obj, (struct obj *, XCHAR_P, XCHAR_P, BOOLEAN_P));
 extern void FDECL(breakmsg, (struct obj *, BOOLEAN_P));
 extern void FDECL(breakobj, (struct obj *, XCHAR_P, XCHAR_P, BOOLEAN_P, BOOLEAN_P));
 extern void NDECL(autoquiver);
-
-/* some damn global variables because passing these as parameters would be a lot to add for something so rarely used.
- * The player threw an object, these save what the player's state was just prior to throwing so it can be restored */
-static boolean takenfromyourinv = FALSE;	/* tracks if a projectile originated in your pack. used to track MAD_TALONS */
-static boolean u_was_twoweap;
-static boolean u_was_swallowed;
-static long old_wep_mask;
 
 /* Keep ammo pointer sane whilst multishotting.
  * If merging ammo into a new stack, pass the new stack into merge (otherwise leave as null)
@@ -122,12 +119,10 @@ begin_projectile_flight(
 		impossible("projectile() called with launcher but not fired?");
 		return FALSE;
 	}
-	/* If player is doing the throwing, save some details like if they were twoweaponing and what slot the object was in */
-	if (youagr) {
-		u_was_twoweap = u.twoweap;
-		u_was_swallowed = u.uswallow;
-		old_wep_mask = ammo->owornmask;
-	}
+	/* save some details like if the player was twoweaponing and what slot the object was in */
+	pf->u_was_twoweap = u.twoweap ? TRUE : FALSE;
+	pf->u_was_swallowed = u.uswallow ? TRUE : FALSE;
+	pf->old_wep_mask = ammo->owornmask;
 
 	/* First, create thrownobj */
 	{
@@ -195,7 +190,6 @@ begin_projectile_flight(
 		obj_extract_self(pf->thrownobj);
 		break;
 	case OBJ_INVENT:	/* object in the hero's inventory */
-		takenfromyourinv = TRUE;
 		if (onlyone) {
 			if (pf->thrownobj->owornmask)
 				remove_worn_item(pf->thrownobj, FALSE);
@@ -290,8 +284,8 @@ begin_projectile_flight(
 		pf->mdef = u.ustuck;
 		bhitpos.x = x(pf->mdef);
 		bhitpos.y = y(pf->mdef);
-		pf->result = projectile_attack(magr, pf->mdef, &pf->thrownobj, vpointer, hmoncode, &pf->dx, &pf->dy, &pf->range, &pf->initrange, forcedestroy);
-		end_projectile(magr, pf->mdef, &pf->thrownobj, launcher, fired, forcedestroy);
+		pf->result = projectile_attack(pf);
+		end_projectile(pf);
 		return FALSE;
 	}
 
@@ -346,21 +340,23 @@ begin_projectile_flight(
 
 		/* weapon might return to your hand */
 		if (pf->returning && !pf->impaired) {
-			const char * location = (old_wep_mask&W_WEP) ? body_part(HAND) : (old_wep_mask&W_QUIVER) ? "quiver" : "pack";
+			const char * location = (pf->old_wep_mask&W_WEP) ? body_part(HAND) : (pf->old_wep_mask&W_QUIVER) ? "quiver" : "pack";
 			if (!In_outdoors(&u.uz))
 				pline("%s the %s and returns to your %s!", Tobjnam(pf->thrownobj, "hit"), ceiling(bhitpos.x, bhitpos.y), location);
 			else 
 				pline("%s to your %s!", Tobjnam(pf->thrownobj, "return"), location);
-			return_thrownobj(magr, pf->thrownobj);
+			return_thrownobj(pf);
 			return FALSE;
 		}
 
 		/* otherwise do the standard (player-only) toss upwards */
 		if (!(Weightless || Underwater || Is_waterlevel(&u.uz))) {
+			/* toss_up() starts a new flight, which must know if this is your ball */
+			pf->thrownobj->owornmask |= (pf->old_wep_mask&(W_CHAIN|W_BALL));
 			toss_up(pf->thrownobj, forcedestroy);
 			return FALSE;
 		}
-		end_projectile(magr, pf->mdef, &pf->thrownobj, launcher, fired, forcedestroy);
+		end_projectile(pf);
 		return FALSE;
 	}
 	else if (dz > 0) {
@@ -391,7 +387,7 @@ begin_projectile_flight(
 			return FALSE;
 		}
 		/* Projectile hits floor. This calls end_projectile() */
-		hitfloor2(magr, &pf->thrownobj, launcher, fired, forcedestroy);
+		projectile_hits_floor(pf);
 		return FALSE;
 	}
 
@@ -413,7 +409,6 @@ step_projectile_flight(struct projectile_flight * pf)
 	struct monst * magr = pf->magr;
 	struct obj * launcher = pf->launcher;
 	struct trap * trap = pf->trap;
-	void * vpointer = pf->vpointer;
 	int hmoncode = pf->hmoncode;
 	boolean youagr = (magr && magr == &youmonst);
 	boolean fired = (hmoncode & HMON_FIRED);
@@ -464,7 +459,7 @@ step_projectile_flight(struct projectile_flight * pf)
 			pf->mdef = u.usteed;
 		}
 
-		pf->result = projectile_attack(magr, pf->mdef, &pf->thrownobj, vpointer, hmoncode, &pf->dx, &pf->dy, &pf->range, &pf->initrange, pf->forcedestroy);
+		pf->result = projectile_attack(pf);
 		bhitpos = pf->pos;	/* effects of the hit may have changed it */
 		if(kicked && youagr)
 			u.uattked = TRUE;
@@ -633,10 +628,7 @@ STATIC_OVL void
 finish_projectile_flight(struct projectile_flight * pf)
 {
 	struct monst * magr = pf->magr;
-	struct obj * launcher = pf->launcher;
 	boolean youagr = (magr && magr == &youmonst);
-	boolean fired = (pf->hmoncode & HMON_FIRED);
-	boolean forcedestroy = pf->forcedestroy;
 
 	bhitpos = pf->pos;
 
@@ -652,12 +644,12 @@ finish_projectile_flight(struct projectile_flight * pf)
 		{
 			/* attempt to catch it */
 			if (!pf->impaired) {
-				const char * location = (old_wep_mask&W_WEP) ? body_part(HAND) : (old_wep_mask&W_QUIVER) ? "quiver" : "pack";
+				const char * location = (pf->old_wep_mask&W_WEP) ? body_part(HAND) : (pf->old_wep_mask&W_QUIVER) ? "quiver" : "pack";
 				/* success */
 				if (youagr) {
 					pline("%s to your %s!", Tobjnam(pf->thrownobj, "return"), location);
 				}
-				return_thrownobj(magr, pf->thrownobj);
+				return_thrownobj(pf);
 			}
 			else {
 				/* failure */
@@ -679,7 +671,7 @@ finish_projectile_flight(struct projectile_flight * pf)
 					}
 					/* end copy */
 				}
-				end_projectile(magr, pf->mdef, &pf->thrownobj, launcher, fired, forcedestroy);
+				end_projectile(pf);
 			}
 			return;
 		}
@@ -687,7 +679,7 @@ finish_projectile_flight(struct projectile_flight * pf)
 	}
 
 	/* end the projectile */
-	end_projectile(magr, pf->mdef, &pf->thrownobj, launcher, fired, forcedestroy);
+	end_projectile(pf);
 }
 
 /* projectile()
@@ -1112,17 +1104,15 @@ struct obj * thrownobj;			/* Projectile object. Must be free. Will no longer exi
  * [magr] might not exist -- if it doesn't exist, we need to be careful what we call
  * [thrownobj] may have been destroyed already -- if so, we just return early, as there's nothing to do
  */
-void
-end_projectile(magr, mdef, thrownobj_p, launcher, fired, forcedestroy)
-struct monst * magr;			/* Creature responsible for the projectile. Might not exist. */
-struct monst * mdef;			/* Creature hit by the projectile. Might not exist. */
-struct obj ** thrownobj_p;		/* Pointer to: Projectile object. Must be free. At this point, might not exist. */
-struct obj * launcher;			/* Launcher for the projectile. Can be non-existant. Implies "fired" is true. */
-boolean fired;					/* Whether or not the projectile was fired (ex arrow from a bow). Fired without a launcher is possible (ex AT_ARRW). */
-boolean forcedestroy;			/* If TRUE, make sure the projectile is destroyed */
+STATIC_OVL void
+end_projectile(struct projectile_flight * pf)
 {
+	struct monst * magr = pf->magr;
+	struct monst * mdef = pf->mdef;
+	struct obj * thrownobj = pf->thrownobj;
+	boolean fired = (pf->hmoncode & HMON_FIRED);
+	boolean forcedestroy = pf->forcedestroy;
 	boolean youagr = (magr && (magr == &youmonst));
-	struct obj * thrownobj = (thrownobj_p) ? *(thrownobj_p) : (struct obj *)0;
 
 	/* need to check that thrownobj hasn't been dealt with already */
 	if (!thrownobj)
@@ -1138,7 +1128,7 @@ boolean forcedestroy;			/* If TRUE, make sure the projectile is destroyed */
 		))
 	{
 		destroy_projectile(magr, thrownobj);
-		*thrownobj_p = NULL;
+		pf->thrownobj = NULL;
 		return;
 	}
 
@@ -1164,12 +1154,12 @@ boolean forcedestroy;			/* If TRUE, make sure the projectile is destroyed */
 		else {
 			destroy_projectile(magr, thrownobj);
 		}
-		*thrownobj_p = NULL;
+		pf->thrownobj = NULL;
 		return;
 	}
 
 	/* if the player was swallowed before throwing the object, special handling */
-	if (youagr && u_was_swallowed) {
+	if (youagr && pf->u_was_swallowed) {
 		if (u.uswallow) {
 			/* you are still swallowed */
 			pline("%s into %s %s.",
@@ -1179,7 +1169,7 @@ boolean forcedestroy;			/* If TRUE, make sure the projectile is destroyed */
 			if (is_animal(u.ustuck->data) &&
 				thrownobj->otyp == CORPSE) {
 				obfree(thrownobj, 0);
-				*thrownobj_p = NULL;
+				pf->thrownobj = NULL;
 				return;
 			}
 			else {
@@ -1187,10 +1177,10 @@ boolean forcedestroy;			/* If TRUE, make sure the projectile is destroyed */
 					mpickobj(u.ustuck, thrownobj);
 				else {
 					/* ball-related stuff */
-					thrownobj->owornmask |= (old_wep_mask&(W_CHAIN|W_BALL));
+					thrownobj->owornmask |= (pf->old_wep_mask&(W_CHAIN|W_BALL));
 					drop_ball(u.ux, u.uy);
 				}
-				*thrownobj_p = NULL;
+				pf->thrownobj = NULL;
 				return;
 			}
 		}
@@ -1201,7 +1191,7 @@ boolean forcedestroy;			/* If TRUE, make sure the projectile is destroyed */
 			if (mdef && is_animal(mdef->data) &&
 				thrownobj->otyp == CORPSE) {
 				obfree(thrownobj, 0);
-				*thrownobj_p = NULL;
+				pf->thrownobj = NULL;
 				return;
 			}
 			/* else go through the rest of the function */
@@ -1223,21 +1213,21 @@ boolean forcedestroy;			/* If TRUE, make sure the projectile is destroyed */
 		/* Nudzirath effects */
 		if (youagr && is_shatterable(thrownobj) && !thrownobj->oerodeproof && u.specialSealsActive&SEAL_NUDZIRATH) {
 			nudzirath_shatter(thrownobj, bhitpos.x, bhitpos.y);
-			*thrownobj_p = NULL;
+			pf->thrownobj = NULL;
 		}
 
 		tmp_at(DISP_END, 0);
-		if (*thrownobj_p) {
+		if (pf->thrownobj) {
 			breakmsg(thrownobj, cansee(bhitpos.x, bhitpos.y));
 			breakobj(thrownobj, bhitpos.x, bhitpos.y, youagr, TRUE);
-			*thrownobj_p = NULL;
+			pf->thrownobj = NULL;
 		}
 		return;
 	}
 
 	/* do floor effects (like lava) -- if it returned true the item was destroyed */
 	if (flooreffects(thrownobj, bhitpos.x, bhitpos.y, "fall")) {
-		*thrownobj_p = NULL;
+		pf->thrownobj = NULL;
 		return;
 	}
 	
@@ -1252,7 +1242,7 @@ boolean forcedestroy;			/* If TRUE, make sure the projectile is destroyed */
 		if (*u.ushops)
 			check_shop_obj(thrownobj, bhitpos.x, bhitpos.y, FALSE);
 		(void)mpickobj(mdef, thrownobj);	/* may merge and free obj */
-		*thrownobj_p = NULL;
+		pf->thrownobj = NULL;
 		return;
 	}
 
@@ -1265,7 +1255,7 @@ boolean forcedestroy;			/* If TRUE, make sure the projectile is destroyed */
 
 	/* if there wasn't a creature at the projectile's hitspot, it might fall down the stairs */
 	if (!mdef && ship_object(thrownobj, bhitpos.x, bhitpos.y, FALSE)) {
-		*thrownobj_p = NULL;
+		pf->thrownobj = NULL;
 		return;
 	}
 
@@ -1281,7 +1271,7 @@ boolean forcedestroy;			/* If TRUE, make sure the projectile is destroyed */
 
 	/* ball-related stuff */
 	if (thrownobj == uball) {
-		thrownobj->owornmask |= (old_wep_mask&(W_CHAIN|W_BALL));
+		thrownobj->owornmask |= (pf->old_wep_mask&(W_CHAIN|W_BALL));
 		drop_ball(bhitpos.x, bhitpos.y);
 	}
 
@@ -1300,35 +1290,48 @@ boolean forcedestroy;			/* If TRUE, make sure the projectile is destroyed */
 	return;
 }
 
-/* hitfloor2()
- * 
- * 
- * 
- */
-void
-hitfloor2(magr, obj_p, launcher, fired, forcedestroy)
-struct monst * magr;
-struct obj ** obj_p;
-struct obj * launcher;
-boolean fired;
-boolean forcedestroy;
+/* Ends the flight of a projectile that has struck the floor at bhitpos. */
+STATIC_OVL void
+projectile_hits_floor(struct projectile_flight * pf)
 {
-	boolean youagr = (magr == &youmonst);
+	if (!pf->thrownobj)
+		return;
+
+	/* specific effects before end_projectile, if thrownobj still exists */
+	if (pf->magr == &youmonst) {
+		if (IS_ALTAR(levl[bhitpos.x][bhitpos.y].typ))
+			doaltarobj(pf->thrownobj, god_at_altar(bhitpos.x,bhitpos.y));
+		else
+			pline("%s hit%s the %s.", Doname2(pf->thrownobj),
+			(pf->thrownobj->quan == 1L) ? "s" : "", surface(bhitpos.x, bhitpos.y));
+	}
+	/* end projectile*/
+	end_projectile(pf);
+}
+
+/* Drops *obj_p, a free object, onto the floor at bhitpos as if it were a projectile.
+ * Sets *obj_p to NULL if it is destroyed. */
+void
+hitfloor2(struct monst * magr, struct obj ** obj_p, struct obj * launcher, boolean fired, boolean forcedestroy)
+{
+	struct projectile_flight pf;
 
 	if (!(*obj_p))
 		return;
 
-	/* specific effects before end_projectile, if thrownobj still exists */
-	if (youagr) {
-		if (IS_ALTAR(levl[bhitpos.x][bhitpos.y].typ))
-			doaltarobj((*obj_p), god_at_altar(bhitpos.x,bhitpos.y));
-		else
-			pline("%s hit%s the %s.", Doname2((*obj_p)),
-			((*obj_p)->quan == 1L) ? "s" : "", surface(bhitpos.x, bhitpos.y));
-	}
-	/* end projectile*/
-	end_projectile(magr, (struct monst *)0, obj_p, launcher, fired, forcedestroy);
-	return;
+	(void) memset((genericptr_t)&pf, 0, sizeof(struct projectile_flight));
+	pf.magr = magr;
+	pf.thrownobj = *obj_p;
+	pf.launcher = launcher;
+	pf.vpointer = launcher;
+	pf.hmoncode = HMON_PROJECTILE|(fired ? HMON_FIRED : 0);
+	pf.forcedestroy = forcedestroy ? TRUE : FALSE;
+	pf.u_was_twoweap = u.twoweap ? TRUE : FALSE;
+	pf.u_was_swallowed = u.uswallow ? TRUE : FALSE;
+	pf.old_wep_mask = (*obj_p)->owornmask;
+
+	projectile_hits_floor(&pf);
+	*obj_p = pf.thrownobj;
 }
 
 
@@ -1340,35 +1343,25 @@ boolean forcedestroy;
  * This should end the projectile unless MM_MISS is returned.
  *  
  */
-int
-projectile_attack(magr, mdef, thrownobj_p, vpointer, hmoncode, pdx, pdy, prange, prange2, forcedestroy)
-struct monst * magr;			/* Creature responsible for the projectile. Can be non-existant. */
-struct monst * mdef;			/* Creature under fire. */
-struct obj ** thrownobj_p;		/* Projectile object. Must be free. */
-void * vpointer;				/* additional /whatever/, type based on hmoncode. */
-int hmoncode;					/* what kind of pointer is vpointer, and what is it doing? (hack.h) */
-int * pdx;						/* pointer to: x; Direction of projectile's movement */
-int * pdy;						/* pointer to: y; Direction of projectile's movement */
-int * prange;					/* pointer to: Remaining range for projectile */
-int * prange2;					/* pointer to: Remaining 2x range for projectile */
-boolean forcedestroy;			/* TRUE if projectile should be forced to be destroyed at the end */
+STATIC_OVL int
+projectile_attack(struct projectile_flight * pf)
 {
-	int dx		= *pdx;
-	int dy		= *pdy;
-	int range	= *prange;
-	int range2	= *prange2;
+	struct monst * magr = pf->magr;
+	struct monst * mdef = pf->mdef;
+	struct obj * thrownobj = pf->thrownobj;
+	struct obj * launcher = pf->launcher;
+	struct trap * trap = pf->trap;
+	void * vpointer = pf->vpointer;
+	int hmoncode = pf->hmoncode;
+	int range	= pf->range;
+	int range2	= pf->initrange;
+	boolean forcedestroy = pf->forcedestroy;
 	boolean youagr = (magr == &youmonst);
 	boolean youdef = (mdef == &youmonst);
 	struct permonst * pa = magr ? (youagr ? youracedata : magr->data) : (struct permonst *)0;
 	struct permonst * pd = youdef ? youracedata : mdef->data;
-	struct obj * thrownobj = (thrownobj_p) ? (*thrownobj_p) : (struct obj *)0;
 
 	boolean fired = (hmoncode & HMON_FIRED);
-	boolean trapped = (hmoncode & HMON_TRAP);
-
-	struct obj * launcher = (struct obj *)(fired ? vpointer : 0);
-	struct trap * trap = (struct trap *)(trapped ? vpointer : 0);
-	if (trap) launcher = 0; /* trap takes precedence over launcher */
 
 	int result;
 	int accuracy;
@@ -1405,8 +1398,8 @@ boolean forcedestroy;			/* TRUE if projectile should be forced to be destroyed a
 			/* we catch it */
 			You("skillfully catch %s.", the(xname(thrownobj)));
 			exercise(A_DEX, TRUE);
-			return_thrownobj(&youmonst, thrownobj);
-			*thrownobj_p = NULL;
+			return_thrownobj(pf);
+			pf->thrownobj = NULL;
 			return MM_HIT;
 		}
 		/* else do the rest of the function, ouch! */
@@ -1427,12 +1420,12 @@ boolean forcedestroy;			/* TRUE if projectile should be forced to be destroyed a
 			pline("Sansara twists and reflects.");
 		}
 		/* return to sender */
-		*pdx *= -1;
-		*pdy *= -1;
+		pf->dx *= -1;
+		pf->dy *= -1;
 		/* spends some range */
 		if (range2 > range) {
-			*prange = *prange2;
-			*prange2 -= range2 - range;
+			pf->range = pf->initrange;
+			pf->initrange -= range2 - range;
 		}
 		return MM_REFLECT;
 	}
@@ -1451,22 +1444,22 @@ boolean forcedestroy;			/* TRUE if projectile should be forced to be destroyed a
 				shienuse = TRUE;
 		}
 		if (youdef && shienuse && (u.dx || u.dy)) {
-			*pdx = u.dx;
-			*pdy = u.dy;
+			pf->dx = u.dx;
+			pf->dy = u.dy;
 		}
 		else if (youdef || !has_template(mdef, FRACTURED)){
-			*pdx *= -1;
-			*pdy *= -1;
+			pf->dx *= -1;
+			pf->dy *= -1;
 		}
 		else {
 			int i = rn2(8);
-			*pdx = xdir[i];
-			*pdy = ydir[i];
+			pf->dx = xdir[i];
+			pf->dy = ydir[i];
 		}
 		/* spends some range */
 		if (range2 > range) {
-			*prange = *prange2;
-			*prange2 -= range2 - range;
+			pf->range = pf->initrange;
+			pf->initrange -= range2 - range;
 		}
 		return MM_REFLECT;
 	}
@@ -1476,13 +1469,13 @@ boolean forcedestroy;			/* TRUE if projectile should be forced to be destroyed a
 		&& !trap
 		&& (mdef->mtyp == PM_TIAMAT__THE_FIEND_OF_WIND || (mdef->mtyp == PM_CHAOS && !PURIFIED_WIND)))
 	{
-		*pdx *= -1;
-		*pdy *= -1;
+		pf->dx *= -1;
+		pf->dy *= -1;
 		pline("%s path is curved by the wind!", s_suffix(The(xname(thrownobj))));
 		/* spends some range */
 		if (range2 > range) {
-			*prange = *prange2;
-			*prange2 -= range2 - range;
+			pf->range = pf->initrange;
+			pf->initrange -= range2 - range;
 		}
 		return MM_REFLECT;
 	}
@@ -1496,7 +1489,7 @@ boolean forcedestroy;			/* TRUE if projectile should be forced to be destroyed a
 		else if (vis&VIS_MDEF)
 			pline("%s %s burns %s out of the %s!", s_suffix(Monnam(mdef)), xname(MON_WEP(mdef)), doname(thrownobj), (Underwater || Is_waterlevel(&u.uz)) ? "water" : "air");
 		obfree(thrownobj, (struct obj*) 0);
-		*thrownobj_p = NULL;
+		pf->thrownobj = NULL;
 		return MM_HIT;
 	}
 	/* the player has a chance to burn some projectiles (not blaster bolts or laser beams) out of the air with a lightsaber */
@@ -1508,7 +1501,7 @@ boolean forcedestroy;			/* TRUE if projectile should be forced to be destroyed a
 	){
 		You("burn %s out of the %s!", doname(thrownobj), (Underwater || Is_waterlevel(&u.uz)) ? "water" : "air");
 		obfree(thrownobj, (struct obj*) 0);
-		*thrownobj_p = NULL;
+		pf->thrownobj = NULL;
 		return MM_HIT;
 	}
 	/* the hero's deflect grace lets the hero redirect projectiles in any direction; intelligent pets always throw them back at the attacker */
@@ -1520,8 +1513,8 @@ boolean forcedestroy;			/* TRUE if projectile should be forced to be destroyed a
 		if (youdef) {
 			You("redirect %s!", the(xname(thrownobj)));
 			if (getdir("Redirect it which way?") && (u.dx || u.dy)) {
-				*pdx = u.dx;
-				*pdy = u.dy;
+				pf->dx = u.dx;
+				pf->dy = u.dy;
 				redirected = TRUE;
 			}
 		}
@@ -1529,17 +1522,17 @@ boolean forcedestroy;			/* TRUE if projectile should be forced to be destroyed a
 			pline("%s redirects %s!", Monnam(mdef), the(xname(thrownobj)));
 		}
 		if (!redirected) {
-			*pdx *= -1;
-			*pdy *= -1;
+			pf->dx *= -1;
+			pf->dy *= -1;
 		}
 		/* spends some range */
 		if (range2 > range) {
-			*prange = *prange2;
-			*prange2 -= range2 - range;
+			pf->range = pf->initrange;
+			pf->initrange -= range2 - range;
 		}
 		/* zero-range projectiles (from traps) have no range to spend, so give a redirected one a fresh flight */
-		else if (range2 == 0 && (*pdx || *pdy)) {
-			*prange = *prange2 = BOLT_LIM;
+		else if (range2 == 0 && (pf->dx || pf->dy)) {
+			pf->range = pf->initrange = BOLT_LIM;
 		}
 		return MM_REFLECT;
 	}
@@ -1550,12 +1543,12 @@ boolean forcedestroy;			/* TRUE if projectile should be forced to be destroyed a
 		if (vis)
 			pline("%s blown back by %s dust mantle!", Tobjnam(thrownobj, "are"),
 				youdef ? "your" : s_suffix(mon_nam(mdef)));
-		*pdx *= -1;
-		*pdy *= -1;
+		pf->dx *= -1;
+		pf->dy *= -1;
 		/* spends some range */
 		if (range2 > range) {
-			*prange = *prange2;
-			*prange2 -= range2 - range;
+			pf->range = pf->initrange;
+			pf->initrange -= range2 - range;
 		}
 		return MM_REFLECT;
 	}
@@ -1568,7 +1561,7 @@ boolean forcedestroy;			/* TRUE if projectile should be forced to be destroyed a
 			You("deflect %s!", the(xname(thrownobj)));
 		else if (vis)
 			pline("%s deflects %s!", Monnam(mdef), the(xname(thrownobj)));
-		*prange = *prange2 = 0;
+		pf->range = pf->initrange = 0;
 		return MM_MISS;
 	}
 
@@ -1590,7 +1583,7 @@ boolean forcedestroy;			/* TRUE if projectile should be forced to be destroyed a
 					"You catch, but drop, %s.", xname(thrownobj),
 					"You catch:");
 			}
-			*thrownobj_p = NULL;
+			pf->thrownobj = NULL;
 			return MM_HIT;
 		}
 		else if(youagr)
@@ -1606,13 +1599,13 @@ boolean forcedestroy;			/* TRUE if projectile should be forced to be destroyed a
 					pline("%s catches %s.", Monnam(mdef), the(xname(thrownobj)));
 				}
 				if (gem_accept(mdef, thrownobj)) {
-					*thrownobj_p = NULL;
+					pf->thrownobj = NULL;
 					return MM_HIT;
 				}
 					
 			}
 			/* not accepted -- drop it there */
-			*prange = *prange2 = 0;
+			pf->range = pf->initrange = 0;
 			return MM_MISS;
 		}
 		/* mvm unicorn gem throw-catch is not a thing. */
@@ -1624,13 +1617,13 @@ boolean forcedestroy;			/* TRUE if projectile should be forced to be destroyed a
 		mdef->msleeping = 0;
 		mdef->mstrategy &= ~STRAT_WAITMASK;
 		if (mdef->mcanmove) {
-			quest_art_swap(thrownobj_p, mdef);
-			*thrownobj_p = NULL;
+			quest_art_swap(&pf->thrownobj, mdef);
+			pf->thrownobj = NULL;
 			return MM_HIT;
 		}
 		else {
 			/* drop it there */
-			*prange = *prange2 = 0;
+			pf->range = pf->initrange = 0;
 			return MM_MISS;
 		}
 	}
@@ -1658,7 +1651,7 @@ boolean forcedestroy;			/* TRUE if projectile should be forced to be destroyed a
 			}
 			m_dowear(mdef, FALSE);
 			newsym(x(mdef), y(mdef));
-			*thrownobj_p = NULL;
+			pf->thrownobj = NULL;
 			return MM_HIT;
 		}
 	}
@@ -1668,7 +1661,7 @@ boolean forcedestroy;			/* TRUE if projectile should be forced to be destroyed a
 		&& !forcedestroy) {
 		if (tamedog(mdef, thrownobj))
 		{
-			*thrownobj_p = NULL;
+			pf->thrownobj = NULL;
 			return MM_HIT;           	/* obj is gone */
 		}
 		else {
@@ -1683,7 +1676,7 @@ boolean forcedestroy;			/* TRUE if projectile should be forced to be destroyed a
 	if (!youdef && thrownobj->oclass == COIN_CLASS && !(youagr && u.uswallow))
 	{
 		if(ghitm(mdef, thrownobj))
-			*thrownobj_p = NULL;
+			pf->thrownobj = NULL;
 		return MM_HIT;
 	}
 
@@ -1703,7 +1696,7 @@ boolean forcedestroy;			/* TRUE if projectile should be forced to be destroyed a
 	else if (!shield_aura_deflects(mdef) && !grace_dodges(mdef) && (accuracy > dieroll || (dieroll == 1 && accuracy > -10)))
 	{
 		/* a mantle may stop the projectile before it lands */
-		if (mantle_stops_blow(magr, mdef, thrownobj_p, vis, (boolean *)0))
+		if (mantle_stops_blow(magr, mdef, &pf->thrownobj, vis, (boolean *)0))
 			return MM_MISS;
 		/* hit */
 		/* (player-only) exercise dex */
@@ -1713,8 +1706,8 @@ boolean forcedestroy;			/* TRUE if projectile should be forced to be destroyed a
 		int dmg = (attkp != &dummy) ? d(attkp->damn, attkp->damd) : 0;
 		/* call hmon to make the projectile hit */
 		/* hmon will do hitmsg */
-		result = hmon_general(magr, mdef, attkp, attkp, thrownobj_p, vpointer, hmoncode, 0, dmg, TRUE, dieroll, FALSE, vis);
-		thrownobj = *thrownobj_p;
+		result = hmon_general(magr, mdef, attkp, attkp, &pf->thrownobj, vpointer, hmoncode, 0, dmg, TRUE, dieroll, FALSE, vis);
+		thrownobj = pf->thrownobj;
 		/* wake up defender */
 		wakeup2(mdef, youagr);
 
@@ -1732,7 +1725,7 @@ boolean forcedestroy;			/* TRUE if projectile should be forced to be destroyed a
 		else if (*hp(mdef)>0 && youdef && magr && magr->mtyp == PM_CENTER_OF_ALL && thrownobj->otyp == LOADSTONE && !rn2(3))
 		{
 			pickup_object(thrownobj, 1, TRUE);
-			*thrownobj_p = NULL;
+			pf->thrownobj = NULL;
 			result |= MM_HIT;
 		}
 		else if(!(youdef ? u.uentangled_oid : (mdef->entangled_oid || DEADMONSTER(mdef))) && (thrownobj->otyp == ROPE_OF_ENTANGLING || thrownobj->otyp == BANDS || thrownobj->otyp == RAZOR_WIRE)){
@@ -1750,7 +1743,7 @@ boolean forcedestroy;			/* TRUE if projectile should be forced to be destroyed a
 				pickup_object(thrownobj, 1, TRUE);
 			else
 				mpickobj(mdef, thrownobj);
-			*thrownobj_p = NULL;
+			pf->thrownobj = NULL;
 			result |= MM_HIT;
 		}
 		/* general case */
@@ -1813,7 +1806,7 @@ boolean forcedestroy;			/* TRUE if projectile should be forced to be destroyed a
 				}
 				//#ifdef FIREARMS
 				destroy_projectile(magr, thrownobj);
-				*thrownobj_p = NULL;
+				pf->thrownobj = NULL;
 
 				/* check if explosions changed result */
 				if (*hp(mdef) <= 0)
@@ -2073,15 +2066,13 @@ int desty;
 /* 
  * return_thrownobj()
  * 
- * returns thrownobj to magr
- *
- * Relies on global variable "old_wep_mask"
+ * returns a projectile to its thrower, in the slot it was thrown from
  */
-void
-return_thrownobj(magr, thrownobj)
-struct monst * magr;
-struct obj * thrownobj;
+STATIC_OVL void
+return_thrownobj(struct projectile_flight * pf)
 {
+	struct monst * magr = pf->magr;
+	struct obj * thrownobj = pf->thrownobj;
 	boolean youagr = (magr == &youmonst);
 	struct obj * obj;
 
@@ -2100,20 +2091,20 @@ struct obj * thrownobj;
 	if (youagr) {
 		obj = addinv(thrownobj);
 		(void)encumber_msg();
+		if (obj->owornmask != pf->old_wep_mask) {
+			rewield(obj, pf->old_wep_mask);
+			u.twoweap = pf->u_was_twoweap;
+		}
 	}
 	else {
-		mpickobj(magr, thrownobj);
-		obj = thrownobj;
+		/* if it merged into another stack, it no longer exists */
+		if (mpickobj(magr, thrownobj))
+			return;
+		if ((pf->old_wep_mask&W_WEP) && !MON_WEP(magr))
+			setmwielded(magr, thrownobj, W_WEP);
+		else if ((pf->old_wep_mask&W_SWAPWEP) && !MON_SWEP(magr))
+			setmwielded(magr, thrownobj, W_SWAPWEP);
 	}
-	if (obj->owornmask != old_wep_mask) {
-		if (youagr) {
-			rewield(obj, old_wep_mask);
-			u.twoweap = u_was_twoweap;
-		}
-		else
-			setmwielded(magr, obj, old_wep_mask);
-	}
-	return;
 }
 
 /*
@@ -3079,6 +3070,7 @@ uthrow(struct obj *ammo, struct obj *launcher, int shotlimit, boolean forcedestr
 
 	/* get range calculation */
 	int range = calc_range(&youmonst, ammo, launcher, &hurtle_dist);
+	boolean takenfromyourinv = (ammo->where == OBJ_INVENT);
 
 	/* call projectile() to shoot n times */
 	for (m_shot.i = 1; m_shot.x && m_shot.i <= m_shot.n; m_shot.i++) {
