@@ -300,10 +300,6 @@ begin_projectile_flight(
 		/* up -- PLAYER ONLY */
 		/* random slips can cause projectiles to go down, though */
 
-		/* fired bullets should always disappear without a message */
-		if (fired && (is_bullet(pf->thrownobj) && pf->thrownobj->otyp != BLOOD_SPEAR))
-			return FALSE;
-
 		/* if we are outdoors... */
 		if (In_outdoors(&u.uz)) {
 			/* some projectiles will explode mid-air */
@@ -335,6 +331,12 @@ begin_projectile_flight(
 			}
 		}
 
+		/* other fired bullets should always disappear without a message */
+		if (fired && (is_bullet(pf->thrownobj) && pf->thrownobj->otyp != BLOOD_SPEAR)) {
+			obfree(pf->thrownobj, 0);
+			return FALSE;
+		}
+
 		/* weapon might return to your hand */
 		if (pf->returning && !pf->impaired) {
 			const char * location = (old_wep_mask&W_WEP) ? body_part(HAND) : (old_wep_mask&W_QUIVER) ? "quiver" : "pack";
@@ -358,10 +360,6 @@ begin_projectile_flight(
 		/* down */
 		/* random slips can cause projectiles to go down, though */
 
-		/* fired bullets should specifically disappear without a message */
-		if (fired && (is_bullet(pf->thrownobj) && pf->thrownobj->otyp != BLOOD_SPEAR))
-			return FALSE;
-
 		/* returning weapons don't return when thrown downwards */
 
 		/* some projectiles have special effects */
@@ -378,6 +376,11 @@ begin_projectile_flight(
 			if (youagr && !Weightless) {
 				pline("The laser beam is absorbed by the %s.", surface(bhitpos.x, bhitpos.y));
 			}
+			return FALSE;
+		}
+		/* other fired bullets should specifically disappear without a message */
+		else if (fired && (is_bullet(pf->thrownobj) && pf->thrownobj->otyp != BLOOD_SPEAR)) {
+			obfree(pf->thrownobj, 0);
 			return FALSE;
 		}
 		/* Projectile hits floor. This calls end_projectile() */
@@ -455,6 +458,7 @@ step_projectile_flight(struct projectile_flight * pf)
 		}
 
 		pf->result = projectile_attack(magr, pf->mdef, &pf->thrownobj, vpointer, hmoncode, &pf->dx, &pf->dy, &pf->range, &pf->initrange, pf->forcedestroy);
+		bhitpos = pf->pos;	/* effects of the hit may have changed it */
 		if(kicked && youagr)
 			u.uattked = TRUE;
 		/* a bow kensei's shot at a target counts as an attack in the firing direction, once per volley */
