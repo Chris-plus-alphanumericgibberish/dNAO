@@ -2,6 +2,32 @@
 #include "mattkbp.h"
 #include "xhity.h"
 
+/* state of a single projectile in flight */
+struct projectile_flight {
+	struct monst * magr;		/* creature responsible for the projectile; may be null */
+	struct obj * thrownobj;		/* the projectile; null once destroyed or taken */
+	struct obj * launcher;		/* what fired it; may be null */
+	struct trap * trap;			/* trap that fired it; may be null */
+	void * vpointer;			/* launcher or trap, as passed to hmon; type based on hmoncode */
+	int hmoncode;
+	struct monst * mdef;		/* creature at the last position processed; may be null */
+	int initx, inity;			/* where it was launched from */
+	coord pos;					/* current position */
+	int dx, dy;
+	int range;					/* remaining range */
+	int initrange;				/* starting range; adjusted when reflected */
+	int boomerang_init;			/* index into xdir[]/ydir[] of a boomerang's starting direction */
+	int result;					/* MM_* flags from the last creature it interacted with */
+	Bitfield(forcedestroy, 1);	/* destroy it at the end of its flight */
+	Bitfield(impaired, 1);		/* thrower is in no state to catch it */
+	Bitfield(returning, 1);		/* should magically return to magr */
+	Bitfield(is_wheel, 1);		/* is a spinning breaking wheel */
+	Bitfield(firstmove, 1);		/* hasn't left its launch position yet */
+};
+
+STATIC_DCL boolean FDECL(begin_projectile_flight, (struct projectile_flight *, struct monst *, struct obj *, void *, int, int, int, int, int, int, int, boolean, boolean));
+STATIC_DCL boolean FDECL(step_projectile_flight, (struct projectile_flight *));
+STATIC_DCL void FDECL(finish_projectile_flight, (struct projectile_flight *));
 STATIC_DCL void FDECL(do_digging_projectile, (struct monst *, struct obj *, int, int));
 STATIC_DCL void FDECL(destroy_projectile, (struct monst *, struct obj *));
 STATIC_DCL void FDECL(end_projectile, (struct monst *, struct monst *, struct obj **, struct obj *, boolean, boolean));
@@ -44,60 +70,57 @@ struct obj * merge;
 }
 
 
-/* projectile()
- * 
- * Omnibus projectile firing function
- * 
- * returns MM_HIT/MM_DEF_DIED-etc values IF it hit a creature, otherwise returns MM_MISS (0).
- * 
- * Weightlessness/hurtling must be dealt with outside of this function;
- * it does not assume magr is actually firing the projectile themselves
- */
-int
-projectile(magr, ammo, vpointer, hmoncode, initx, inity, dx, dy, dz, initrange, forcedestroy, verbose, impaired)
-struct monst * magr;			/* Creature responsible for the projectile. Can be non-existant. */
-struct obj * ammo;				/* Projectile object. Must exist. May be in an inventory, or free, or anywhere. */
-void * vpointer;				/* additional /whatever/, type based on hmoncode. */
-int hmoncode;					/* what kind of pointer is vpointer, and what is it doing? (hack.h) */
-int initx;						/* x; Where the projectile originates from. Does not hit this location. */
-int inity;						/* y; Where the projectile originates from. Does not hit this location. */
-int dx;							/* x; Direction of projectile's movement */
-int dy;							/* y; Direction of projectile's movement */
-int dz;							/* z; Direction of projectile's movement */
-int initrange;					/* Maximum range for projectile */
-boolean forcedestroy;			/* TRUE if projectile should be forced to be destroyed at the end */
-boolean verbose;				/* TRUE if messages should be printed even if the player can't see what happened */
-boolean impaired;				/* TRUE if throwing/firing slipped OR magr is confused/stunned/etc */
+/* Starts a projectile's flight, filling in pf. Returns FALSE if the projectile was fully dealt
+ * with instead of entering flight; pf->result is valid either way. */
+STATIC_OVL boolean
+begin_projectile_flight(
+	struct projectile_flight * pf,
+	struct monst * magr,			/* Creature responsible for the projectile. Can be non-existant. */
+	struct obj * ammo,				/* Projectile object. Must exist. May be in an inventory, or free, or anywhere. */
+	void * vpointer,				/* additional /whatever/, type based on hmoncode. */
+	int hmoncode,					/* what kind of pointer is vpointer, and what is it doing? (hack.h) */
+	int initx, int inity,			/* Where the projectile originates from. Does not hit this location. */
+	int dx, int dy, int dz,			/* Direction of projectile's movement */
+	int initrange,					/* Maximum range for projectile */
+	boolean forcedestroy,			/* TRUE if projectile should be forced to be destroyed at the end */
+	boolean impaired				/* TRUE if throwing/firing slipped OR magr is confused/stunned/etc */
+)
 {
 	boolean youagr = (magr && magr == &youmonst);
-	struct obj ** thrownobj_p;			/* pointer to thrownobj */
-	struct obj * thrownobj;				/* singular fired/thrown object */
-	boolean onlyone;					/* if ammo only consists of thrownobj */
-	boolean returning = FALSE;			/* TRUE if projectile should magically return to magr (like Mjollnir) */
-	boolean is_wheel;					/* TRUE if thrownobj is a spinning breaking wheel */
-	struct monst * mdef = (struct monst *)0;
-	int result = 0;
-	int range = initrange;
-	int boomerang_init;
-	bhitpos.x = initx;
-	bhitpos.y = inity;
-
+	boolean onlyone;					/* if ammo only consists of pf->thrownobj */
 	boolean fired = (hmoncode & HMON_FIRED);
-	boolean thrown = (hmoncode & HMON_PROJECTILE);
-	boolean trapped = (hmoncode & HMON_TRAP);
 	boolean kicked = (hmoncode & HMON_KICKED);
+	struct trap * trap = (struct trap *)((hmoncode & HMON_TRAP) ? vpointer : 0);
+	/* trap takes precedence over launcher */
+	struct obj * launcher = (struct obj *)((fired && !trap) ? vpointer : 0);
 
-	struct obj * launcher = (struct obj *)(fired ? vpointer : 0);
-	struct trap * trap = (struct trap *)(trapped ? vpointer : 0);
-	if (trap) launcher = 0; /* trap takes precedence over launcher */
+	(void) memset((genericptr_t)pf, 0, sizeof(struct projectile_flight));
+	pf->magr = magr;
+	pf->vpointer = vpointer;
+	pf->hmoncode = hmoncode;
+	pf->launcher = launcher;
+	pf->trap = trap;
+	pf->initx = initx;
+	pf->inity = inity;
+	pf->pos.x = initx;
+	pf->pos.y = inity;
+	pf->dx = dx;
+	pf->dy = dy;
+	pf->range = initrange;
+	pf->initrange = initrange;
+	pf->forcedestroy = forcedestroy ? TRUE : FALSE;
+	pf->impaired = impaired ? TRUE : FALSE;
+	pf->firstmove = TRUE;
+	pf->result = MM_MISS;
+	bhitpos = pf->pos;
 
 	if (!ammo) {
 		/* if we are out of ammo, can't fire */
-		return MM_MISS;
+		return FALSE;
 	}
 	if (launcher && !fired) {
 		impossible("projectile() called with launcher but not fired?");
-		return MM_MISS;
+		return FALSE;
 	}
 	/* If player is doing the throwing, save some details like if they were twoweaponing and what slot the object was in */
 	if (youagr) {
@@ -131,18 +154,18 @@ boolean impaired;				/* TRUE if throwing/firing slipped OR magr is confused/stun
 			}
 			else {
 				/* out of charge! */
-				return MM_MISS;
+				return FALSE;
 			}
 		}
 
 		if (ammo->quan > n_to_throw) {
 			/* split off 1 object */
-			thrownobj = splitobj(ammo, n_to_throw);
+			pf->thrownobj = splitobj(ammo, n_to_throw);
 			onlyone = FALSE;
 		}
 		else {
 			/* there is just the one being thrown */
-			thrownobj = ammo;
+			pf->thrownobj = ammo;
 			onlyone = TRUE;
 		}
 	}
@@ -150,129 +173,126 @@ boolean impaired;				/* TRUE if throwing/firing slipped OR magr is confused/stun
 	/* quality-of-life: auto-spin a stationary breaking wheel when thrown by a
 	 * magic-resistant or unholy PC with enough insight to benefit from it */
 	if (youagr
-		&& thrownobj->otyp == BREAKING_WHEEL
-		&& thrownobj->ovar1_wheelspeed == 0
+		&& pf->thrownobj->otyp == BREAKING_WHEEL
+		&& pf->thrownobj->ovar1_wheelspeed == 0
 		&& Insight >= 20
 		&& (Antimagic || hates_unholy(youracedata))
 	) {
-		thrownobj->ovar1_wheelspeed = 1;
-		start_timer(20L, TIMER_OBJECT, SLOW_WHEEL, (genericptr_t)thrownobj);
+		pf->thrownobj->ovar1_wheelspeed = 1;
+		start_timer(20L, TIMER_OBJECT, SLOW_WHEEL, (genericptr_t)pf->thrownobj);
 		update_inventory();
 	}
 
-	is_wheel = (thrownobj->otyp == BREAKING_WHEEL && thrownobj->ovar1_wheelspeed > 0) || (thrownobj->oartifact == ART_AMALGAMATED_SKIES && artinstance[ART_SKY_REFLECTED].ZerthOtyp == BREAKING_WHEEL);
+	pf->is_wheel = (pf->thrownobj->otyp == BREAKING_WHEEL && pf->thrownobj->ovar1_wheelspeed > 0) || (pf->thrownobj->oartifact == ART_AMALGAMATED_SKIES && artinstance[ART_SKY_REFLECTED].ZerthOtyp == BREAKING_WHEEL);
 
 	/* clean up where it came from */
-	switch (thrownobj->where)
+	switch (pf->thrownobj->where)
 	{
 	case OBJ_FREE:		/* object not attached to anything */
 		/* nothing required */
 		break;
 	case OBJ_FLOOR:		/* object on floor */
-		obj_extract_self(thrownobj);
+		obj_extract_self(pf->thrownobj);
 		break;
 	case OBJ_INVENT:	/* object in the hero's inventory */
 		takenfromyourinv = TRUE;
 		if (onlyone) {
-			if (thrownobj->owornmask)
-				remove_worn_item(thrownobj, FALSE);
+			if (pf->thrownobj->owornmask)
+				remove_worn_item(pf->thrownobj, FALSE);
 		}
-		freeinv(thrownobj);
+		freeinv(pf->thrownobj);
 		break;
 	case OBJ_MINVENT:	/* object in a monster inventory */
 		if (!magr) {
 			impossible("thrownobj in monster's inventory with no monster?");
-			return 0;
+			return FALSE;
 		}
 		if (onlyone) {
-			if (MON_WEP(magr) == thrownobj) {
-				setmnotwielded(magr, thrownobj);
+			if (MON_WEP(magr) == pf->thrownobj) {
+				setmnotwielded(magr, pf->thrownobj);
 				MON_NOWEP(magr);
 			}
-			if (MON_SWEP(magr) == thrownobj) {
-				setmnotwielded(magr, thrownobj);
+			if (MON_SWEP(magr) == pf->thrownobj) {
+				setmnotwielded(magr, pf->thrownobj);
 				MON_NOSWEP(magr);
 			}
 		}
-		m_freeinv(thrownobj);
+		m_freeinv(pf->thrownobj);
 		break;
 	default:			/* object elsewhere (migrating? contained?) */
-		impossible("unhandled where of thrown item, %d", thrownobj->where);
+		impossible("unhandled where of thrown item, %d", pf->thrownobj->where);
 		break;
 	}
-	thrownobj->owornmask &= ~(W_CHAIN|W_BALL);	/* balls and chains are still attached, other objects aren't*/
+	pf->thrownobj->owornmask &= ~(W_CHAIN|W_BALL);	/* balls and chains are still attached, other objects aren't*/
 	/* set that it was thrown... if the player threw it */
 	if (youagr && !(hmoncode & HMON_KICKED)) {
-		thrownobj->was_thrown = TRUE;
+		pf->thrownobj->was_thrown = TRUE;
 	}
 
 	/* some thrownobj should just reappear in your bag a while later */
 	if (youagr && fired && (
-		thrownobj->oartifact == ART_SUNBEAM ||
-		thrownobj->oartifact == ART_MOONBEAM ||
+		pf->thrownobj->oartifact == ART_SUNBEAM ||
+		pf->thrownobj->oartifact == ART_MOONBEAM ||
 		(launcher && launcher->oartifact == ART_EPOCH_S_CURVE)
 		)) {
 		int delay = rnd(20)+2;
 		if (launcher && launcher->oartifact == ART_EPOCH_S_CURVE)
 			delay = min(delay, 5);
-		if (thrownobj->oartifact)
+		if (pf->thrownobj->oartifact)
 			delay += rnz(10);
-		stop_timer(RETURN_AMMO, thrownobj->timed);	// if it's already timed to do so, replace old timer
-		start_timer(delay, TIMER_OBJECT, RETURN_AMMO, (genericptr_t)thrownobj);
+		stop_timer(RETURN_AMMO, pf->thrownobj->timed);	// if it's already timed to do so, replace old timer
+		start_timer(delay, TIMER_OBJECT, RETURN_AMMO, (genericptr_t)pf->thrownobj);
 	}
 
 	/* determine if thrownobj should return (like Mjollnir) */
 	if(magr && !(hmoncode & HMON_KICKED) && !forcedestroy){
-		if ((thrownobj->oartifact == ART_MJOLLNIR && (youagr ? (Role_if(PM_VALKYRIE)) : magr ? (magr->mtyp == PM_VALKYRIE) : FALSE)) ||
-			(thrownobj->oartifact == ART_AXE_OF_THE_DWARVISH_LORDS && (youagr ? (Race_if(PM_DWARF)) : magr ? (is_dwarf(magr->data)) : FALSE)) ||
-			arti_returning(thrownobj) ||
+		if ((pf->thrownobj->oartifact == ART_MJOLLNIR && (youagr ? (Role_if(PM_VALKYRIE)) : magr ? (magr->mtyp == PM_VALKYRIE) : FALSE)) ||
+			(pf->thrownobj->oartifact == ART_AXE_OF_THE_DWARVISH_LORDS && (youagr ? (Race_if(PM_DWARF)) : magr ? (is_dwarf(magr->data)) : FALSE)) ||
+			arti_returning(pf->thrownobj) ||
 			(youagr && Role_if(PM_KENSEI) && (Race_if(PM_GITHYANKI) || Race_if(PM_GITHZERAI) )
-				&& objects[thrownobj->otyp].oc_merge && thrownobj->oclass == WEAPON_CLASS && !is_ammo(thrownobj)
+				&& objects[pf->thrownobj->otyp].oc_merge && pf->thrownobj->oclass == WEAPON_CLASS && !is_ammo(pf->thrownobj)
 			) ||
-			check_oprop(thrownobj, OPROP_RETRW) ||
-			(youagr && is_wheel && Insight >= 20)
+			check_oprop(pf->thrownobj, OPROP_RETRW) ||
+			(youagr && pf->is_wheel && Insight >= 20)
 		) {
-			returning = TRUE;
-			if(uandroid && youagr && impaired){
+			pf->returning = TRUE;
+			if(uandroid && youagr && pf->impaired){
 				/*Use intrinsic, error proof throwing ability*/
-				range = range/2 + 1;
-				initrange = initrange/2 + 1;
-				impaired = FALSE; //always catch
+				pf->range = pf->range/2 + 1;
+				pf->initrange = pf->initrange/2 + 1;
+				pf->impaired = FALSE; //always catch
 			}
 		}
 		else if(uandroid && youagr && !(
 			(launcher) || /* no returning fired ammo */
 			(forcedestroy) || /* no temporary ammo */
-			(uball == thrownobj) || /* Not the ball (it clears wornmask and does special stuff anyway) */
-			(thrownobj->oartifact == ART_FLUORITE_OCTAHEDRON && thrownobj->quan > 1)	/* no multithrown fluorite octet for balance reasons */
+			(uball == pf->thrownobj) || /* Not the ball (it clears wornmask and does special stuff anyway) */
+			(pf->thrownobj->oartifact == ART_FLUORITE_OCTAHEDRON && pf->thrownobj->quan > 1)	/* no multithrown fluorite octet for balance reasons */
 		)){
-			returning = TRUE;
-			range = range/2 + 1;
-			initrange = initrange/2 + 1;
-			impaired = FALSE; //always catch
+			pf->returning = TRUE;
+			pf->range = pf->range/2 + 1;
+			pf->initrange = pf->initrange/2 + 1;
+			pf->impaired = FALSE; //always catch
 		}
 	}
 
 	/* player exercises STR just be throwing heavy things */
 	if (youagr && !launcher && !(hmoncode & HMON_KICKED) && (
-		is_boulder(thrownobj) ||
-		thrownobj->otyp == BALL
+		is_boulder(pf->thrownobj) ||
+		pf->thrownobj->otyp == BALL
 		))
 	{
 		exercise(A_STR, TRUE);
 	}
 
-	/* set thrownobj_p before we start handing if off to projectile_attack and hmon */
-	thrownobj_p = &thrownobj;
-
 	/* if the player is swallowed, projectile is guaranteed to hit engulfer and no more */
 	if (youagr && u.uswallow) {
-		mdef = u.ustuck;
-		bhitpos.x = x(mdef);
-		bhitpos.y = y(mdef);
-		result = projectile_attack(magr, mdef, thrownobj_p, vpointer, hmoncode, &dx, &dy, &range, &initrange, forcedestroy);
-		end_projectile(magr, mdef, thrownobj_p, launcher, fired, forcedestroy);
-		return result;
+		pf->mdef = u.ustuck;
+		bhitpos.x = x(pf->mdef);
+		bhitpos.y = y(pf->mdef);
+		pf->result = projectile_attack(magr, pf->mdef, &pf->thrownobj, vpointer, hmoncode, &pf->dx, &pf->dy, &pf->range, &pf->initrange, forcedestroy);
+		end_projectile(magr, pf->mdef, &pf->thrownobj, launcher, fired, forcedestroy);
+		return FALSE;
 	}
 
 	/* z direction */
@@ -281,341 +301,352 @@ boolean impaired;				/* TRUE if throwing/firing slipped OR magr is confused/stun
 		/* random slips can cause projectiles to go down, though */
 
 		/* fired bullets should always disappear without a message */
-		if (fired && (is_bullet(thrownobj) && thrownobj->otyp != BLOOD_SPEAR))
-			return MM_MISS;
+		if (fired && (is_bullet(pf->thrownobj) && pf->thrownobj->otyp != BLOOD_SPEAR))
+			return FALSE;
 
 		/* if we are outdoors... */
 		if (In_outdoors(&u.uz)) {
 			/* some projectiles will explode mid-air */
-			if (thrownobj->otyp == ROCKET || thrownobj->otyp == BLASTER_BOLT || thrownobj->otyp == HEAVY_BLASTER_BOLT || thrownobj->otyp == CARCOSAN_BOLT) {
-				pline("%s explodes harmlessly far up in the air.", Doname2(thrownobj));
-				obfree(thrownobj, 0);
-				return MM_MISS;
+			if (pf->thrownobj->otyp == ROCKET || pf->thrownobj->otyp == BLASTER_BOLT || pf->thrownobj->otyp == HEAVY_BLASTER_BOLT || pf->thrownobj->otyp == CARCOSAN_BOLT) {
+				pline("%s explodes harmlessly far up in the air.", Doname2(pf->thrownobj));
+				obfree(pf->thrownobj, 0);
+				return FALSE;
 			}
 			/* or go silently */
-			else if (thrownobj->otyp == LASER_BEAM) {
-				obfree(thrownobj, 0);
-				return MM_MISS;
+			else if (pf->thrownobj->otyp == LASER_BEAM) {
+				obfree(pf->thrownobj, 0);
+				return FALSE;
 			}
 		}
 		/* or if we are indoors... */
 		else {
 			/* some projectiles will always hit the ceiling */
-			if (thrownobj->otyp == ROCKET || thrownobj->otyp == BLASTER_BOLT || thrownobj->otyp == HEAVY_BLASTER_BOLT || thrownobj->otyp == CARCOSAN_BOLT) {
-				pline("%s the %s and explodes!", Tobjnam(thrownobj, "hit"), ceiling(bhitpos.x, bhitpos.y));
-				destroy_projectile(magr, thrownobj);
-				return MM_MISS;
+			if (pf->thrownobj->otyp == ROCKET || pf->thrownobj->otyp == BLASTER_BOLT || pf->thrownobj->otyp == HEAVY_BLASTER_BOLT || pf->thrownobj->otyp == CARCOSAN_BOLT) {
+				pline("%s the %s and explodes!", Tobjnam(pf->thrownobj, "hit"), ceiling(bhitpos.x, bhitpos.y));
+				destroy_projectile(magr, pf->thrownobj);
+				return FALSE;
 			}
 			/* or have special effects */
-			else if (thrownobj->otyp == LASER_BEAM) {
-				obfree(thrownobj, 0);
+			else if (pf->thrownobj->otyp == LASER_BEAM) {
+				obfree(pf->thrownobj, 0);
 				/* loosen a rock from the ceiling */
 				zap_dig(-1, -1, -1);	/* assumes player */
-				return MM_MISS;
+				return FALSE;
 			}
 		}
 
 		/* weapon might return to your hand */
-		if (returning && !impaired) {
+		if (pf->returning && !pf->impaired) {
 			const char * location = (old_wep_mask&W_WEP) ? body_part(HAND) : (old_wep_mask&W_QUIVER) ? "quiver" : "pack";
 			if (!In_outdoors(&u.uz))
-				pline("%s the %s and returns to your %s!", Tobjnam(thrownobj, "hit"), ceiling(bhitpos.x, bhitpos.y), location);
+				pline("%s the %s and returns to your %s!", Tobjnam(pf->thrownobj, "hit"), ceiling(bhitpos.x, bhitpos.y), location);
 			else 
-				pline("%s to your %s!", Tobjnam(thrownobj, "return"), location);
-			return_thrownobj(magr, thrownobj);
-			return MM_MISS;
+				pline("%s to your %s!", Tobjnam(pf->thrownobj, "return"), location);
+			return_thrownobj(magr, pf->thrownobj);
+			return FALSE;
 		}
 
 		/* otherwise do the standard (player-only) toss upwards */
 		if (!(Weightless || Underwater || Is_waterlevel(&u.uz))) {
-			toss_up(thrownobj, forcedestroy);
-			return MM_MISS;
+			toss_up(pf->thrownobj, forcedestroy);
+			return FALSE;
 		}
-		end_projectile(magr, mdef, thrownobj_p, launcher, fired, forcedestroy);
-		return MM_MISS;
+		end_projectile(magr, pf->mdef, &pf->thrownobj, launcher, fired, forcedestroy);
+		return FALSE;
 	}
 	else if (dz > 0) {
 		/* down */
 		/* random slips can cause projectiles to go down, though */
 
 		/* fired bullets should specifically disappear without a message */
-		if (fired && (is_bullet(thrownobj) && thrownobj->otyp != BLOOD_SPEAR))
-			return MM_MISS;
+		if (fired && (is_bullet(pf->thrownobj) && pf->thrownobj->otyp != BLOOD_SPEAR))
+			return FALSE;
 
 		/* returning weapons don't return when thrown downwards */
 
 		/* some projectiles have special effects */
-		if (thrownobj->otyp == ROCKET || thrownobj->otyp == BLASTER_BOLT || thrownobj->otyp == HEAVY_BLASTER_BOLT || thrownobj->otyp == CARCOSAN_BOLT) {
+		if (pf->thrownobj->otyp == ROCKET || pf->thrownobj->otyp == BLASTER_BOLT || pf->thrownobj->otyp == HEAVY_BLASTER_BOLT || pf->thrownobj->otyp == CARCOSAN_BOLT) {
 			if (youagr || couldsee(bhitpos.x, bhitpos.y))
-				pline("%s the %s and explodes!", Tobjnam(thrownobj, "hit"), surface(bhitpos.x, bhitpos.y));
-			destroy_projectile(magr, thrownobj);
-			return MM_MISS;
+				pline("%s the %s and explodes!", Tobjnam(pf->thrownobj, "hit"), surface(bhitpos.x, bhitpos.y));
+			destroy_projectile(magr, pf->thrownobj);
+			return FALSE;
 		}
 		/* or have special effects */
-		else if (thrownobj->otyp == LASER_BEAM) {
-			obfree(thrownobj, 0);
+		else if (pf->thrownobj->otyp == LASER_BEAM) {
+			obfree(pf->thrownobj, 0);
 			/* no, you can't use this for quick escapes */
 			if (youagr && !Weightless) {
 				pline("The laser beam is absorbed by the %s.", surface(bhitpos.x, bhitpos.y));
 			}
-			return MM_MISS;
+			return FALSE;
 		}
 		/* Projectile hits floor. This calls end_projectile() */
-		hitfloor2(magr, thrownobj_p, launcher, fired, forcedestroy);
-		return MM_MISS;
+		hitfloor2(magr, &pf->thrownobj, launcher, fired, forcedestroy);
+		return FALSE;
 	}
-
-	if(!thrownobj->dknown && cansee(initx, inity)){
-		thrownobj->dknown = 1;
-	}
-	/* set projectile glyph to show */
-	tmp_at(DISP_FLASH, obj_to_glyph(thrownobj));
 
 	/* initialize boomerang thrown direction */
-	if (is_boomerang(thrownobj) && !kicked && magr) {
-		for (boomerang_init = 0; boomerang_init < 8; boomerang_init++)
-		if (xdir[boomerang_init] == dx && ydir[boomerang_init] == dy)
+	if (is_boomerang(pf->thrownobj) && !kicked && magr) {
+		for (pf->boomerang_init = 0; pf->boomerang_init < 8; pf->boomerang_init++)
+		if (xdir[pf->boomerang_init] == dx && ydir[pf->boomerang_init] == dy)
 			break;
 	}
 
-	
-	/* move the projectile loop */
-	/* always ends via break */
-	boolean firstmove = TRUE;	/* some behaviour is different on first pass */
-	while (TRUE)
+	return TRUE;
+}
+
+/* Processes a projectile at its current position, then moves it one square if nothing stopped it.
+ * Returns TRUE if it is still in flight. */
+STATIC_OVL boolean
+step_projectile_flight(struct projectile_flight * pf)
+{
+	struct monst * magr = pf->magr;
+	struct obj * launcher = pf->launcher;
+	struct trap * trap = pf->trap;
+	void * vpointer = pf->vpointer;
+	int hmoncode = pf->hmoncode;
+	boolean youagr = (magr && magr == &youmonst);
+	boolean fired = (hmoncode & HMON_FIRED);
+	boolean kicked = (hmoncode & HMON_KICKED);
+
+	bhitpos = pf->pos;
+
+	/* boomerangs: change dx/dy to make signature circle */
+	if (is_boomerang(pf->thrownobj) && !kicked && magr) {
+		/* assumes boomerangs always start with 10 range */
+		/* don't worry about the math; it works */
+		pf->dx = xdir[((10-pf->range) - (10-pf->range+4)/5 + pf->boomerang_init) % 8];
+		pf->dy = ydir[((10-pf->range) - (10-pf->range+4)/5 + pf->boomerang_init) % 8];
+		/* TODO: spinny glyphs for all possible boomerangs? */
+		/* by not doing the spinny )()()( nonsense we can easily show a properly silver chakram */
+	}
+
+	/* priority order: */
+	/* pickaxes in shops special case */
+	/* space has monster and is not initxy */
+	/* space has sink/wall and is not initxy */
+	/* space has pool/lava */
+	/* space ahead has wall and no monster */
+	/* space ahead has iron bars and no monster */
+	/* heavy iron ball specific checks */
+	/* out of range */
+	/* actually move the projectile */
+
+	if ((is_pick(pf->thrownobj)) &&
+		(inside_shop(bhitpos.x, bhitpos.y)) &&
+		(shkcatch(pf->thrownobj, bhitpos.x, bhitpos.y))) {
+		/* shopkeeper caught it */
+		pf->thrownobj = NULL;
+		goto flight_over;
+	}
+
+	/* projectile is on a creature (except for the first time its moved, unless it's a 0-range projectile) */
+	if ((!pf->firstmove || pf->initrange == 0) &&
+		(pf->mdef = creature_at(bhitpos.x, bhitpos.y)))
 	{
-		/* boomerangs: change dx/dy to make signature circle */
-		if (is_boomerang(thrownobj) && !kicked && magr) {
-			/* assumes boomerangs always start with 10 range */
-			/* don't worry about the math; it works */
-			dx = xdir[((10-range) - (10-range+4)/5 + boomerang_init) % 8];
-			dy = ydir[((10-range) - (10-range+4)/5 + boomerang_init) % 8];
-			/* TODO: spinny glyphs for all possible boomerangs? */
-			/* by not doing the spinny )()()( nonsense we can easily show a properly silver chakram */
+		/* dart/arrow traps hit your steed some of the time */
+		if (trap
+			&& (pf->mdef == &youmonst)
+			&& (u.usteed)
+			&& (trap->ttyp == DART_TRAP || trap->ttyp == ARROW_TRAP)
+			&& !rn2(2)
+			) {
+			pf->mdef = u.usteed;
 		}
 
-		/* priority order: */
-		/* pickaxes in shops special case */
-		/* space has monster and is not initxy */
-		/* space has sink/wall and is not initxy */
-		/* space has pool/lava */
-		/* space ahead has wall and no monster */
-		/* space ahead has iron bars and no monster */
-		/* heavy iron ball specific checks */
-		/* out of range */
-		/* actually move the projectile */
+		pf->result = projectile_attack(magr, pf->mdef, &pf->thrownobj, vpointer, hmoncode, &pf->dx, &pf->dy, &pf->range, &pf->initrange, pf->forcedestroy);
+		if(kicked && youagr)
+			u.uattked = TRUE;
+		/* a bow kensei's shot at a target counts as an attack in the firing direction, once per volley */
+		else if(youagr && fired && launcher && pf->mdef != &youmonst
+			&& Role_if(PM_KENSEI) && u.role_variant == ART_SUN_S_BOW && is_kensei_weapon(launcher)
+		)
+			u.uattked = TRUE;
 
-		if ((is_pick(thrownobj)) &&
-			(inside_shop(bhitpos.x, bhitpos.y)) &&
-			(shkcatch(thrownobj, bhitpos.x, bhitpos.y))) {
-			/* shopkeeper caught it */
-			thrownobj = NULL;
-			break;
+		/* stop on hit? */
+		if (!pf->thrownobj)
+			goto flight_over;	/* projectile was destroyed */
+		else if (pf->result & MM_REFLECT) {
+			/* projectile was reflected */
+			/* go directly to next movement of projectile */
+			goto move_projectile;
 		}
-
-		/* projectile is on a creature (except for the first time its moved, unless it's a 0-range projectile) */
-		if ((!firstmove || initrange == 0) &&
-			(mdef = creature_at(bhitpos.x, bhitpos.y)))
-		{
-			/* dart/arrow traps hit your steed some of the time */
-			if (trap
-				&& (mdef == &youmonst)
-				&& (u.usteed)
-				&& (trap->ttyp == DART_TRAP || trap->ttyp == ARROW_TRAP)
-				&& !rn2(2)
-				) {
-				mdef = u.usteed;
-			}
-
-			result = projectile_attack(magr, mdef, thrownobj_p, vpointer, hmoncode, &dx, &dy, &range, &initrange, forcedestroy);\
-			if(kicked && youagr)
-				u.uattked = TRUE;
-			/* a bow kensei's shot at a target counts as an attack in the firing direction, once per volley */
-			else if(youagr && fired && launcher && mdef != &youmonst
-				&& Role_if(PM_KENSEI) && u.role_variant == ART_SUN_S_BOW && is_kensei_weapon(launcher)
-			)
-				u.uattked = TRUE;
-
-			/* stop on hit? */
-			if (!thrownobj)
-				break;	/* projectile was destroyed */
-			else if (result & MM_REFLECT) {
-				/* projectile was reflected */
-				/* go directly to next movement of projectile */
+		else if (is_boulder(pf->thrownobj)) {
+			if (pf->result)
+				pf->range /= 2;	/* continue with less range on hit; keep going on miss */
+		}
+		else if (fired && launcher && launcher->oartifact == ART_UNSTOPPABLE) {
+			pf->range -= 1;	/* bolt pierces, but goes slightly less far */
+		}
+		else if (
+			pf->thrownobj->otyp == BLASTER_BOLT ||
+			pf->thrownobj->otyp == HEAVY_BLASTER_BOLT ||
+			pf->thrownobj->otyp == CARCOSAN_BOLT ||
+			pf->thrownobj->otyp == LASER_BEAM) {
+			if (pf->result)
+				goto flight_over;	/* stop on hit; keep going on miss */
+		}
+		else if (youagr && pf->is_wheel && Insight >= 40) {
+			int new_dx, new_dy;
+			if (wheel_bounce_target(pf->mdef, bhitpos.x, bhitpos.y, pf->dx, pf->dy, &new_dx, &new_dy)) {
+				pf->dx = new_dx;
+				pf->dy = new_dy;
 				goto move_projectile;
 			}
-			else if (is_boulder(thrownobj)) {
-				if (result)
-					range /= 2;	/* continue with less range on hit; keep going on miss */
-			}
-			else if (fired && launcher && launcher->oartifact == ART_UNSTOPPABLE) {
-				range -= 1;	/* bolt pierces, but goes slightly less far */
-			}
-			else if (
-				thrownobj->otyp == BLASTER_BOLT ||
-				thrownobj->otyp == HEAVY_BLASTER_BOLT ||
-				thrownobj->otyp == CARCOSAN_BOLT ||
-				thrownobj->otyp == LASER_BEAM) {
-				if (result)
-					break;	/* stop on hit; keep going on miss */
-			}
-			else if (youagr && is_wheel && Insight >= 40) {
-				int new_dx, new_dy;
-				if (wheel_bounce_target(mdef, bhitpos.x, bhitpos.y, dx, dy, &new_dx, &new_dy)) {
-					dx = new_dx;
-					dy = new_dy;
-					goto move_projectile;
-				}
-				break;
-			}
-			else
-				break;	/* stop on hit or miss */
+			goto flight_over;
 		}
+		else
+			goto flight_over;	/* stop on hit or miss */
+	}
 
-		/* projectile is on a sink (it "sinks" down) or is on a non-allowable square */
-		if ((range != initrange || initrange == 0) &&
-			((!ZAP_POS(levl[bhitpos.x][bhitpos.y].typ)) ||
-			(closed_door(bhitpos.x, bhitpos.y) && !IS_BARS(bhitpos.x, bhitpos.y)) ||
-			(IS_SINK(levl[bhitpos.x][bhitpos.y].typ))))
-		{
-			range = 0;
-		}
+	/* projectile is on a sink (it "sinks" down) or is on a non-allowable square */
+	if ((pf->range != pf->initrange || pf->initrange == 0) &&
+		((!ZAP_POS(levl[bhitpos.x][bhitpos.y].typ)) ||
+		(closed_door(bhitpos.x, bhitpos.y) && !IS_BARS(bhitpos.x, bhitpos.y)) ||
+		(IS_SINK(levl[bhitpos.x][bhitpos.y].typ))))
+	{
+		pf->range = 0;
+	}
 
-		/* projectile is over a pool/lava and was kicked */
-		if ((hmoncode & HMON_KICKED) && (
-			is_pool(bhitpos.x, bhitpos.y, TRUE) ||
-			is_lava(bhitpos.x, bhitpos.y)
-			))
-		{
-			range = 0;
-		}
+	/* projectile is over a pool/lava and was kicked */
+	if ((hmoncode & HMON_KICKED) && (
+		is_pool(bhitpos.x, bhitpos.y, TRUE) ||
+		is_lava(bhitpos.x, bhitpos.y)
+		))
+	{
+		pf->range = 0;
+	}
 
-		/* save range before potential wall stops; used to restore on bounce */
-		int saved_range = range;
+	/* save range before potential wall stops; used to restore on bounce */
+	int saved_range = pf->range;
 
-		/* space ahead has wall and no monster */
-		if (!isok(bhitpos.x + dx, bhitpos.y + dy) ||
-			((!ZAP_POS(levl[bhitpos.x + dx][bhitpos.y + dy].typ) ||
-			  (closed_door(bhitpos.x + dx, bhitpos.y + dy) && !IS_BARS(bhitpos.x + dx, bhitpos.y + dy))) &&
-			!m_at(bhitpos.x+dx, bhitpos.y+dy)))
-		{
-			do_digging_projectile(magr, thrownobj, dx, dy);
-			range = 0;
-			if (youagr && thrownobj && is_wheel && Insight >= 40) {
-				int new_dx, new_dy;
-				if (wheel_bounce_target((struct monst *)0, bhitpos.x, bhitpos.y,
-					dx, dy, &new_dx, &new_dy)
-				) {
-					dx = new_dx; dy = new_dy;
-					range = saved_range;
-					goto move_projectile;
-				}
-			}
-		}
-		/* space ahead has iron bars (or a closed/locked barred door) and no monster */
-		/* 1/5 chance for 'small' objects (see hits_bars), unless if launched from right beside the iron bars */
-		if (isok(bhitpos.x + dx, bhitpos.y + dy) &&
-		    IS_BARS(bhitpos.x + dx, bhitpos.y + dy) &&
-			!m_at(bhitpos.x + dx, bhitpos.y + dy) &&
-			hits_bars(
-				/* object fired   */ thrownobj_p,
-				/* current coords */ bhitpos.x, bhitpos.y,
-				/* force hit?     */ Is_illregrd(&u.uz) || ((bhitpos.x == initx && bhitpos.y == inity) ? 0 : !rn2(5)),
-				/* player caused  */ (magr == &youmonst))
+	/* space ahead has wall and no monster */
+	if (!isok(bhitpos.x + pf->dx, bhitpos.y + pf->dy) ||
+		((!ZAP_POS(levl[bhitpos.x + pf->dx][bhitpos.y + pf->dy].typ) ||
+			(closed_door(bhitpos.x + pf->dx, bhitpos.y + pf->dy) && !IS_BARS(bhitpos.x + pf->dx, bhitpos.y + pf->dy))) &&
+		!m_at(bhitpos.x+pf->dx, bhitpos.y+pf->dy)))
+	{
+		do_digging_projectile(magr, pf->thrownobj, pf->dx, pf->dy);
+		pf->range = 0;
+		if (youagr && pf->thrownobj && pf->is_wheel && Insight >= 40) {
+			int new_dx, new_dy;
+			if (wheel_bounce_target((struct monst *)0, bhitpos.x, bhitpos.y,
+				pf->dx, pf->dy, &new_dx, &new_dy)
 			) {
-			if (thrownobj)
-				do_digging_projectile(magr, thrownobj, dx, dy);
-			range = 0;
-			if (youagr && thrownobj && is_wheel && Insight >= 40) {
-				int new_dx, new_dy;
-				if (wheel_bounce_target((struct monst *)0, bhitpos.x, bhitpos.y,
-					dx, dy, &new_dx, &new_dy)
-				) {
-					dx = new_dx; dy = new_dy;
-					range = saved_range;
-					goto move_projectile;
-				}
+				pf->dx = new_dx; pf->dy = new_dy;
+				pf->range = saved_range;
+				goto move_projectile;
 			}
-		}
-
-		/* limit range of iron balls so hero won't make an invalid move */
-		if (range > 0 && thrownobj && thrownobj->otyp == BALL) {
-			struct obj *bobj;
-			struct trap *t;
-			if ((bobj = boulder_at(bhitpos.x, bhitpos.y)) != 0) {
-				if (cansee(bhitpos.x, bhitpos.y))
-					pline("%s hits %s.",
-					The(distant_name(thrownobj, xname)), an(xname(bobj)));
-				range = 0;
-			}
-			else if (thrownobj == uball) {
-				if (!test_move(bhitpos.x - dx, bhitpos.y - dy, dx, dy, TEST_MOVE)) {
-					/* nb: it didn't hit anything directly */
-					if (cansee(bhitpos.x, bhitpos.y)) {
-						pline("%s jerks to an abrupt halt.",
-							The(distant_name(thrownobj, xname))); /* lame */
-					}
-					range = 0;
-				}
-				else if (In_sokoban(&u.uz) && (t = t_at(bhitpos.x, bhitpos.y)) != 0 &&
-					(t->ttyp == PIT || t->ttyp == SPIKED_PIT ||
-					t->ttyp == HOLE || t->ttyp == TRAPDOOR)) {
-					/* hero falls into the trap, so ball stops */
-					range = 0;
-				}
-			}
-		}
-
-move_projectile:
-		/* no projectile -- something destroyed it */
-		if (!thrownobj)
-		{
-			break;
-		}
-
-		/* got past everything */
-		if (range < 1)
-		{
-			/* out of range, end loop */
-			break;
-		}
-		else {
-			/* otherwise move the projectile */
-			firstmove = FALSE;
-			range--;
-			bhitpos.x += dx;
-			bhitpos.y += dy;
-			if(!thrownobj->dknown && cansee(bhitpos.x, bhitpos.y)){
-				thrownobj->dknown = 1;
-				tmp_at(DISP_END, 0);
-				tmp_at(DISP_FLASH, obj_to_glyph(thrownobj));
-			}
-			tmp_at(bhitpos.x, bhitpos.y);
-			if (cansee(bhitpos.x, bhitpos.y))
-				delay_output();
 		}
 	}
-	/* end glyph showing */
-	tmp_at(DISP_END, 0);
+	/* space ahead has iron bars (or a closed/locked barred door) and no monster */
+	/* 1/5 chance for 'small' objects (see hits_bars), unless if launched from right beside the iron bars */
+	if (isok(bhitpos.x + pf->dx, bhitpos.y + pf->dy) &&
+		IS_BARS(bhitpos.x + pf->dx, bhitpos.y + pf->dy) &&
+		!m_at(bhitpos.x + pf->dx, bhitpos.y + pf->dy) &&
+		hits_bars(
+			/* object fired   */ &pf->thrownobj,
+			/* current coords */ bhitpos.x, bhitpos.y,
+			/* force hit?     */ Is_illregrd(&u.uz) || ((bhitpos.x == pf->initx && bhitpos.y == pf->inity) ? 0 : !rn2(5)),
+			/* player caused  */ (magr == &youmonst))
+		) {
+		if (pf->thrownobj)
+			do_digging_projectile(magr, pf->thrownobj, pf->dx, pf->dy);
+		pf->range = 0;
+		if (youagr && pf->thrownobj && pf->is_wheel && Insight >= 40) {
+			int new_dx, new_dy;
+			if (wheel_bounce_target((struct monst *)0, bhitpos.x, bhitpos.y,
+				pf->dx, pf->dy, &new_dx, &new_dy)
+			) {
+				pf->dx = new_dx; pf->dy = new_dy;
+				pf->range = saved_range;
+				goto move_projectile;
+			}
+		}
+	}
+
+	/* limit range of iron balls so hero won't make an invalid move */
+	if (pf->range > 0 && pf->thrownobj && pf->thrownobj->otyp == BALL) {
+		struct obj *bobj;
+		struct trap *t;
+		if ((bobj = boulder_at(bhitpos.x, bhitpos.y)) != 0) {
+			if (cansee(bhitpos.x, bhitpos.y))
+				pline("%s hits %s.",
+				The(distant_name(pf->thrownobj, xname)), an(xname(bobj)));
+			pf->range = 0;
+		}
+		else if (pf->thrownobj == uball) {
+			if (!test_move(bhitpos.x - pf->dx, bhitpos.y - pf->dy, pf->dx, pf->dy, TEST_MOVE)) {
+				/* nb: it didn't hit anything directly */
+				if (cansee(bhitpos.x, bhitpos.y)) {
+					pline("%s jerks to an abrupt halt.",
+						The(distant_name(pf->thrownobj, xname))); /* lame */
+				}
+				pf->range = 0;
+			}
+			else if (In_sokoban(&u.uz) && (t = t_at(bhitpos.x, bhitpos.y)) != 0 &&
+				(t->ttyp == PIT || t->ttyp == SPIKED_PIT ||
+				t->ttyp == HOLE || t->ttyp == TRAPDOOR)) {
+				/* hero falls into the trap, so ball stops */
+				pf->range = 0;
+			}
+		}
+	}
+
+move_projectile:
+	/* no projectile -- something destroyed it */
+	if (!pf->thrownobj)
+	{
+		goto flight_over;
+	}
+
+	if (pf->range < 1)
+		goto flight_over;
+
+	/* got past everything, move the projectile */
+	pf->firstmove = FALSE;
+	pf->range--;
+	bhitpos.x += pf->dx;
+	bhitpos.y += pf->dy;
+	pf->pos = bhitpos;
+	return TRUE;
+
+flight_over:
+	pf->pos = bhitpos;
+	return FALSE;
+}
+
+/* Returns a projectile whose flight is over to its thrower, or lands or destroys it at its final
+ * position. The projectile may already be gone. */
+STATIC_OVL void
+finish_projectile_flight(struct projectile_flight * pf)
+{
+	struct monst * magr = pf->magr;
+	struct obj * launcher = pf->launcher;
+	boolean youagr = (magr && magr == &youmonst);
+	boolean fired = (pf->hmoncode & HMON_FIRED);
+	boolean forcedestroy = pf->forcedestroy;
+
+	bhitpos = pf->pos;
 
 	/* some artifacts magically return to the location they were thrown from */
-	if (returning && thrownobj) {
+	if (pf->returning && pf->thrownobj) {
 		/* show object's return flight */
-		sho_obj_return(thrownobj, initx, inity);
+		sho_obj_return(pf->thrownobj, pf->initx, pf->inity);
 		/* move it */
-		bhitpos.x = initx;
-		bhitpos.y = inity;
+		bhitpos.x = pf->initx;
+		bhitpos.y = pf->inity;
 		/* check to see if magr is still there */
 		if (magr && x(magr) == bhitpos.x && y(magr) == bhitpos.y)
 		{
 			/* attempt to catch it */
-			if (!impaired) {
+			if (!pf->impaired) {
 				const char * location = (old_wep_mask&W_WEP) ? body_part(HAND) : (old_wep_mask&W_QUIVER) ? "quiver" : "pack";
 				/* success */
 				if (youagr) {
-					pline("%s to your %s!", Tobjnam(thrownobj, "return"), location);
+					pline("%s to your %s!", Tobjnam(pf->thrownobj, "return"), location);
 				}
-				return_thrownobj(magr, thrownobj);
+				return_thrownobj(magr, pf->thrownobj);
 			}
 			else {
 				/* failure */
@@ -623,30 +654,83 @@ move_projectile:
 					if (rn2(2)) {
 						pline(Blind ? "%s lands %s your %s." :
 							"%s back to you, landing %s your %s.",
-							Blind ? Something : Tobjnam(thrownobj, "return"),
+							Blind ? Something : Tobjnam(pf->thrownobj, "return"),
 							Levitation ? "beneath" : "at",
 							makeplural(body_part(FOOT)));
 					}
 					else {
 						pline(Blind ? "%s your %s!" :
 							"%s back toward you, hitting your %s!",
-							Tobjnam(thrownobj, Blind ? "hit" : "fly"),
+							Tobjnam(pf->thrownobj, Blind ? "hit" : "fly"),
 							body_part(ARM));
 						/* object now hits you -- ouch! */
-						(void)hmon_general(magr, magr, (struct attack *)0, (struct attack *)0, thrownobj_p, (void *)0, HMON_PROJECTILE|HMON_FIRED, 0, 0, TRUE, 0, FALSE, -1);
+						(void)hmon_general(magr, magr, (struct attack *)0, (struct attack *)0, &pf->thrownobj, (void *)0, HMON_PROJECTILE|HMON_FIRED, 0, 0, TRUE, 0, FALSE, -1);
 					}
 					/* end copy */
 				}
-				end_projectile(magr, mdef, thrownobj_p, launcher, fired, forcedestroy);
+				end_projectile(magr, pf->mdef, &pf->thrownobj, launcher, fired, forcedestroy);
 			}
-			return result;
+			return;
 		}
 		/* else just drop it on the floor */
 	}
 
 	/* end the projectile */
-	end_projectile(magr, mdef, thrownobj_p, launcher, fired, forcedestroy);
-	return result;
+	end_projectile(magr, pf->mdef, &pf->thrownobj, launcher, fired, forcedestroy);
+}
+
+/* projectile()
+ *
+ * Omnibus projectile firing function
+ *
+ * returns MM_HIT/MM_DEF_DIED-etc values IF it hit a creature, otherwise returns MM_MISS (0).
+ *
+ * Weightlessness/hurtling must be dealt with outside of this function;
+ * it does not assume magr is actually firing the projectile themselves
+ */
+int
+projectile(
+	struct monst * magr,			/* Creature responsible for the projectile. Can be non-existant. */
+	struct obj * ammo,				/* Projectile object. Must exist. May be in an inventory, or free, or anywhere. */
+	void * vpointer,				/* additional /whatever/, type based on hmoncode. */
+	int hmoncode,					/* what kind of pointer is vpointer, and what is it doing? (hack.h) */
+	int initx,						/* x; Where the projectile originates from. Does not hit this location. */
+	int inity,						/* y; Where the projectile originates from. Does not hit this location. */
+	int dx,							/* x; Direction of projectile's movement */
+	int dy,							/* y; Direction of projectile's movement */
+	int dz,							/* z; Direction of projectile's movement */
+	int initrange,					/* Maximum range for projectile */
+	boolean forcedestroy,			/* TRUE if projectile should be forced to be destroyed at the end */
+	boolean verbose,				/* TRUE if messages should be printed even if the player can't see what happened */
+	boolean impaired				/* TRUE if throwing/firing slipped OR magr is confused/stunned/etc */
+)
+{
+	struct projectile_flight pf;
+
+	if (!begin_projectile_flight(&pf, magr, ammo, vpointer, hmoncode, initx, inity, dx, dy, dz, initrange, forcedestroy, impaired))
+		return pf.result;
+
+	if (!pf.thrownobj->dknown && cansee(initx, inity)) {
+		pf.thrownobj->dknown = 1;
+	}
+	/* set projectile glyph to show */
+	tmp_at(DISP_FLASH, obj_to_glyph(pf.thrownobj));
+
+	while (step_projectile_flight(&pf)) {
+		if (!pf.thrownobj->dknown && cansee(pf.pos.x, pf.pos.y)) {
+			pf.thrownobj->dknown = 1;
+			tmp_at(DISP_END, 0);
+			tmp_at(DISP_FLASH, obj_to_glyph(pf.thrownobj));
+		}
+		tmp_at(pf.pos.x, pf.pos.y);
+		if (cansee(pf.pos.x, pf.pos.y))
+			delay_output();
+	}
+	/* end glyph showing */
+	tmp_at(DISP_END, 0);
+
+	finish_projectile_flight(&pf);
+	return pf.result;
 }
 
 /*
