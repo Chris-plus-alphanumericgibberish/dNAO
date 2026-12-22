@@ -1639,8 +1639,13 @@ int dest;
     for(i = 0; i < fiery_area->nlocations; i++) {
 	ox = fiery_area->locations[i].x;
 	oy = fiery_area->locations[i].y;
-	if ((trap = t_at(ox, oy)) != 0 && trap->ttyp == LANDMINE)
+	if ((trap = t_at(ox, oy)) != 0 && trap->ttyp == LANDMINE) {
+	    struct primed_links primed;
+
+	    prime_linked_traps(&primed, trap, FALSE);
 	    blow_up_landmine(trap);
+	    resolve_linked_traps(&primed, PRIMED_BY_TRAP);
+	}
     }
     free_explode_region(fiery_area);
     if (gas_area->nlocations) {

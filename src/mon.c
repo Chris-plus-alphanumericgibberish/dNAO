@@ -3775,7 +3775,7 @@ nexttry:
 		 * done in dogmove.c.  In either case, "harmless" traps are
 		 * neither avoided nor marked in info[].
 		 */
-		{ register struct trap *ttmp = t_at(nx, ny);
+		{ register struct trap *ttmp = triggerable_trap_at(nx, ny);
 		    if(ttmp) {
 			if(ttmp->ttyp >= TRAPNUM || ttmp->ttyp == 0)  {
 				impossible("A monster looked at a very strange trap of type %d.", ttmp->ttyp);
@@ -3807,7 +3807,6 @@ nexttry:
 				&& (ttmp->ttyp != SQKY_BOARD || !mon_resistance(mon,FLYING))
 				&& (ttmp->ttyp != PRESSURE_PLATE ||
 				    (!mon_resistance(mon,FLYING) && !mon_resistance(mon,LEVITATION)))
-				&& !ttmp->pure_effector
 				&& (ttmp->ttyp != WEB || (!amorphous_mon(mon) &&
 				    !(webmaker(mdat) || (Is_lolth_level(&u.uz) && !mon->mpeaceful)) && !(
 						species_tears_webs(mdat) ||

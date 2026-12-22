@@ -986,6 +986,7 @@ boolean ghostly;
 	fmon = restmonchn(fd, ghostly);
 
 	rest_worm(fd);	/* restore worm information */
+	rest_linked_traps(fd);
 	ftrap = 0;
 	while (trap = newtrap(),
 	       mread(fd, (genericptr_t)trap, sizeof(struct trap)),
@@ -998,10 +999,12 @@ boolean ghostly;
 			for (obj = trap->ammo; obj; obj = obj->nobj)
 				obj->otrap = trap;
 		}
+		trap->links = (struct trap_link *)0;
 		trap->ntrap = ftrap;
 		ftrap = trap;
 	}
 	dealloc_trap(trap);
+	relink_linked_traps();
 	fobj = restobjchn(fd, ghostly, FALSE);
 	find_lev_obj();
 	/* restobjchn()'s `frozen' argument probably ought to be a callback

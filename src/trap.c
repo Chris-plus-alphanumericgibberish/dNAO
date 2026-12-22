@@ -21,6 +21,8 @@ STATIC_DCL int FDECL(disarm_rust_trap, (struct trap *));
 STATIC_DCL int FDECL(disarm_fire_trap, (struct trap *));
 STATIC_DCL int FDECL(disarm_magic_trap, (struct trap *));
 STATIC_DCL int FDECL(disarm_landmine, (struct trap *));
+STATIC_DCL int FDECL(encounter_trap, (struct trap *, unsigned));
+STATIC_DCL int FDECL(mon_encounter_trap, (struct monst *, boolean, int *));
 STATIC_DCL int FDECL(disarm_squeaky_board, (struct trap *));
 STATIC_DCL int FDECL(disarm_pressure_plate, (struct trap *));
 STATIC_DCL int FDECL(disarm_shooting_trap, (struct trap *));
@@ -270,6 +272,7 @@ register int x, y, typ;
 	if ((ttmp = t_at(x,y)) != 0) {
 	    if (ttmp->ttyp == MAGIC_PORTAL) return (struct trap *)0;
 	    oldplace = TRUE;
+	    unlink_trap(ttmp);
 	    if (u.utrap && (x == u.ux) && (y == u.uy) &&
 	      ((u.utraptype == TT_BEARTRAP && typ != BEAR_TRAP) ||
 	      (u.utraptype == TT_WEB && typ != WEB) ||
@@ -891,10 +894,29 @@ struct obj *objchn, *saddle;
 }
 #endif /*STEED*/
 
+/* Handles the hero encountering a trap, including anything linked to it. */
 void
-dotrap(trap, trflags)
-register struct trap *trap;
-unsigned trflags;
+dotrap(struct trap *trap, unsigned trflags)
+{
+	struct primed_links primed;
+	boolean grounded = !(Levitation || Flying) || (trflags & FORCEBUNGLE);
+	int outcome, reasons = 0;
+
+	if (trap->pure_effector && !(trap = triggerable_trap_at(trap->tx, trap->ty)))
+		return;
+
+	prime_linked_traps(&primed, trap, TRUE);
+	outcome = encounter_trap(trap, trflags);
+	if (outcome == TRAP_SET_OFF)
+		reasons |= PRIMED_BY_TRAP;
+	if (outcome != TRAP_ESCAPED && grounded)
+		reasons |= PRIMED_BY_SQUARE;
+	resolve_linked_traps(&primed, reasons);
+}
+
+/* Applies a trap's own effects to the hero. Returns a TRAP_* outcome. */
+STATIC_OVL int
+encounter_trap(struct trap *trap, unsigned trflags)
 {
 	register int ttype = trap->ttyp;
 	register struct obj *otmp;
@@ -902,9 +924,6 @@ unsigned trflags;
 	boolean already_seen = trap->tseen;
 	boolean webmsgok = (!(trflags & NOWEBMSG));
 	boolean forcebungle = (trflags & FORCEBUNGLE);
-
-	if (trap->pure_effector)
-		return;
 
 	if(
 		uwep && is_lightsaber(uwep) && litsaber(uwep) && 
@@ -936,7 +955,7 @@ unsigned trflags;
 		    Levitation ? "float" : "fly",
 		    a_your[trap->madeby_u],
 		    defsyms[trap_to_defsym(ttype)].explanation);
-		return;
+		return TRAP_NOT_SET_OFF;
 	    }
 	    if(!Fumbling && ttype != MAGIC_PORTAL &&
 		ttype != ANTI_MAGIC && !forcebungle &&
@@ -950,7 +969,7 @@ unsigned trflags;
 			a_your[trap->madeby_u],
 		    defsyms[trap_to_defsym(ttype)].explanation);
 		nomul(0, NULL);
-		return;
+		return TRAP_ESCAPED;
 	    }
 	} else if(grace_active(AAT_GRACE_TRAPS, &youmonst, (struct obj *)0, 0, GRACE_STRONG, (int *)0) && rn2(3)
 		&& !Fumbling && ttype != MAGIC_PORTAL && ttype != ANTI_MAGIC && !forcebungle
@@ -964,7 +983,7 @@ unsigned trflags;
 			a_your[trap->madeby_u],
 		    defsyms[trap_to_defsym(ttype)].explanation);
 		nomul(0, NULL);
-		return;
+		return TRAP_ESCAPED;
 	}
 
 #ifdef STEED
@@ -1025,6 +1044,7 @@ unsigned trflags;
 			if (!already_seen)
 				nomul(0, NULL);
 		    }
+		    return TRAP_NOT_SET_OFF;
 		} else {
 		    seetrap(trap);
 		    pline("A board beneath you squeaks loudly.");
@@ -1040,10 +1060,11 @@ unsigned trflags;
 					You("notice a pressure plate below you.");
 					nomul(0, NULL);
 				}
-				break;
+				return TRAP_NOT_SET_OFF;
 			}
 			seetrap(trap);
-			pline("A pressure plate clicks beneath you, but nothing happens.");
+			pline("A pressure plate clicks beneath you%s",
+				triggers_linked_trap(trap) ? "!" : ", but nothing happens.");
 			nomul(0, NULL);
 		break;
 
@@ -1097,7 +1118,7 @@ unsigned trflags;
 		break;
 
 	    case BEAR_TRAP:
-		if(Levitation || Flying) break;
+		if(Levitation || Flying) return TRAP_NOT_SET_OFF;
 		seetrap(trap);
 		if(amorphous_mon(&youmonst) || is_whirly(youracedata) ||
 						    unsolid(youracedata)) {
@@ -1301,7 +1322,7 @@ glovecheck:		(void) rust_dmg(uarmg, "gauntlets", 1, TRUE, &youmonst, FALSE);
 	    case PIT:
 	    case SPIKED_PIT:
 		/* KMH -- You can't escape the Sokoban level traps */
-		if (!In_sokoban(&u.uz) && (Levitation || Flying)) break;
+		if (!In_sokoban(&u.uz) && (Levitation || Flying)) return TRAP_NOT_SET_OFF;
 		seetrap(trap);
 		if (!In_sokoban(&u.uz) && is_clinger(youracedata)) {
 			if(ttype == SPIKED_PIT && In_outlands(&u.uz)){
@@ -1325,7 +1346,7 @@ glovecheck:		(void) rust_dmg(uarmg, "gauntlets", 1, TRUE, &youmonst, FALSE);
 			}
 			if (!already_seen)
 				nomul(0, NULL);
-		    break;
+		    return TRAP_NOT_SET_OFF;
 		}
 		if (!In_sokoban(&u.uz)) {
 		    char verbbuf[BUFSZ];
@@ -1442,11 +1463,14 @@ glovecheck:		(void) rust_dmg(uarmg, "gauntlets", 1, TRUE, &youmonst, FALSE);
 			       defsyms[trap_to_defsym(ttype)].explanation);
 			if (!already_seen)
 				nomul(0, NULL);
-		    break;		/* don't activate it after all */
+		    return TRAP_NOT_SET_OFF;	/* don't activate it after all */
 		}
 		if(u.sealsActive&SEAL_SIMURGH) unbind(SEAL_SIMURGH,TRUE);
 		fall_through(TRUE);
 		nomul(0, NULL);
+		/* a trap door opens even if you don't fall in */
+		if (ttype == HOLE ? !u.utotype : (Blind && Levitation && !In_sokoban(&u.uz)))
+			return TRAP_NOT_SET_OFF;
 		break;
 
 	    case TELEP_TRAP:
@@ -1479,13 +1503,13 @@ glovecheck:		(void) rust_dmg(uarmg, "gauntlets", 1, TRUE, &youmonst, FALSE);
 		    }
 		    if (webmsgok) You("flow through %s spider web.",
 			    a_your[trap->madeby_u]);
-		    break;
+		    return TRAP_NOT_SET_OFF;
 		}
 		if (webmaker(youracedata) || check_mutation(TT_SPIDER_SPINNERS) || u.sealsActive&SEAL_CHUPOCLOPS || (uarm && uarm->oartifact==ART_SPIDERSILK)) {
 		    if (webmsgok)
 		    	pline(trap->madeby_u ? "You take a walk on your web."
 					 : "There is a spider web here.");
-		    break;
+		    return TRAP_NOT_SET_OFF;
 		}
 		if (webmsgok) {
 		    char verbbuf[BUFSZ];
@@ -1526,11 +1550,12 @@ glovecheck:		(void) rust_dmg(uarmg, "gauntlets", 1, TRUE, &youmonst, FALSE);
 			u.usteed->my = u.uy;
 
 			/* mintrap currently does not return 2(died) for webs */
-			if (mintrap(u.usteed)) {
+			int steed_outcome;
+			if (mon_encounter_trap(u.usteed, FALSE, &steed_outcome)) {
 			    u.usteed->mtrapped = 0;
 			    if (strongmonst(u.usteed->data)) str = 17;
 			} else {
-			    break;
+			    return steed_outcome;
 			}
 
 			webmsgok = FALSE; /* mintrap printed the messages */
@@ -1625,13 +1650,13 @@ glovecheck:		(void) rust_dmg(uarmg, "gauntlets", 1, TRUE, &youmonst, FALSE);
 		struct obj *saddle = 0;
 #endif
 		if (Levitation || Flying) {
-		    if (!already_seen && rn2(3)) break;
+		    if (!already_seen && rn2(3)) return TRAP_NOT_SET_OFF;
 		    seetrap(trap);
 		    pline("%s %s in a pile of soil below you.",
 			    already_seen ? "There is" : "You discover",
 			    trap->madeby_u ? "the trigger of your mine" :
 					     "a trigger");
-		    if (already_seen && rn2(3)) break;
+		    if (already_seen && rn2(3)) return TRAP_NOT_SET_OFF;
 		    pline("KAABLAMM!!!  %s %s%s off!",
 			  forcebungle ? "Your inept attempt sets" :
 					"The air currents set",
@@ -1645,7 +1670,7 @@ glovecheck:		(void) rust_dmg(uarmg, "gauntlets", 1, TRUE, &youmonst, FALSE);
 		     */
 		    static boolean recursive_mine = FALSE;
 
-		    if (recursive_mine) break;
+		    if (recursive_mine) return TRAP_NOT_SET_OFF;
 #endif
 		    seetrap(trap);
 		    pline("KAABLAMM!!!  You triggered %s land mine!",
@@ -1669,13 +1694,15 @@ glovecheck:		(void) rust_dmg(uarmg, "gauntlets", 1, TRUE, &youmonst, FALSE);
 		newsym(u.ux,u.uy);		/* update trap symbol */
 		losehp(rnd(16), "land mine", KILLED_BY_AN);
 		/* fall recursively into the pit... */
-		if ((trap = t_at(u.ux, u.uy)) != 0) dotrap(trap, RECURSIVETRAP);
+		if ((trap = triggerable_trap_at(u.ux, u.uy)) != 0) (void) encounter_trap(trap, RECURSIVETRAP);
 		fill_pit(u.ux, u.uy);
 		nomul(0, NULL);
 		break;
 	    }
 	    case ROLLING_BOULDER_TRAP: 
-		if (!rolling_boulder_in_progress){
+		if (rolling_boulder_in_progress)
+			return TRAP_NOT_SET_OFF;
+		else {
 		int style = ROLL | (trap->tseen ? LAUNCH_KNOWN : 0);
 
 		seetrap(trap);
@@ -1699,7 +1726,9 @@ glovecheck:		(void) rust_dmg(uarmg, "gauntlets", 1, TRUE, &youmonst, FALSE);
 	    default:
 		seetrap(trap);
 		impossible("You hit a trap of type %u", trap->ttyp);
+		return TRAP_NOT_SET_OFF;
 	}
+	return TRAP_SET_OFF;
 }
 
 #ifdef STEED
@@ -1830,6 +1859,7 @@ struct trap *trap;
 	}
 	/* TODO: destroy drawbridge if present */
 	/* caller may subsequently fill pit, e.g. with a boulder */
+	unlink_trap(trap);
 	trap->ttyp = PIT;		/* explosion creates a pit */
 	trap->madeby_u = FALSE;		/* resulting pit isn't yours */
 	seetrap(trap);			/* and it isn't concealed */
@@ -1929,6 +1959,7 @@ int style;
 	/* Set the object in motion */
 	while(dist-- > 0 && !used_up) {
 		struct trap *t;
+		struct primed_links primed;
 		tmp_at(bhitpos.x, bhitpos.y);
 		tmp = delaycnt;
 
@@ -2004,6 +2035,7 @@ int style;
 				  "KAABLAMM!!!%s",
 				  cansee(bhitpos.x, bhitpos.y) ?
 					" The rolling boulder triggers a land mine." : "");
+				prime_linked_traps(&primed, t, FALSE);
 				deltrap(t);
 				del_engr_ward_at(bhitpos.x,bhitpos.y);
 				place_object(singleobj, bhitpos.x, bhitpos.y);
@@ -2014,6 +2046,7 @@ int style;
 					(struct obj *)0, (long *)0, (struct monst *)0);
 				if (cansee(bhitpos.x,bhitpos.y))
 					newsym(bhitpos.x,bhitpos.y);
+				resolve_linked_traps(&primed, PRIMED_BY_TRAP);
 			        used_up = TRUE;
 			    }
 			    break;		
@@ -2024,14 +2057,17 @@ int style;
 			    else
 			    	You_hear("a rumbling stop abruptly.");
 			    singleobj->otrapped = 0;
+			    prime_linked_traps(&primed, t, FALSE);
 			    if (t->ttyp == TELEP_TRAP)
 				rloco(singleobj);
 			    else {
 				int newlev = random_teleport_level();
 				d_level dest;
 
-				if (newlev == depth(&u.uz) || In_endgame(&u.uz))
+				if (newlev == depth(&u.uz) || In_endgame(&u.uz)) {
+				    resolve_linked_traps(&primed, PRIMED_BY_TRAP);
 				    continue;
+				}
 				add_to_migration(singleobj);
 				get_level(&dest, newlev);
 				singleobj->ox = dest.dnum;
@@ -2039,6 +2075,7 @@ int style;
 				singleobj->owornmask = (long)MIGR_RANDOM;
 			    }
 		    	    seetrap(t);
+			    resolve_linked_traps(&primed, PRIMED_BY_TRAP);
 			    used_up = TRUE;
 			    break;
 			case PIT:
@@ -2054,6 +2091,7 @@ int style;
 			    break;
 			}
 			if (used_up || dist == -1) break;
+			boulder_presses_plates(singleobj, bhitpos.x, bhitpos.y);
 		    }
 		    if (flooreffects(singleobj, bhitpos.x, bhitpos.y, "fall")) {
 			used_up = TRUE;
@@ -2231,14 +2269,44 @@ grace_escapes_trap(struct monst *mtmp, struct trap *trap)
 	return ((mtmp->mtrapseen & (1 << (tt-1))) != 0 || (tt == HOLE && !mindless_mon(mtmp)));
 }
 
+/* Handles a monster encountering whatever trap is at its location, including anything linked to it.
+ * Returns 0 if it is free to act, 1 if it is trapped, 2 if it died, or 3 if it left the level. */
 int
 mintrap_core(struct monst *mtmp, boolean forcebungle)
 {
-	register struct trap *trap = t_at(mtmp->mx, mtmp->my);
+	struct trap *trap = mtmp->mtrapped ? (struct trap *)0 : triggerable_trap_at(mtmp->mx, mtmp->my);
+	struct primed_links primed;
+	boolean grounded = !(mon_resistance(mtmp, FLYING) || mon_resistance(mtmp, LEVITATION)) || forcebungle;
+	int result, outcome, reasons = 0;
+
+	if (!trap)
+		return mon_encounter_trap(mtmp, forcebungle, &outcome);
+
+	prime_linked_traps(&primed, trap, TRUE);
+	result = mon_encounter_trap(mtmp, forcebungle, &outcome);
+	if (outcome == TRAP_SET_OFF)
+		reasons |= PRIMED_BY_TRAP;
+	if (outcome != TRAP_ESCAPED && grounded)
+		reasons |= PRIMED_BY_SQUARE;
+	resolve_linked_traps(&primed, reasons);
+
+	if (result >= 2)
+		return result;
+	return DEADMONSTER(mtmp) ? 2 : mtmp->mtrapped;
+}
+
+/* Applies the own effects of the trap at a monster's location to it, or handles it already being trapped there.
+ * Sets outcome to a TRAP_* outcome. Returns 0 if it is free to act, 1 if it is trapped, 2 if it died, or 3 if
+ * it left the level. */
+STATIC_OVL int
+mon_encounter_trap(struct monst *mtmp, boolean forcebungle, int *outcome)
+{
+	register struct trap *trap = mtmp->mtrapped ? t_at(mtmp->mx, mtmp->my) : triggerable_trap_at(mtmp->mx, mtmp->my);
 	boolean trapkilled = FALSE;
 	struct permonst *mptr = mtmp->data;
 	struct obj *otmp;
 
+	*outcome = TRAP_NOT_SET_OFF;
 	if (!trap) {
 	    mtmp->mtrapped = 0;	/* perhaps teleported? */
 	} else if (mtmp->mtrapped) {	/* is currently in the trap */
@@ -2290,9 +2358,6 @@ mintrap_core(struct monst *mtmp, boolean forcebungle)
 				   In_sokoban(&u.uz) && !trap->madeby_u) || tt == STATUE_TRAP);
 	    const char *fallverb;
 
-	    if (trap->pure_effector)
-		return 0;
-
 	    /* true when called from dotrap, inescapable is not an option */
 	    /* steed trap evasion is handled by the PC */
 	    if (mtmp == u.usteed) inescapable = TRUE;
@@ -2305,12 +2370,17 @@ mintrap_core(struct monst *mtmp, boolean forcebungle)
 		    ((mtmp->mtrapseen & (1 << (tt-1))) != 0 ||
 			(tt == HOLE && !mindless_mon(mtmp)))) {
 		/* it has been in such a trap - perhaps it escapes */
-		if (!forcebungle && (rn2(4) || grace_active(AAT_GRACE_TRAPS, mtmp, (struct obj *)0, 0, GRACE_STRONG, (int *)0))) return(0);
+		if (!forcebungle && (rn2(4) || grace_active(AAT_GRACE_TRAPS, mtmp, (struct obj *)0, 0, GRACE_STRONG, (int *)0))) {
+			*outcome = TRAP_ESCAPED;
+			return(0);
+		}
 	    } else {
 		mtmp->mtrapseen |= (1 << (tt-1));
 		/* the hero's grace lets pets escape traps they hadn't seen */
-		if (!inescapable && !forcebungle && grace_active(AAT_GRACE_TRAPS, mtmp, (struct obj *)0, 0, GRACE_STRONG, (int *)0) && rn2(3))
+		if (!inescapable && !forcebungle && grace_active(AAT_GRACE_TRAPS, mtmp, (struct obj *)0, 0, GRACE_STRONG, (int *)0) && rn2(3)) {
+			*outcome = TRAP_ESCAPED;
 			return(0);
+		}
 	    }
 	    /* Monster is aggravated by being trapped by you.
 	       Recognizing who made the trap isn't completely
@@ -2323,6 +2393,7 @@ mintrap_core(struct monst *mtmp, boolean forcebungle)
 	    /* assume hero can tell what's going on for the steed */
 	    if (mtmp == u.usteed) in_sight = TRUE;
 #endif
+	    *outcome = TRAP_SET_OFF;	/* unless found otherwise below */
 	    switch (tt) {
 		case ARROW_TRAP:
 		case DART_TRAP:
@@ -2364,7 +2435,10 @@ mintrap_core(struct monst *mtmp, boolean forcebungle)
 			break;
 
 		case SQKY_BOARD:
-			if(mon_resistance(mtmp,FLYING)) break;
+			if(mon_resistance(mtmp,FLYING)) {
+				*outcome = TRAP_NOT_SET_OFF;
+				break;
+			}
 			/* stepped on a squeaky board */
 			if (in_sight) {
 			    pline("A board beneath %s squeaks loudly.", mon_nam(mtmp));
@@ -2376,10 +2450,13 @@ mintrap_core(struct monst *mtmp, boolean forcebungle)
 			break;
 
 		case PRESSURE_PLATE:
-			if ((mon_resistance(mtmp,FLYING) || mon_resistance(mtmp,LEVITATION)) && !forcebungle)
+			if ((mon_resistance(mtmp,FLYING) || mon_resistance(mtmp,LEVITATION)) && !forcebungle) {
+				*outcome = TRAP_NOT_SET_OFF;
 				break;
+			}
 			if (in_sight) {
-				pline("A pressure plate clicks beneath %s, but nothing happens.", mon_nam(mtmp));
+				pline("A pressure plate clicks beneath %s%s", mon_nam(mtmp),
+					triggers_linked_trap(trap) ? "!" : ", but nothing happens.");
 				seetrap(trap);
 			}
 			break;
@@ -2403,6 +2480,8 @@ mintrap_core(struct monst *mtmp, boolean forcebungle)
 				if (hmon_with_trap(mtmp, &(trap->ammo), trap, HMON_WHACK, rnd(20))&MM_DEF_DIED)
 					trapkilled = TRUE;
 			}
+			else
+				*outcome = TRAP_NOT_SET_OFF;
 			break;
 
 		case FLESH_HOOK:
@@ -2418,6 +2497,8 @@ mintrap_core(struct monst *mtmp, boolean forcebungle)
 				if (hmon_with_trap(mtmp, &(trap->ammo), trap, HMON_WHACK, rnd(20))&MM_DEF_DIED)
 					trapkilled = TRUE;
 			}
+			else
+				*outcome = TRAP_NOT_SET_OFF;
 			break;
 
 		case SLP_GAS_TRAP:
@@ -2630,7 +2711,10 @@ glovecheck:		    target = which_armor(mtmp, W_ARMG);
 			if (mon_resistance(mtmp,FLYING) || mon_resistance(mtmp,LEVITATION) ||
 				(mtmp->wormno && count_wsegs(mtmp) > 5) ||
 				is_clinger(mptr)) {
-			    if (!inescapable) break;	/* avoids trap */
+			    if (!inescapable) {	/* avoids trap */
+				*outcome = TRAP_NOT_SET_OFF;
+				break;
+			    }
 			    fallverb = "is dragged";	/* sokoban pit */
 			}
 			if (!mon_resistance(mtmp,PASSES_WALLS))
@@ -2671,6 +2755,7 @@ glovecheck:		    target = which_armor(mtmp, W_ARMG);
 			if (!Can_fall_thru(&u.uz)) {
 			 impossible("mintrap: %ss cannot exist on this level.",
 				    defsyms[trap_to_defsym(tt)].explanation);
+			    *outcome = TRAP_NOT_SET_OFF;
 			    break;	/* don't activate it after all */
 			}
 			if(mtmp->mhp <= 0) break;
@@ -2686,8 +2771,10 @@ glovecheck:		    target = which_armor(mtmp, W_ARMG);
 				    in_sight = FALSE;
 				    seetrap(trap);
 				}
-			    } else
+			    } else {
+				*outcome = TRAP_NOT_SET_OFF;
 				break;
+			    }
 			}
 			/* Fall through */
 		case LEVEL_TELEP:
@@ -2698,6 +2785,7 @@ glovecheck:		    target = which_armor(mtmp, W_ARMG);
 			    mlev_res = mlevel_tele_trap(mtmp, trap,
 							inescapable, in_sight);
 			    if (mlev_res) return(mlev_res);
+			    *outcome = TRAP_NOT_SET_OFF;
 			}
 			break;
 
@@ -2707,7 +2795,10 @@ glovecheck:		    target = which_armor(mtmp, W_ARMG);
 
 		case WEB:
 			/* Monster in a web. */
-			if (webmaker(mptr) || (Is_lolth_level(&u.uz) && !mtmp->mpeaceful)) break;
+			if (webmaker(mptr) || (Is_lolth_level(&u.uz) && !mtmp->mpeaceful)) {
+				*outcome = TRAP_NOT_SET_OFF;
+				break;
+			}
 			if (amorphous_mon(mtmp) || is_whirly(mptr) || unsolid(mptr)){
 			    if(acidic(mptr) ||
 			       mptr->mtyp == PM_GELATINOUS_CUBE ||
@@ -2730,6 +2821,7 @@ glovecheck:		    target = which_armor(mtmp, W_ARMG);
 				      a_your[trap->madeby_u]);
 				seetrap(trap);
 			    }
+			    *outcome = TRAP_NOT_SET_OFF;
 			    break;
 			}
 			{
@@ -2797,20 +2889,27 @@ glovecheck:		    target = which_armor(mtmp, W_ARMG);
 		case MAGIC_TRAP:
 			/* A magic trap.  Monsters usually immune. */
 			if (!rn2(21)) goto mfiretrap;
+			*outcome = TRAP_NOT_SET_OFF;
 			break;
 		case ANTI_MAGIC:
+			*outcome = TRAP_NOT_SET_OFF;
 			break;
 
 		case LANDMINE:
-			if(rn2(3))
+			if(rn2(3)) {
+				*outcome = TRAP_NOT_SET_OFF;
 				break; /* monsters usually don't set it off */
+			}
 			if(mon_resistance(mtmp,FLYING)) {
 				boolean already_seen = trap->tseen;
 				if (in_sight && !already_seen) {
 	pline("A trigger appears in a pile of soil below %s.", mon_nam(mtmp));
 					seetrap(trap);
 				}
-				if (rn2(3)) break;
+				if (rn2(3)) {
+					*outcome = TRAP_NOT_SET_OFF;
+					break;
+				}
 				if (in_sight) {
 					newsym(mtmp->mx, mtmp->my);
 					pline_The("air currents set %s off!",
@@ -2828,7 +2927,8 @@ glovecheck:		    target = which_armor(mtmp, W_ARMG);
 				trapkilled = TRUE;
 			else {
 				/* monsters recursively fall into new pit */
-				if (mintrap(mtmp) == 2) trapkilled=TRUE;
+				int pit_outcome;
+				if (mon_encounter_trap(mtmp, FALSE, &pit_outcome) == 2) trapkilled=TRUE;
 			}
 			/* a boulder may fill the new pit, crushing monster */
 			fill_pit(trap->tx, trap->ty);
@@ -2869,14 +2969,18 @@ glovecheck:		    target = which_armor(mtmp, W_ARMG);
 			}
 			rolling_boulder_in_progress = FALSE;
 		    }
+		    else
+			*outcome = TRAP_NOT_SET_OFF;
 		    break;
 		case SWITCH_TRAP:
 		case MUMMY_TRAP:
 		// monsters can't activate these bad boys
+			*outcome = TRAP_NOT_SET_OFF;
 		break;
 		
 		default:
 			impossible("Some monster encountered a strange trap of type %d.", tt);
+			*outcome = TRAP_NOT_SET_OFF;
 	    }
 	}
 	if(trapkilled) return 2;
@@ -5747,6 +5851,18 @@ register int x, y;
 	return((struct trap *)0);
 }
 
+/* Returns the trap at x,y that stepping there can set off, if there is one. */
+struct trap *
+triggerable_trap_at(int x, int y)
+{
+	struct trap *trap;
+
+	for (trap = ftrap; trap; trap = trap->ntrap)
+		if (trap->tx == x && trap->ty == y && !trap->pure_effector)
+			return trap;
+	return (struct trap *)0;
+}
+
 #endif /* OVL0 */
 #ifdef OVLB
 
@@ -5764,6 +5880,7 @@ register struct trap *trap;
 		if (!ttmp) return;
 		ttmp->ntrap = trap->ntrap;
 	}
+	unlink_trap(trap);
 	while (trap->ammo) {
 		struct obj* otmp = trap->ammo;
 		extract_nobj(otmp, &trap->ammo);

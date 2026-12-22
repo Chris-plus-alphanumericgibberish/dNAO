@@ -1,0 +1,462 @@
+/* NetHack may be freely redistributed.  See license for details. */
+
+#include "hack.h"
+#include "lev.h"
+
+#define SHOOTING_TRAP_RANGE	(2*BOLT_LIM)
+
+STATIC_DCL void FDECL(add_link, (struct linked_trap *, struct trap *, boolean));
+STATIC_DCL void FDECL(free_link, (struct trap_link *));
+STATIC_DCL void FDECL(free_linked_trap, (struct linked_trap *));
+STATIC_DCL void FDECL(free_if_spent, (struct linked_trap *));
+STATIC_DCL void FDECL(prime_triggered_by, (struct primed_links *, struct trap *, int));
+STATIC_DCL void FDECL(set_off_linked_trap, (struct linked_trap *));
+STATIC_DCL boolean FDECL(can_shoot, (struct trap *));
+STATIC_DCL void FDECL(fire_shooting_traps, (struct linked_trap *));
+STATIC_DCL void FDECL(save_links, (int, struct trap_link *));
+STATIC_DCL void FDECL(rest_links, (int, struct linked_trap *, boolean));
+STATIC_DCL void FDECL(relink_traps, (struct trap_link *, int));
+
+/* the current level's linked traps */
+static struct linked_trap *linked_traps = (struct linked_trap *)0;
+
+/* Creates a linked trap with no members on the current level. */
+struct linked_trap *
+make_linked_trap(int type)
+{
+	struct linked_trap *set = (struct linked_trap *) alloc(sizeof(struct linked_trap));
+
+	(void) memset((genericptr_t)set, 0, sizeof(struct linked_trap));
+	set->type = type;
+	set->nlink = linked_traps;
+	linked_traps = set;
+	return set;
+}
+
+/* Adds a link to the end of the set's triggers or effectors. The trap may be null, to be filled in later. */
+STATIC_OVL void
+add_link(struct linked_trap *set, struct trap *trap, boolean is_trigger)
+{
+	struct trap_link *link = (struct trap_link *) alloc(sizeof(struct trap_link));
+	struct trap_link **tail = is_trigger ? &set->triggers : &set->effectors;
+
+	(void) memset((genericptr_t)link, 0, sizeof(struct trap_link));
+	link->set = set;
+	link->is_trigger = is_trigger;
+	while (*tail)
+		tail = &(*tail)->next_in_set;
+	*tail = link;
+
+	if (trap) {
+		link->trap = trap;
+		link->next_for_trap = trap->links;
+		trap->links = link;
+	}
+}
+
+void
+add_trigger(struct linked_trap *set, struct trap *trap)
+{
+	add_link(set, trap, TRUE);
+}
+
+/* Makes the trap go off with the linked trap. Doesn't make it a pure effector. */
+void
+add_effector(struct linked_trap *set, struct trap *trap)
+{
+	add_link(set, trap, FALSE);
+}
+
+/* Removes a link from both its trap and its set, and frees it. */
+STATIC_OVL void
+free_link(struct trap_link *link)
+{
+	struct trap_link **prev;
+
+	for (prev = link->is_trigger ? &link->set->triggers : &link->set->effectors; *prev != link; prev = &(*prev)->next_in_set)
+		;
+	*prev = link->next_in_set;
+
+	if (link->trap) {
+		for (prev = &link->trap->links; *prev != link; prev = &(*prev)->next_for_trap)
+			;
+		*prev = link->next_for_trap;
+	}
+	free((genericptr_t)link);
+}
+
+STATIC_OVL void
+free_linked_trap(struct linked_trap *set)
+{
+	struct linked_trap **prev;
+
+	while (set->triggers)
+		free_link(set->triggers);
+	while (set->effectors)
+		free_link(set->effectors);
+
+	for (prev = &linked_traps; *prev != set; prev = &(*prev)->nlink)
+		;
+	*prev = set->nlink;
+	free((genericptr_t)set);
+}
+
+/* Frees the linked trap if nothing can set it off any more. */
+STATIC_OVL void
+free_if_spent(struct linked_trap *set)
+{
+	if (!set->triggers && !set->primed)
+		free_linked_trap(set);
+}
+
+void
+unlink_trap(struct trap *trap)
+{
+	while (trap->links) {
+		struct linked_trap *set = trap->links->set;
+
+		free_link(trap->links);
+		free_if_spent(set);
+	}
+}
+
+boolean
+triggers_linked_trap(struct trap *trap)
+{
+	struct trap_link *link;
+
+	for (link = trap->links; link; link = link->next_for_trap)
+		if (link->is_trigger)
+			return TRUE;
+	return FALSE;
+}
+
+/* Adds the linked traps triggered by trap to primed, for the given PRIMED_BY_* reason. */
+STATIC_OVL void
+prime_triggered_by(struct primed_links *primed, struct trap *trap, int reason)
+{
+	struct trap_link *link;
+	int i;
+
+	for (link = trap->links; link; link = link->next_for_trap) {
+		if (!link->is_trigger)
+			continue;
+		for (i = 0; i < primed->nsets && primed->sets[i].set != link->set; i++)
+			;
+		if (i == primed->nsets) {
+			struct primed_set *sets = (struct primed_set *) alloc((i + 1) * sizeof(struct primed_set));
+
+			if (primed->sets) {
+				(void) memcpy((genericptr_t)sets, (genericptr_t)primed->sets, i * sizeof(struct primed_set));
+				free((genericptr_t)primed->sets);
+			}
+			sets[i].set = link->set;
+			sets[i].reasons = 0;
+			link->set->primed++;
+			primed->sets = sets;
+			primed->nsets++;
+		}
+		primed->sets[i].reasons |= reason;
+	}
+}
+
+/* Notes which linked traps would be set off by trap, and with whole_square, by other traps on its square.
+ * They stay valid until passed to resolve_linked_traps(), which must always follow. */
+void
+prime_linked_traps(struct primed_links *primed, struct trap *trap, boolean whole_square)
+{
+	struct trap *other;
+
+	primed->uz = u.uz;
+	primed->nsets = 0;
+	primed->sets = (struct primed_set *)0;
+
+	prime_triggered_by(primed, trap, PRIMED_BY_TRAP);
+	if (!whole_square)
+		return;
+
+	/* temporary traps that aren't really on the level don't share their square */
+	for (other = ftrap; other && other != trap; other = other->ntrap)
+		;
+	if (!other)
+		return;
+	for (other = ftrap; other; other = other->ntrap)
+		if (other != trap && other->tx == trap->tx && other->ty == trap->ty && !other->pure_effector)
+			prime_triggered_by(primed, other, PRIMED_BY_SQUARE);
+}
+
+/* Sets off the linked traps that were primed for any of the given PRIMED_BY_* reasons, and forgets the rest. */
+void
+resolve_linked_traps(struct primed_links *primed, int reasons)
+{
+	int i;
+
+	/* leaving the level has already freed its linked traps */
+	if (on_level(&primed->uz, &u.uz)) {
+		for (i = 0; i < primed->nsets; i++) {
+			struct linked_trap *set = primed->sets[i].set;
+
+			if (primed->sets[i].reasons & reasons)
+				set_off_linked_trap(set);
+			set->primed--;
+			free_if_spent(set);
+		}
+	}
+	if (primed->sets)
+		free((genericptr_t)primed->sets);
+	primed->sets = (struct primed_set *)0;
+	primed->nsets = 0;
+}
+
+STATIC_OVL void
+set_off_linked_trap(struct linked_trap *set)
+{
+	coord save_bhitpos;
+
+	/* its own effects can set off its triggers */
+	if (set->firing)
+		return;
+
+	save_bhitpos = bhitpos;
+	set->firing = 1;
+	switch (set->type) {
+	case LINK_VOLLEY:
+		fire_shooting_traps(set);
+		break;
+	default:
+		impossible("linked trap of unknown type %d", set->type);
+		break;
+	}
+	set->firing = 0;
+	bhitpos = save_bhitpos;
+}
+
+STATIC_OVL boolean
+can_shoot(struct trap *trap)
+{
+	int x = trap->tx + trap->shotdx, y = trap->ty + trap->shotdy;
+
+	if ((trap->ttyp != ARROW_TRAP && trap->ttyp != DART_TRAP) || !trap->ammo)
+		return FALSE;
+	if (!trap->shotdx && !trap->shotdy)
+		return TRUE;
+	return isok(x, y) && ZAP_POS(levl[x][y].typ) && (!closed_door(x, y) || IS_BARS(x, y));
+}
+
+/* Shoots one projectile from each of the set's arrow and dart traps, all at once. */
+STATIC_OVL void
+fire_shooting_traps(struct linked_trap *set)
+{
+	struct trap_link *link;
+	struct volley_shot *shots;
+	struct trap *shooters;
+	int nshooters = 0, nshots = 0;
+	boolean visible = FALSE, nearby = FALSE;
+
+	for (link = set->effectors; link; link = link->next_in_set) {
+		nshooters++;
+		if (couldsee(link->trap->tx, link->trap->ty))
+			nearby = TRUE;
+	}
+	if (!nshooters)
+		return;
+
+	shots = (struct volley_shot *) alloc(nshooters * sizeof(struct volley_shot));
+	(void) memset((genericptr_t)shots, 0, nshooters * sizeof(struct volley_shot));
+	/* copies, because the volley may destroy the real ones */
+	shooters = (struct trap *) alloc(nshooters * sizeof(struct trap));
+
+	for (link = set->effectors; link; link = link->next_in_set) {
+		struct trap *trap = link->trap;
+		struct volley_shot *shot = &shots[nshots];
+		struct obj *ammo;
+
+		if (!can_shoot(trap))
+			continue;
+
+		ammo = trap->ammo;
+		if (ammo->quan > 1L)
+			ammo = splitobj(ammo, 1L);
+		extract_nobj(ammo, &trap->ammo);
+		ammo->otrap = (struct trap *)0;
+
+		if (cansee(trap->tx, trap->ty)) {
+			seetrap(trap);
+			visible = TRUE;
+		}
+
+		shooters[nshots] = *trap;
+		shooters[nshots].ntrap = (struct trap *)0;
+		shooters[nshots].ammo = (struct obj *)0;
+		shooters[nshots].links = (struct trap_link *)0;
+
+		shot->ammo = ammo;
+		shot->vpointer = (genericptr_t)&shooters[nshots];
+		shot->x = trap->tx;
+		shot->y = trap->ty;
+		shot->dx = trap->shotdx;
+		shot->dy = trap->shotdy;
+		shot->range = (shot->dx || shot->dy) ? SHOOTING_TRAP_RANGE : 0;
+		nshots++;
+	}
+
+	if (nshots) {
+		if (visible) {
+			stop_occupation();
+			if (nshots == 1)
+				pline("%s shoots out!", An(xname(shots[0].ammo)));
+			else
+				pline("A volley of projectiles shoots out!");
+		}
+		(void) projectile_volley((struct monst *)0, shots, nshots, HMON_PROJECTILE|HMON_FIRED|HMON_TRAP, FALSE);
+	}
+	else if (nearby)
+		You_hear("a loud click!");
+
+	free((genericptr_t)shots);
+	free((genericptr_t)shooters);
+}
+
+/* Sets off any pressure plates at x,y, where the boulder now is. */
+void
+boulder_presses_plates(struct obj *boulder, int x, int y)
+{
+	struct trap *trap;
+
+	for (trap = ftrap; trap; trap = trap->ntrap)
+		if (trap->tx == x && trap->ty == y && trap->ttyp == PRESSURE_PLATE && !trap->pure_effector)
+			break;
+	if (!trap)
+		return;
+
+	struct primed_links primed;
+
+	prime_linked_traps(&primed, trap, TRUE);
+	if (cansee(x, y)) {
+		seetrap(trap);
+		pline("A pressure plate clicks beneath %s%s", the(xname(boulder)),
+			primed.nsets ? "!" : ", but nothing happens.");
+	}
+	else if (distu(x, y) <= 8)
+		You_hear("a click.");
+	resolve_linked_traps(&primed, PRIMED_BY_TRAP|PRIMED_BY_SQUARE);
+}
+
+STATIC_OVL void
+save_links(int fd, struct trap_link *links)
+{
+	struct trap_link *link;
+	int nlinks = 0;
+
+	for (link = links; link; link = link->next_in_set)
+		nlinks++;
+	bwrite(fd, (genericptr_t)&nlinks, sizeof(nlinks));
+
+	for (link = links; link; link = link->next_in_set) {
+		struct trap *trap;
+		int position = 0;
+
+		for (trap = ftrap; trap && trap != link->trap; trap = trap->ntrap)
+			position++;
+		bwrite(fd, (genericptr_t)&position, sizeof(position));
+	}
+}
+
+/* Saves and/or frees the level's linked traps. Must come before the level's traps are saved or freed. */
+void
+save_linked_traps(int fd, int mode)
+{
+	struct linked_trap *set;
+
+	if (perform_bwrite(mode)) {
+		int nsets = 0;
+
+		for (set = linked_traps; set; set = set->nlink)
+			nsets++;
+		bwrite(fd, (genericptr_t)&nsets, sizeof(nsets));
+
+		for (set = linked_traps; set; set = set->nlink) {
+			bwrite(fd, (genericptr_t)&set->type, sizeof(set->type));
+			save_links(fd, set->triggers);
+			save_links(fd, set->effectors);
+		}
+	}
+	if (release_data(mode)) {
+		while (linked_traps)
+			free_linked_trap(linked_traps);
+	}
+}
+
+STATIC_OVL void
+rest_links(int fd, struct linked_trap *set, boolean is_trigger)
+{
+	struct trap_link *link;
+	int nlinks, i;
+
+	mread(fd, (genericptr_t)&nlinks, sizeof(nlinks));
+	for (i = 0; i < nlinks; i++)
+		add_link(set, (struct trap *)0, is_trigger);
+	for (link = is_trigger ? set->triggers : set->effectors; link; link = link->next_in_set)
+		mread(fd, (genericptr_t)&link->position, sizeof(link->position));
+}
+
+/* Restores the level's linked traps, except for which traps are in them.
+ * relink_linked_traps() must be called once the level's traps have been restored. */
+void
+rest_linked_traps(int fd)
+{
+	int nsets, i;
+
+	linked_traps = (struct linked_trap *)0;
+	mread(fd, (genericptr_t)&nsets, sizeof(nsets));
+	for (i = 0; i < nsets; i++) {
+		struct linked_trap *set = make_linked_trap(0);
+
+		mread(fd, (genericptr_t)&set->type, sizeof(set->type));
+		rest_links(fd, set, TRUE);
+		rest_links(fd, set, FALSE);
+	}
+}
+
+STATIC_OVL void
+relink_traps(struct trap_link *links, int ntraps)
+{
+	struct trap_link *link, *next;
+
+	for (link = links; link; link = next) {
+		struct trap *trap = ftrap;
+		int i;
+
+		next = link->next_in_set;
+		/* restoring the level's traps reversed their order */
+		for (i = ntraps - 1 - link->position; trap && i > 0; i--)
+			trap = trap->ntrap;
+		if (!trap || i < 0) {
+			impossible("linked trap is missing trap %d of %d", link->position, ntraps);
+			free_link(link);
+			continue;
+		}
+		link->trap = trap;
+		link->next_for_trap = trap->links;
+		trap->links = link;
+	}
+}
+
+/* Reconnects restored linked traps to the level's restored traps. */
+void
+relink_linked_traps(void)
+{
+	struct linked_trap *set, *next;
+	struct trap *trap;
+	int ntraps = 0;
+
+	for (trap = ftrap; trap; trap = trap->ntrap)
+		ntraps++;
+
+	for (set = linked_traps; set; set = next) {
+		next = set->nlink;
+		relink_traps(set->triggers, ntraps);
+		relink_traps(set->effectors, ntraps);
+		free_if_spent(set);
+	}
+}

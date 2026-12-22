@@ -92,6 +92,8 @@ moverock()
     register struct obj *otmp;
     register struct trap *ttmp;
     register struct monst *mtmp;
+    struct primed_links primed;
+    int reasons;
 
     sx = u.ux + u.dx,  sy = u.uy + u.dy;	/* boulder starting position */
     while ((otmp = boulder_at(sx, sy)) != 0) {
@@ -169,10 +171,12 @@ moverock()
 			pline("KAABLAMM!!!  %s %s land mine.",
 			      Tobjnam(otmp, "trigger"),
 			      ttmp->madeby_u ? "your" : "a");
+			prime_linked_traps(&primed, ttmp, FALSE);
 			blow_up_landmine(ttmp);
 			/* if the boulder remains, it should fill the pit */
 			fill_pit(u.ux, u.uy);
 			if (cansee(rx,ry)) newsym(rx,ry);
+			resolve_linked_traps(&primed, PRIMED_BY_TRAP);
 			continue;
 		    }
 		    break;
@@ -201,6 +205,8 @@ moverock()
 			  otense(otmp, "plug"),
 			  (ttmp->ttyp == TRAPDOOR) ? "trap door" : "hole",
 			  surface(rx, ry));
+		    prime_linked_traps(&primed, ttmp, FALSE);
+		    reasons = (ttmp->ttyp == TRAPDOOR) ? PRIMED_BY_TRAP : 0;
 		    deltrap(ttmp);
 			if(otmp->otyp == MASS_OF_STUFF){
 				place_object(otmp, rx, ry);
@@ -220,6 +226,7 @@ moverock()
 			}
 		    if(otmp) delobj(otmp);
 		    if (cansee(rx,ry)) newsym(rx,ry);
+		    resolve_linked_traps(&primed, reasons);
 		    continue;
 		case LEVEL_TELEP:
 		case TELEP_TRAP:
@@ -231,14 +238,17 @@ moverock()
 #endif
 		    You("push %s and suddenly it disappears!",
 			the(xname(otmp)));
+		    prime_linked_traps(&primed, ttmp, FALSE);
 		    if (ttmp->ttyp == TELEP_TRAP)
 			rloco(otmp);
 		    else {
 			int newlev = random_teleport_level();
 			d_level dest;
 
-			if (newlev == depth(&u.uz) || In_endgame(&u.uz))
+			if (newlev == depth(&u.uz) || In_endgame(&u.uz)) {
+			    resolve_linked_traps(&primed, PRIMED_BY_TRAP);
 			    continue;
+			}
 			obj_extract_self(otmp);
 			add_to_migration(otmp);
 			get_level(&dest, newlev);
@@ -247,6 +257,7 @@ moverock()
 			otmp->owornmask = (long)MIGR_RANDOM;
 		    }
 		    seetrap(ttmp);
+		    resolve_linked_traps(&primed, PRIMED_BY_TRAP);
 		    continue;
 		}
 	    if (closed_door(rx, ry))
@@ -296,6 +307,7 @@ moverock()
 	    } else {
 		newsym(sx, sy);
 	    }
+	    boulder_presses_plates(otmp, rx, ry);
 	} else {
 	nopushmsg:
 #ifdef STEED

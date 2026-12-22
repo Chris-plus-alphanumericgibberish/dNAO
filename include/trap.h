@@ -38,6 +38,46 @@ struct trap {
 	struct trap_link *links;
 };
 
+/* one trap's membership in one linked trap */
+struct trap_link {
+	struct trap_link *next_for_trap;
+	struct trap_link *next_in_set;
+	struct trap *trap;
+	struct linked_trap *set;
+	boolean is_trigger;
+	int position;		/* trap's place in the saved chain; only used while restoring */
+};
+
+/* a set of traps where any trigger going off sets off all of the effectors */
+struct linked_trap {
+	struct linked_trap *nlink;
+	int type;
+	struct trap_link *triggers;
+	struct trap_link *effectors;
+	int primed;		/* number of traps that may be about to set this off */
+	Bitfield(firing,1);
+};
+
+/* linked trap types */
+#define LINK_VOLLEY	1	/* arrow and dart traps all shoot at once */
+
+/* linked traps that a trap may be about to set off */
+struct primed_links {
+	d_level uz;
+	int nsets;
+	struct primed_set {
+		struct linked_trap *set;
+		int reasons;
+	} *sets;
+};
+#define PRIMED_BY_TRAP		0x1	/* triggered by the trap itself */
+#define PRIMED_BY_SQUARE	0x2	/* triggered by another trap on its square */
+
+/* outcomes of encountering a trap */
+#define TRAP_ESCAPED		0
+#define TRAP_NOT_SET_OFF	1	/* e.g. flew over it */
+#define TRAP_SET_OFF		2
+
 extern struct trap *ftrap;
 #define newtrap()	(struct trap *) alloc(sizeof(struct trap))
 #define dealloc_trap(trap) free((genericptr_t) (trap))

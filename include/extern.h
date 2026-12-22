@@ -1472,6 +1472,20 @@ E int FDECL(candle_light_range, (struct obj *));
 E int NDECL(wiz_light_sources);
 #endif
 
+/* ### linktrap.c ### */
+
+E struct linked_trap *FDECL(make_linked_trap, (int));
+E void FDECL(add_trigger, (struct linked_trap *, struct trap *));
+E void FDECL(add_effector, (struct linked_trap *, struct trap *));
+E void FDECL(unlink_trap, (struct trap *));
+E boolean FDECL(triggers_linked_trap, (struct trap *));
+E void FDECL(prime_linked_traps, (struct primed_links *, struct trap *, boolean));
+E void FDECL(resolve_linked_traps, (struct primed_links *, int));
+E void FDECL(boulder_presses_plates, (struct obj *, int, int));
+E void FDECL(save_linked_traps, (int, int));
+E void FDECL(rest_linked_traps, (int));
+E void NDECL(relink_linked_traps);
+
 /* ### lock.c ### */
 
 #ifdef USE_TRAMPOLI
@@ -3440,6 +3454,7 @@ E boolean FDECL(chest_trap, (struct obj *,int,BOOLEAN_P));
 E void FDECL(deltrap, (struct trap *));
 E boolean FDECL(delfloortrap, (struct trap *));
 E struct trap *FDECL(t_at, (int,int));
+E struct trap *FDECL(triggerable_trap_at, (int,int));
 E void FDECL(b_trapped, (const char *,int));
 E boolean NDECL(unconscious);
 E boolean FDECL(lava_effects, (boolean));

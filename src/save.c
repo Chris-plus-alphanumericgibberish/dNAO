@@ -605,6 +605,7 @@ int mode;
  skip_lots:
 	savemonchn(fd, fmon, mode);
 	save_worm(fd, mode);	/* save worm information */
+	save_linked_traps(fd, mode);
 	savetrapchn(fd, ftrap, mode);
 	saveobjchn(fd, fobj, mode);
 	saveobjchn(fd, level.buriedobjlist, mode);
@@ -1126,6 +1127,7 @@ freedynamicdata()
 	/* level-specific data */
 	freemonchn(fmon);
 	free_worm();		/* release worm segment information */
+	save_linked_traps(0, FREE_SAVE);
 	freetrapchn(ftrap);
 	freeobjchn(fobj);
 	freeobjchn(level.buriedobjlist);

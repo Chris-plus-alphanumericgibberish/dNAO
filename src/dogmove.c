@@ -1453,7 +1453,7 @@ pet_goal(struct monst *mtmp, struct edog *edog, int after, int udist, int whappr
 STATIC_OVL boolean
 undesirable_disp(struct monst *mtmp, xchar x, xchar y)
 {
-	struct trap *trap = t_at(x, y);
+	struct trap *trap = triggerable_trap_at(x, y);
 
 	if (trap && trap->tseen && rn2(40) && !grace_escapes_trap(mtmp, trap))
 		return TRUE;
@@ -1731,7 +1731,7 @@ register int after;	/* this is extra fast monster movement */
 		     */
 		    struct trap *trap;
 
-		    if ((info[i] & ALLOW_TRAPS) && (trap = t_at(nx,ny))) {
+		    if ((info[i] & ALLOW_TRAPS) && (trap = triggerable_trap_at(nx,ny))) {
 			if (mtmp->mleashed) {
 			    if (flags.soundok) whimper(mtmp);
 			} else

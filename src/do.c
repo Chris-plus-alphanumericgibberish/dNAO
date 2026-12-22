@@ -205,6 +205,10 @@ const char *verb;
 				    "fills a pit");
 			}
 		}
+		struct primed_links primed;
+		int reasons = (t->ttyp == TRAPDOOR) ? PRIMED_BY_TRAP : 0;
+
+		prime_linked_traps(&primed, t, FALSE);
 		deltrap(t);
 		if(obj->otyp == MASS_OF_STUFF){
 			place_object(obj, x, y);
@@ -224,6 +228,7 @@ const char *verb;
 		}
 		if(obj) obfree(obj, (struct obj *)0);
 		newsym(x,y);
+		resolve_linked_traps(&primed, reasons);
 		return TRUE;
 	} else if (is_lava(x, y)) {
 		return lava_damage(obj, x, y);

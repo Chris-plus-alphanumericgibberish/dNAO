@@ -7,9 +7,12 @@
 
 STATIC_DCL void NDECL(test_readobjnam);
 STATIC_DCL void NDECL(test_levelgen);
+STATIC_DCL struct trap *FDECL(place_test_shooting_trap, (int, int, int));
+STATIC_DCL void NDECL(test_linked_traps);
 
 #define TEST_READOBJNAM 1
 #define TEST_LEVELGEN 2
+#define TEST_LINKED_TRAPS 3
 
 int
 wiz_testmenu()
@@ -41,6 +44,13 @@ wiz_testmenu()
 		incntlet, 0, ATR_NONE, buf,
 		MENU_UNSELECTED);
 	incntlet++;
+
+	Sprintf(buf, "Place linked arrow traps around you");
+	any.a_int = TEST_LINKED_TRAPS;	/* must be non-zero */
+	add_menu(tmpwin, NO_GLYPH, &any,
+		incntlet, 0, ATR_NONE, buf,
+		MENU_UNSELECTED);
+	incntlet++;
 	
 	end_menu(tmpwin, "Select test to run:");
 
@@ -55,6 +65,9 @@ wiz_testmenu()
 				break;
 			case TEST_LEVELGEN:
 				test_levelgen();
+				break;
+			case TEST_LINKED_TRAPS:
+				test_linked_traps();
 				break;
 		}
 		free(selected);
@@ -208,4 +221,62 @@ breakout:
 
 	if(!breakout)
 		goto_level(&curlevel, FALSE, FALSE, FALSE);
+}
+
+/* Puts a shooting trap in the first wall in direction dx along row y, facing back towards you. */
+STATIC_OVL struct trap *
+place_test_shooting_trap(int y, int dx, int ttyp)
+{
+	struct trap *trap;
+	int x = u.ux;
+
+	while (isok(x, y) && ZAP_POS(levl[x][y].typ) && !closed_door(x, y))
+		x += dx;
+	if (x == u.ux || !isok(x, y) || !IS_ROCK(levl[x][y].typ) || t_at(x, y))
+		return (struct trap *)0;
+
+	trap = maketrap(x, y, ttyp);
+	trap->pure_effector = 1;
+	trap->shotdx = -dx;
+	return trap;
+}
+
+/* Surrounds you with pressure plates linked to shooting traps in the walls to either side. Plates on each
+ * side set off that side's traps, and the middle east trap is shared by both. */
+STATIC_OVL void
+test_linked_traps(void)
+{
+	struct linked_trap *west = make_linked_trap(LINK_VOLLEY);
+	struct linked_trap *east = make_linked_trap(LINK_VOLLEY);
+	struct trap *trap;
+	int dx, dy, x, y, nplates = 0, nshooters = 0;
+
+	for (dy = -1; dy <= 1; dy++) {
+		if ((trap = place_test_shooting_trap(u.uy + dy, -1, ARROW_TRAP)) != 0) {
+			add_effector(west, trap);
+			nshooters++;
+		}
+		if ((trap = place_test_shooting_trap(u.uy + dy, 1, DART_TRAP)) != 0) {
+			add_effector(east, trap);
+			if (!dy)
+				add_effector(west, trap);
+			nshooters++;
+		}
+	}
+
+	for (dx = -6; dx <= 6; dx++) {
+		for (dy = -1; dy <= 1; dy++) {
+			x = u.ux + dx;
+			y = u.uy + dy;
+			if (!dx || !((dx + dy) & 1) || !isok(x, y) || !couldsee(x, y))
+				continue;
+			if (!SPACE_POS(levl[x][y].typ) || IS_FURNITURE(levl[x][y].typ) || t_at(x, y))
+				continue;
+			trap = maketrap(x, y, PRESSURE_PLATE);
+			seetrap(trap);
+			add_trigger(dx < 0 ? west : east, trap);
+			nplates++;
+		}
+	}
+	pline("Placed %d pressure plates and %d shooting traps.", nplates, nshooters);
 }
