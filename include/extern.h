@@ -2184,6 +2184,8 @@ E void FDECL(Delay, (int));
 
 /* ### mthrowu.c ### */
 
+E boolean FDECL(ranged_conflicted, (struct monst *));
+E boolean FDECL(avoids_friendly_fire, (struct monst *, boolean));
 E int FDECL(set_bypassDR, (int));
 E int FDECL(set_destroy_thrown, (int));
 //E int FDECL(thitu, (int,int,struct obj *,const char *,BOOLEAN_P));
@@ -2770,6 +2772,7 @@ E void NDECL(clearpriests);
 
 E void FDECL(interrupt_multishot, (struct obj *, struct obj *));
 E int FDECL(projectile, (struct monst *, struct obj *, void *, int, int, int, int, int, int, int, boolean, boolean, boolean));
+E int FDECL(projectile_volley, (struct monst *, struct volley_shot *, int, int, boolean));
 E struct obj * FDECL(mk_conjured_arrows, (struct obj *));
 E void FDECL(do_digging_impact, (struct monst *, struct obj *, int, int));
 E void FDECL(hitfloor2, (struct monst *, struct obj **, struct obj *, boolean, boolean));

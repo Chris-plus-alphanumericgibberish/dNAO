@@ -2188,6 +2188,7 @@ register struct monst *mtmp;
 			if (!propellor) propellor = (oselect(mtmp, SNIPER_RIFLE, W_WEP, marilith));
 			if (!propellor) propellor = (oselect(mtmp, RIFLE, W_WEP, marilith));
 			if (!propellor) propellor = (oselect(mtmp, PISTOL, W_WEP, marilith));
+			if (!propellor) propellor = (oselect(mtmp, DUCK_S_FOOT_PISTOL, W_WEP, marilith));
 			if (!propellor) propellor = (oselect(mtmp, FLINTLOCK, W_WEP, marilith));
 		  } else if ((objects[rwep[i]].w_ammotyp) == WP_SHELL) {
 			propellor = (oselect(mtmp, BFG, W_WEP, marilith));

@@ -469,6 +469,16 @@ E NEARDATA schar tbx, tby;		/* set in mthrowu.c */
 
 E NEARDATA struct multishot { int n, i; short o; boolean s; struct obj * x;} m_shot;
 
+/* one projectile of a volley */
+struct volley_shot {
+	struct obj * ammo;	/* what to fire one of; shots may share a stack that has at least one for each */
+	void * vpointer;	/* launcher or trap; type based on hmoncode */
+	int x, y;			/* where it starts; doesn't hit this location unless range is 0 */
+	int dx, dy, dz;
+	int range;
+	boolean impaired;	/* misfired, or the shooter is confused/stunned/etc */
+};
+
 E NEARDATA struct dig_info {		/* apply.c, hack.c */
 	int	effort;
 	d_level level;

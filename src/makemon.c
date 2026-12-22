@@ -10168,7 +10168,7 @@ int mmflags;
 						otmp->spe = 0+rn2(4);
 						MAYBE_MERC(otmp)
 						(void) mpickobj(mtmp, otmp);
-						otmp = mksobj(FLINTLOCK, mkobjflags|MKOBJ_ARTIF);
+						otmp = mksobj(!rn2(20) ? DUCK_S_FOOT_PISTOL : FLINTLOCK, mkobjflags|MKOBJ_ARTIF);
 						otmp->spe = 0+rn2(4);
 						(void) mpickobj(mtmp, otmp);
 						otmp = mksobj(JACKET, mkobjflags|MKOBJ_ARTIF);
@@ -11278,7 +11278,7 @@ int mmflags;
 					otmp->oeroded2 = 1;
 				(void) mpickobj(mtmp, otmp);
 				
-				otmp = rn2(2) ? mksobj(FLINTLOCK, mkobjflags|MKOBJ_NOINIT) : mksobj(KNIFE, mkobjflags|MKOBJ_NOINIT);
+				otmp = rn2(2) ? mksobj(!rn2(200) ? DUCK_S_FOOT_PISTOL : FLINTLOCK, mkobjflags|MKOBJ_NOINIT) : mksobj(KNIFE, mkobjflags|MKOBJ_NOINIT);
 				// curse(otmp);
 				if(otmp && is_rustprone(otmp))
 					otmp->oeroded = 1;
@@ -11318,7 +11318,7 @@ int mmflags;
 				otmp->oeroded = 1;
 				(void) mpickobj(mtmp, otmp);
 				
-				otmp = mksobj(FLINTLOCK, mkobjflags|MKOBJ_NOINIT);
+				otmp = mksobj(!rn2(99) ? DUCK_S_FOOT_PISTOL : FLINTLOCK, mkobjflags|MKOBJ_NOINIT);
 				curse(otmp);
 				(void) mpickobj(mtmp, otmp);
 				

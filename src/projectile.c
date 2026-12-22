@@ -13,6 +13,7 @@ struct projectile_flight {
 	struct monst * mdef;		/* creature at the last position processed; may be null */
 	int initx, inity;			/* where it was launched from */
 	coord pos;					/* current position */
+	coord drawn_at;				/* where it was last drawn, if is_drawn */
 	int dx, dy;
 	int range;					/* remaining range */
 	int initrange;				/* starting range; adjusted when reflected */
@@ -24,6 +25,8 @@ struct projectile_flight {
 	Bitfield(returning, 1);		/* should magically return to magr */
 	Bitfield(is_wheel, 1);		/* is a spinning breaking wheel */
 	Bitfield(firstmove, 1);		/* hasn't left its launch position yet */
+	Bitfield(in_flight, 1);		/* still needs stepping (volleys only) */
+	Bitfield(is_drawn, 1);		/* is on the screen (volleys only) */
 	Bitfield(u_was_twoweap, 1);	/* you were two-weaponing just before it was fired */
 	Bitfield(u_was_swallowed, 1);	/* you were swallowed just before it was fired */
 };
@@ -31,11 +34,17 @@ struct projectile_flight {
 STATIC_DCL boolean FDECL(begin_projectile_flight, (struct projectile_flight *, struct monst *, struct obj *, void *, int, int, int, int, int, int, int, boolean, boolean));
 STATIC_DCL boolean FDECL(step_projectile_flight, (struct projectile_flight *));
 STATIC_DCL void FDECL(finish_projectile_flight, (struct projectile_flight *));
+STATIC_DCL void FDECL(disown_if_shooter_dead, (struct projectile_flight *));
+STATIC_DCL void FDECL(erase_volley_shot, (struct projectile_flight *));
+STATIC_DCL void FDECL(draw_volley, (struct projectile_flight *, int));
 STATIC_DCL void FDECL(do_digging_projectile, (struct monst *, struct obj *, int, int));
 STATIC_DCL void FDECL(destroy_projectile, (struct monst *, struct obj *));
 STATIC_DCL void FDECL(end_projectile, (struct projectile_flight *));
 STATIC_DCL void FDECL(projectile_hits_floor, (struct projectile_flight *));
 STATIC_DCL int FDECL(projectile_attack, (struct projectile_flight *));
+STATIC_DCL void FDECL(spread_direction, (int, int *, int *));
+STATIC_DCL int FDECL(shoot_spread, (struct monst *, struct obj *, struct obj *, int, int, int, int, boolean));
+STATIC_DCL boolean FDECL(spread_endangers_friends, (struct monst *, int, int));
 STATIC_DCL void FDECL(quest_art_swap, (struct obj **, struct monst *));
 STATIC_DCL void FDECL(sho_obj_return, (struct obj *, int, int));
 STATIC_DCL void FDECL(return_thrownobj, (struct projectile_flight *));
@@ -401,11 +410,27 @@ begin_projectile_flight(
 	return TRUE;
 }
 
+/* Clears the projectile's shooter and launcher if the shooter has died. */
+STATIC_OVL void
+disown_if_shooter_dead(struct projectile_flight * pf)
+{
+	if (!pf->magr || !DEADMONSTER(pf->magr))
+		return;
+
+	pf->magr = (struct monst *)0;
+	if (pf->launcher) {
+		pf->launcher = (struct obj *)0;
+		pf->vpointer = (void *)0;
+	}
+}
+
 /* Processes a projectile at its current position, then moves it one square if nothing stopped it.
  * Returns TRUE if it is still in flight. */
 STATIC_OVL boolean
 step_projectile_flight(struct projectile_flight * pf)
 {
+	disown_if_shooter_dead(pf);
+
 	struct monst * magr = pf->magr;
 	struct obj * launcher = pf->launcher;
 	struct trap * trap = pf->trap;
@@ -627,6 +652,8 @@ flight_over:
 STATIC_OVL void
 finish_projectile_flight(struct projectile_flight * pf)
 {
+	disown_if_shooter_dead(pf);
+
 	struct monst * magr = pf->magr;
 	boolean youagr = (magr && magr == &youmonst);
 
@@ -734,6 +761,103 @@ projectile(
 
 	finish_projectile_flight(&pf);
 	return pf.result;
+}
+
+/* Removes a volley's projectile from the screen, if it is there. */
+STATIC_OVL void
+erase_volley_shot(struct projectile_flight * pf)
+{
+	if (!pf->is_drawn)
+		return;
+	pf->is_drawn = FALSE;
+	newsym(pf->drawn_at.x, pf->drawn_at.y);
+}
+
+/* Redraws all of a volley's projectiles that are in flight, and pauses if you can see any of them. */
+STATIC_OVL void
+draw_volley(struct projectile_flight * flights, int nshots)
+{
+	boolean any_drawn = FALSE;
+	int i;
+
+	/* erase them all first, so that none erases another's new position */
+	for (i = 0; i < nshots; i++)
+		erase_volley_shot(&flights[i]);
+
+	for (i = 0; i < nshots; i++) {
+		struct projectile_flight * pf = &flights[i];
+
+		if (!pf->in_flight || !isok(pf->pos.x, pf->pos.y) || !cansee(pf->pos.x, pf->pos.y))
+			continue;
+		pf->thrownobj->dknown = 1;
+		show_glyph(pf->pos.x, pf->pos.y, obj_to_glyph(pf->thrownobj));
+		pf->drawn_at = pf->pos;
+		pf->is_drawn = TRUE;
+		any_drawn = TRUE;
+	}
+	if (any_drawn) {
+		flush_screen(0);
+		delay_output();
+	}
+}
+
+/* Fires several projectiles simultaneously. Returns the combined MM_* flags of everything they hit. */
+int
+projectile_volley(
+	struct monst * magr,			/* Creature responsible for the volley. Can be non-existant. */
+	struct volley_shot * shots,
+	int nshots,
+	int hmoncode,					/* what kind of pointer is each shot's vpointer, and what is it doing? (hack.h) */
+	boolean forcedestroy			/* TRUE if projectiles should be forced to be destroyed at the end */
+)
+{
+	struct projectile_flight * flights;
+	short save_shot_otyp = m_shot.o;
+	int nflying = 0;
+	int result = MM_MISS;
+	int i;
+
+	if (nshots < 1)
+		return MM_MISS;
+
+	/* suppress "the 2nd arrow" in messages */
+	m_shot.o = STRANGE_OBJECT;
+
+	flights = (struct projectile_flight *) alloc(nshots * sizeof(struct projectile_flight));
+	(void) memset((genericptr_t)flights, 0, nshots * sizeof(struct projectile_flight));
+
+	for (i = 0; i < nshots; i++) {
+		struct volley_shot * shot = &shots[i];
+		boolean in_flight = begin_projectile_flight(&flights[i], magr, shot->ammo, shot->vpointer, hmoncode,
+			shot->x, shot->y, shot->dx, shot->dy, shot->dz, shot->range, forcedestroy, shot->impaired);
+
+		flights[i].in_flight = in_flight;
+		if (in_flight)
+			nflying++;
+		else
+			result |= flights[i].result;
+	}
+
+	while (nflying > 0) {
+		for (i = 0; i < nshots; i++) {
+			struct projectile_flight * pf = &flights[i];
+
+			if (!pf->in_flight)
+				continue;
+			pf->in_flight = step_projectile_flight(pf);
+			result |= (pf->result & ~MM_REFLECT);
+			if (pf->in_flight)
+				continue;
+			nflying--;
+			erase_volley_shot(pf);
+			finish_projectile_flight(pf);
+		}
+		draw_volley(flights, nshots);
+	}
+
+	free((genericptr_t)flights);
+	m_shot.o = save_shot_otyp;
+	return result;
 }
 
 /*
@@ -2931,6 +3055,79 @@ struct obj * blaster;
 }
 
 
+#define SPREAD_BARRELS 3
+#define shoots_spread(launcher) ((launcher) && (launcher)->otyp == DUCK_S_FOOT_PISTOL)
+
+/* Rotates the direction of fire to that of the given barrel: 0 is straight ahead, 1 and 2 are 45 degrees to either side. */
+STATIC_OVL void
+spread_direction(int barrel, int * dx, int * dy)
+{
+	int odx = *dx, ody = *dy;
+
+	if (barrel == 1) {
+		*dx = sgn(odx + ody);
+		*dy = sgn(ody - odx);
+	}
+	else if (barrel == 2) {
+		*dx = sgn(odx - ody);
+		*dy = sgn(odx + ody);
+	}
+}
+
+/* Fires all of launcher's barrels at once, or as many as there is ammo for. Returns MM_* flags. */
+STATIC_OVL int
+shoot_spread(struct monst * magr, struct obj * ammo, struct obj * launcher, int dx, int dy, int dz, int range, boolean forcedestroy)
+{
+	struct volley_shot shots[SPREAD_BARRELS];
+	int nshots = (int) min((long) SPREAD_BARRELS, ammo->quan);
+	int i;
+
+	for (i = 0; i < nshots; i++) {
+		struct volley_shot * shot = &shots[i];
+
+		shot->ammo = ammo;
+		shot->vpointer = (void *) launcher;
+		shot->x = x(magr);
+		shot->y = y(magr);
+		shot->dx = dx;
+		shot->dy = dy;
+		shot->dz = dz;
+		shot->range = range;
+		spread_direction(i, &shot->dx, &shot->dy);
+		shot->impaired = misthrow(magr, ammo, launcher, TRUE, &shot->dx, &shot->dy, &shot->dz);
+	}
+	return projectile_volley(magr, shots, nshots, HMON_PROJECTILE|HMON_FIRED, forcedestroy);
+}
+
+/* Returns TRUE if the first creature in line with either side barrel is you, your pet, or (if magr isn't tame) a peaceful. */
+STATIC_OVL boolean
+spread_endangers_friends(struct monst * magr, int dx, int dy)
+{
+	int barrel, dist;
+
+	for (barrel = 1; barrel < SPREAD_BARRELS; barrel++) {
+		int sdx = dx, sdy = dy;
+		int x = x(magr), y = y(magr);
+
+		spread_direction(barrel, &sdx, &sdy);
+		for (dist = 0; dist < BOLT_LIM; dist++) {
+			struct monst * mtmp;
+
+			x += sdx;
+			y += sdy;
+			if (!isok(x, y) || !ZAP_POS(levl[x][y].typ) || closed_door(x, y))
+				break;
+			mtmp = creature_at(x, y);
+			if (mtmp) {
+				if (mtmp == &youmonst || mtmp->mtame || (mtmp->mpeaceful && !magr->mtame))
+					return TRUE;
+				break;
+			}
+		}
+	}
+	return FALSE;
+}
+
 /* 
  * uthrow()
  * 
@@ -3024,6 +3221,11 @@ uthrow(struct obj *ammo, struct obj *launcher, int shotlimit, boolean forcedestr
 
 	/* get multishot calculation */
 	multishot = calc_multishot(&youmonst, ammo, launcher, shotlimit);
+	int nfired = multishot;	/* total projectiles, not trigger pulls */
+	if (shoots_spread(launcher)) {
+		multishot = (int) min((long) multishot, (ammo->quan + SPREAD_BARRELS - 1) / SPREAD_BARRELS);
+		nfired = (int) min((long) multishot * SPREAD_BARRELS, ammo->quan);
+	}
 
 	m_shot.s = (launcher) ? TRUE : FALSE;
 	m_shot.o = ammo->otyp;
@@ -3047,13 +3249,13 @@ uthrow(struct obj *ammo, struct obj *launcher, int shotlimit, boolean forcedestr
 				(multishot == 1) ? "Octahedron" : "Octahedra");
 		}
 	}
-	else if (multishot > 1 || shotlimit > 0) {
+	else if (nfired > 1 || shotlimit > 0) {
 		/* "You shoot N arrows." or "You throw N daggers." */
 		if (ammo->quan > 1) {
 			You("%s %d %s.",
 				m_shot.s ? "shoot" : "throw",
-				multishot,	/* (might be 1 if player gave shotlimit) */
-				(multishot == 1) ? singular(ammo, xname) : xname(ammo));
+				nfired,	/* (might be 1 if player gave shotlimit) */
+				(nfired == 1) ? singular(ammo, xname) : xname(ammo));
 		}
 		else if (multishot > 1 || shotlimit > 0) {
 			You("%s %s %d time%s.",
@@ -3065,7 +3267,7 @@ uthrow(struct obj *ammo, struct obj *launcher, int shotlimit, boolean forcedestr
 	}
 	if(launcher && is_firearm(launcher)){
 		/* bang! */
-		wake_nearto_noisy(u.ux, u.uy, (multishot+1)*2);
+		wake_nearto_noisy(u.ux, u.uy, (nfired+1)*2);
 	}
 
 	/* get range calculation */
@@ -3074,11 +3276,16 @@ uthrow(struct obj *ammo, struct obj *launcher, int shotlimit, boolean forcedestr
 
 	/* call projectile() to shoot n times */
 	for (m_shot.i = 1; m_shot.x && m_shot.i <= m_shot.n; m_shot.i++) {
-		int dx = u.dx, dy = u.dy, dz = u.dz;
-		boolean impaired = misthrow(&youmonst, m_shot.x, launcher, m_shot.s, &dx, &dy, &dz);
 		/* note: we actually don't care if the projectile hit anything */
-		(void)projectile(&youmonst, m_shot.x, launcher, HMON_PROJECTILE|(m_shot.s ? HMON_PROJECTILE|HMON_FIRED : 0),
-			u.ux, u.uy, dx, dy, dz, range, forcedestroy, TRUE, impaired);
+		if (shoots_spread(launcher)) {
+			(void)shoot_spread(&youmonst, m_shot.x, launcher, u.dx, u.dy, u.dz, range, forcedestroy);
+		}
+		else {
+			int dx = u.dx, dy = u.dy, dz = u.dz;
+			boolean impaired = misthrow(&youmonst, m_shot.x, launcher, m_shot.s, &dx, &dy, &dz);
+			(void)projectile(&youmonst, m_shot.x, launcher, HMON_PROJECTILE|(m_shot.s ? HMON_PROJECTILE|HMON_FIRED : 0),
+				u.ux, u.uy, dx, dy, dz, range, forcedestroy, TRUE, impaired);
+		}
 		if (Weightless || Levitation)
 			hurtle(-u.dx, -u.dy, hurtle_dist, TRUE, TRUE);
 	}
@@ -3997,6 +4204,10 @@ int tary;
 				}
 			}
 			else if (ammo_and_launcher(thrownobj, launcher)) {
+				if (shoots_spread(launcher) && avoids_friendly_fire(magr, ranged_conflicted(magr))
+					&& spread_endangers_friends(magr, sgn(tarx - x), sgn(tary - y))
+				)
+					continue;
 				/* simply fire from the launcher */
 				result |= mthrow(magr, thrownobj, launcher, tarx, tary, FALSE);
 			}
@@ -4037,6 +4248,11 @@ boolean forcedestroy;
 
 	/* get multishot calculation */
 	multishot = calc_multishot(magr, ammo, launcher, 999);
+	int nfired = multishot;	/* total projectiles, not trigger pulls */
+	if (shoots_spread(launcher)) {
+		multishot = (int) min((long) multishot, (ammo->quan + SPREAD_BARRELS - 1) / SPREAD_BARRELS);
+		nfired = (int) min((long) multishot * SPREAD_BARRELS, ammo->quan);
+	}
 
 	m_shot.s = (launcher) ? TRUE : FALSE;
 	m_shot.o = ammo->otyp;
@@ -4048,10 +4264,10 @@ boolean forcedestroy;
 		char onmbuf[BUFSZ];
 		const char * onm;
 
-		if (multishot > 1) {
-			/* "N arrows"; multishot > 1 implies otmp->quan > 1, so
+		if (nfired > 1) {
+			/* "N arrows"; nfired > 1 implies otmp->quan > 1, so
 			xname()'s result will already be pluralized */
-			Sprintf(onmbuf, "%d %s", multishot, xname(ammo));
+			Sprintf(onmbuf, "%d %s", nfired, xname(ammo));
 			onm = onmbuf;
 		}
 		else {
@@ -4076,6 +4292,10 @@ boolean forcedestroy;
 		/* a shooter killed by an earlier shot (whose inventory has been dropped) stops firing */
 		if (DEADMONSTER(magr))
 			break;
+		if (shoots_spread(launcher)) {
+			result = shoot_spread(magr, m_shot.x, launcher, dx, dy, dz, range, forcedestroy);
+			continue;
+		}
 		boolean impaired = misthrow(magr, m_shot.x, launcher, m_shot.s, &dx, &dy, &dz);
 		/* note: we actually don't care if the projectile hit anything */
 		result = projectile(magr, m_shot.x, launcher, HMON_PROJECTILE|(m_shot.s ? HMON_PROJECTILE|HMON_FIRED : 0),

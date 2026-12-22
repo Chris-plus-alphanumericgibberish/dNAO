@@ -709,6 +709,8 @@ WEAPON(("shanta-pata", "ornate gauntlet-sword"), /*Needs encyc entry*/
  /*Needs encyc entry*/
 GUN(("flintlock", "broken hand-crossbow"),            0,   MZ_SMALL, 0,  10,   50,  8, -2, -2, WP_BULLET, IRON, P_FIREARM, HI_METAL), /*Needs tile*/
 
+GUN(("duck's foot pistol", "strange broken hand-crossbow"), 0, MZ_SMALL, 0, 20,  150,  8, -2, -2, WP_BULLET, IRON, P_FIREARM, HI_METAL), /*Needs tile*//*Needs encyc entry*/
+
 GUN(("evelyn", "ornate broken hand-crossbow"),        0,   MZ_SMALL, 0,  10,   50,  8, -2,  2, WP_BULLET, IRON, P_FIREARM, HI_METAL, O_TRAITS(ETRAIT_FOCUS_FIRE)), /*Needs tile*/
 
 GUN(("pistol", "broken hand-crossbow"),               0,   MZ_SMALL, 0,  12,  100, 15,  1,  2, WP_BULLET, IRON, P_FIREARM, HI_METAL, O_TRAITS(ETRAIT_FOCUS_FIRE)), /*Needs tile*/

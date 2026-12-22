@@ -120,6 +120,23 @@ struct monst *magr;
 	return mdef;
 }
 
+/* Returns TRUE if conflict or berserking makes magr's ranged attacks indiscriminate. May differ between calls, as magr can resist conflict. */
+boolean
+ranged_conflicted(struct monst * magr)
+{
+	return (Conflict && couldsee(magr->mx, magr->my) &&
+			(distu(magr->mx, magr->my) <= BOLT_LIM*BOLT_LIM) &&
+			!resist(magr, RING_CLASS, 0, 0))
+		|| (magr->mberserk);
+}
+
+/* Returns TRUE if magr is currently trying not to hit friends with ranged attacks. */
+boolean
+avoids_friendly_fire(struct monst * magr, boolean conflicted)
+{
+	return (magr->mtame || magr->mpeaceful) && !(magr->mconf && !rn2(8)) && !conflicted;
+}
+
 /* Find a target for a ranged attack. */
 /* needs to set tbx, tby */
 struct monst *
@@ -139,12 +156,8 @@ boolean use_find_offensive;	/* if TRUE, we have some offensive item ready that w
 	boolean tried_you = FALSE;	/* you have been attempted as mdef (used to prioritize you in targeting loop)*/
 	boolean on_scarry;
 	
-	boolean conflicted = (Conflict && couldsee(magr->mx, magr->my) &&
-			(distu(magr->mx, magr->my) <= BOLT_LIM*BOLT_LIM) &&
-			!resist(magr, RING_CLASS, 0, 0)) 
-		|| (magr->mberserk);
-
-	boolean dogbesafe = ((magr->mtame || magr->mpeaceful) && !(magr->mconf && !rn2(8)) && !conflicted);
+	boolean conflicted = ranged_conflicted(magr);
+	boolean dogbesafe = avoids_friendly_fire(magr, conflicted);
 
 	/* a bereft mid-word will keep going after its already-
 	 * registered target; fall through to normal targeting if that target

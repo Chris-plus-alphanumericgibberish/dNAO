@@ -2215,6 +2215,7 @@ u_init()
 		}
 		else ini_inv(Anachrononaut_Hu);
 		knows_object(FLINTLOCK);
+		knows_object(DUCK_S_FOOT_PISTOL);
 		knows_object(PISTOL);
 		knows_object(MASS_SHADOW_PISTOL);
 		knows_object(SUBMACHINE_GUN);
