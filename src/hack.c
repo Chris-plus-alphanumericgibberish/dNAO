@@ -3223,7 +3223,7 @@ inv_weight()
 		if(otmp->oartifact == ART_IRON_BALL_OF_LEVITATION)
 			wt -= otmp->owt;
 		else if(otmp->oartifact == ART_FLOATING_STONE)
-			wt -= 2*otmp->owt;
+			wt -= otmp->owt;
 		else if (!is_boulder(otmp) || !(throws_rocks(youracedata) || u.sealsActive&SEAL_YMIR))
 #else
 		if (otmp->oclass == COIN_CLASS){
@@ -3235,7 +3235,7 @@ inv_weight()
 		else if(otmp->oartifact == ART_IRON_BALL_OF_LEVITATION)
 			wt -= otmp->owt;
 		else if(otmp->oartifact == ART_FLOATING_STONE)
-			wt -= 2*otmp->owt;
+			wt -= otmp->owt;
 		else if (!is_boulder(otmp) || !(throws_rocks(youracedata) || u.sealsActive&SEAL_YMIR))
 #endif
 		{

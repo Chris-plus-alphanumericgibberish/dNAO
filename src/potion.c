@@ -14,6 +14,8 @@ static NEARDATA const char beverages[] = { POTION_CLASS, 0 };
 STATIC_DCL long FDECL(itimeout, (long));
 STATIC_DCL void NDECL(ghost_from_bottle);
 STATIC_DCL short FDECL(mixtype, (struct obj *,struct obj *));
+STATIC_DCL boolean FDECL(lighten_obj, (struct obj *, boolean));
+STATIC_DCL void FDECL(levitation_dip_effect_msg, (struct obj *));
 
 #define polypotion(obj) \
 	((obj)->otyp == POT_POLYMORPH || \
@@ -2939,6 +2941,86 @@ wash_poisons(struct obj *obj, boolean verbose, boolean acid_harms)
 	}
 }
 
+/* Set obj's lifted (if levitation) or lightened bit, and that of a composite weapon's inner weapon, updating their weights.
+ * Return TRUE if any bit was newly set.
+ */
+STATIC_OVL boolean
+lighten_obj(struct obj *obj, boolean levitation)
+{
+	boolean changed = FALSE;
+	struct obj *inner = is_composite_weapon(obj) ? obj->cobj : (struct obj *)0;
+
+	if(inner && (levitation ? !inner->lifted : !inner->lightened)){
+		if(levitation)
+			inner->lifted = TRUE;
+		else
+			inner->lightened = TRUE;
+		inner->owt = weight(inner);
+		changed = TRUE;
+	}
+	if(levitation ? !obj->lifted : !obj->lightened){
+		if(levitation)
+			obj->lifted = TRUE;
+		else
+			obj->lightened = TRUE;
+		changed = TRUE;
+	}
+	if(changed)
+		obj->owt = weight(obj);
+	return changed;
+}
+
+/* Message for lightening obj via a potion of levitation */
+STATIC_OVL void
+levitation_dip_effect_msg(struct obj *obj)
+{
+	if(obj == uarm || obj == uarmu){
+		pline("%s %s upward on your body, then %s lighter.",
+				Yname2(obj), otense(obj, "tug"), otense(obj, "feel"));
+	}
+	else if(obj == uarmc){
+		pline("%s %s upward, then %s lighter.", Yname2(obj), otense(obj, "billow"), otense(obj, "feel"));
+	}
+	else if(obj == uarmh){
+		pline("%s %s up for a moment, then %s lighter.", Yname2(obj), otense(obj, "float"), otense(obj, "feel"));
+	}
+	else if(obj == uarmg){
+		pline("%s %s upward on your %s, then %s lighter.",
+				Yname2(obj), otense(obj, "tug"), makeplural(body_part(HAND)), otense(obj, "feel"));
+	}
+	else if(obj == ublindf){
+		if(obj->otyp == LENSES || obj->otyp == SUNGLASSES)
+			pline("%s %s up for a moment, then %s lighter.", Yname2(obj), otense(obj, "float"), otense(obj, "feel"));
+		else
+			pline("%s %s upward on your %s, then %s lighter.",
+				Yname2(obj), otense(obj, "tug"), body_part(HEAD), otense(obj, "feel"));
+	}
+	else if(obj == uarmf){
+		pline("%s %s upward on your %s, then %s lighter.",
+				Yname2(obj), otense(obj, "tug"), makeplural(body_part(FOOT)), otense(obj, "feel"));
+	}
+	else if(obj == uarmw){
+		pline("%s %s upward on your %s, then %s lighter.",
+				Yname2(obj), otense(obj, "tug"), makeplural(body_part(WINGS_BP)), otense(obj, "feel"));
+	}
+	else if(obj == uamul){
+		pline("%s %s upward on your %s, then %s lighter.",
+				Yname2(obj), otense(obj, "tug"), body_part(NECK), otense(obj, "feel"));
+	}
+	else if(obj == uleft || obj == uright){
+		pline("%s %s upward on your %s, then %s lighter.",
+				Yname2(obj), otense(obj, "tug"), body_part(FINGER), otense(obj, "feel"));
+	}
+	else if(obj == ubelt){
+		pline("%s %s upward on your %s, then %s lighter.",
+				Yname2(obj), otense(obj, "tug"), humanoid_torso(youracedata) ? "waist" : "body", otense(obj, "feel"));
+	}
+	else {
+		pline("%s %s upward against your grip, then %s lighter.",
+				Yname2(obj), otense(obj, "tug"), otense(obj, "feel"));
+	}
+}
+
 int
 dodip()
 {
@@ -3278,6 +3360,24 @@ dodip()
 	if(potion->otyp == POT_MIDAS && obj->obj_material != GOLD){
 		pline("%s %s into gold.", The(xname(obj)), obj->quan != 1 ? "turn" : "turns");
 		set_material(obj, GOLD);
+		goto poof;
+	}
+
+	if(potion->otyp == POT_LEVITATION && lighten_obj(obj, TRUE)){
+		levitation_dip_effect_msg(obj);
+		makeknown(POT_LEVITATION);
+		(void) encumber_msg();
+		goto poof;
+	}
+	if(potion->otyp == POT_ENLIGHTENMENT && lighten_obj(obj, FALSE)){
+		if(Blind)
+			pline("%s %s lighter.", Yname2(obj), otense(obj, "feel"));
+		else {
+			pline("%s briefly %s with an inner light, then %s en-lighted.",
+				Yname2(obj), otense(obj, "glow"), otense(obj, "feel"));
+			makeknown(POT_ENLIGHTENMENT);
+		}
+		(void) encumber_msg();
 		goto poof;
 	}
 	

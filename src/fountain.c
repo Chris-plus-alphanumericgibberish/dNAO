@@ -935,18 +935,18 @@ smithing_object(struct obj *obj)
 					fix_object(obj);
 				}
 				int mat1 = obj->obj_material;
-				int quan1 = obj->owt;
+				int quan1 = lightness_free_weight(obj);
 				int mat2 = 0;
 				int quan2 = 0;
 				if((obj->otyp == CANE || obj->otyp == WHIP_SAW) && obj->obj_material != obj->ovar1_alt_mat){
 					mat2 = obj->ovar1_alt_mat;
 					obj->ovar1_alt_mat = obj->obj_material;
 					fix_object(obj);
-					quan1 = obj->owt/2;
+					quan1 = lightness_free_weight(obj)/2;
 					obj->ovar1_alt_mat = mat2;
 					obj->obj_material = mat2;
 					fix_object(obj);
-					quan2 = obj->owt/2;
+					quan2 = lightness_free_weight(obj)/2;
 				}
 				struct obj *ingots = mksobj(INGOT, MKOBJ_NOINIT);
 				ingots->quan = quan1;
@@ -956,6 +956,8 @@ smithing_object(struct obj *obj)
 					ingots->blessed = obj->blessed;
 					ingots->cursed = obj->cursed;
 				}
+				ingots->lifted = obj->lifted;
+				ingots->lightened = obj->lightened;
 				set_material_gm(ingots, mat1);
 				fix_object(ingots);
 				hold_another_object(ingots, u.uswallow ?
@@ -977,6 +979,8 @@ smithing_object(struct obj *obj)
 						ingots->blessed = obj->blessed;
 						ingots->cursed = obj->cursed;
 					}
+					ingots->lifted = obj->lifted;
+					ingots->lightened = obj->lightened;
 					set_material_gm(ingots, mat2);
 					fix_object(ingots);
 					hold_another_object(ingots, u.uswallow ?

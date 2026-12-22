@@ -6712,7 +6712,7 @@ d_weapon:
 				char qbuf[BUFSZ];
 				Sprintf(qbuf, "Melt %s for platinum?", xname(resource));
 				if(yn(qbuf) == 'y'){
-					ESMT(smith)->smith_platinum_stockpile += resource->owt;
+					ESMT(smith)->smith_platinum_stockpile += lightness_free_weight(resource);
 					useupall(resource);
 				}
 			}
@@ -7602,7 +7602,7 @@ d_weapon:
 				char qbuf[BUFSZ];
 				Sprintf(qbuf, "Melt %s for %s?", xname(resource), resourceString);
 				if(yn(qbuf) == 'y'){
-					*smithResource += resource->owt;
+					*smithResource += lightness_free_weight(resource);
 					useupall(resource);
 				}
 			}

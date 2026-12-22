@@ -5225,6 +5225,8 @@ use_smithing_hammer(struct obj *obj)
 	boolean inner_bknown;
 	boolean metal_ingots_blessed = metal_ingots->blessed, metal_ingots_cursed = metal_ingots->cursed;
 	boolean metal_ingots_2_blessed, metal_ingots_2_cursed;
+	boolean outer_lifted = metal_ingots->lifted, outer_lightened = metal_ingots->lightened;
+	boolean inner_lifted = outer_lifted, inner_lightened = outer_lightened;
 	set_material(product, metal_ingots->obj_material);
 	if(objects[picked].oc_class == ARMOR_CLASS){
 		if(yn("Size it to a particular creature?")=='y')
@@ -5246,6 +5248,16 @@ use_smithing_hammer(struct obj *obj)
 		inner_bknown = obj->bknown && metal_ingots_2->bknown;
 		metal_ingots_2_blessed = metal_ingots_2->blessed;
 		metal_ingots_2_cursed = metal_ingots_2->cursed;
+		if(metal_ingots != metal_ingots_2){
+			if(picked == CANE || picked == WHIP_SAW){
+				outer_lifted = inner_lifted = outer_lifted && metal_ingots_2->lifted;
+				outer_lightened = inner_lightened = outer_lightened && metal_ingots_2->lightened;
+			}
+			else {
+				inner_lifted = metal_ingots_2->lifted;
+				inner_lightened = metal_ingots_2->lightened;
+			}
+		}
 		if(metal_ingots == metal_ingots_2){
 			if(picked == CANE || picked == WHIP_SAW){
 				product->ovar1_alt_mat = metal_ingots_2->obj_material;
@@ -5390,6 +5402,15 @@ use_smithing_hammer(struct obj *obj)
 	product->dknown = TRUE;
 	product->sknown = TRUE;
 	use_skill(P_SMITHING, 2);
+
+	if(product->cobj){
+		product->cobj->lifted = inner_lifted;
+		product->cobj->lightened = inner_lightened;
+		fix_object(product->cobj);
+	}
+	product->lifted = outer_lifted;
+	product->lightened = outer_lightened;
+	fix_object(product);
 
 	product = hold_another_object(product, "You can't pick up %s.",
 				   doname(product), (const char *)0);

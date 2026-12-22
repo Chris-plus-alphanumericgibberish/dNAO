@@ -251,7 +251,6 @@ struct obj {
 
 	Bitfield(recharged,3);	/* number of times it's been recharged */
 #define ostriking recharged	/* extra whip heads striking (imposes cap of +7) */
-	/* 0 free bits */
 	Bitfield(lamplit,1);	/* a light-source -- can be lit */
 #ifdef INVISIBLE_OBJECTS
 	Bitfield(oinvis,1);	/* invisible */
@@ -278,7 +277,7 @@ struct obj {
 	Bitfield(improved_mat,1);	/* improved over base material (used for shadowsteel weapons) */
 	Bitfield(mired,1);	/* created in the mire and may repair itself during level loading */
 	Bitfield(suppressed,1);	/* magic is suppressed */
-	/* 11 free bits in this field, I think -CM */
+	/* 26 free bits before obj_material (25 with INVISIBLE_OBJECTS) */
 	
 	int obj_material;		/*Object material (from lookup table)*/
 	int sub_material;		/*Sub-material*/

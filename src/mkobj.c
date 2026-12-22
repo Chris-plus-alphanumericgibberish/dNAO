@@ -10,6 +10,8 @@ STATIC_DCL void FDECL(mkbox_cnts,(struct obj *));
 STATIC_DCL void FDECL(obj_timer_checks,(struct obj *, XCHAR_P, XCHAR_P, int));
 STATIC_DCL void FDECL(handle_material_specials, (struct obj *, int, int));
 STATIC_DCL void FDECL(init_obj_material, (struct obj *));
+STATIC_DCL int FDECL(lightness_adjusted_weight, (struct obj *, int));
+STATIC_DCL int FDECL(weight_core, (struct obj *, boolean));
 #ifdef OVL1
 #ifdef WIZARD
 STATIC_DCL const char *FDECL(where_name, (int));
@@ -2968,10 +2970,49 @@ size_adjusted_weight(int wt, int difsize, int oclass)
 	return (difsize > 0) ? wt*factor : wt/factor;
 }
 
+/* Return the base weight of an object of type otyp made of material mat. */
 int
-weight(obj)
-register struct obj *obj;
+otyp_material_weight(int otyp, int mat)
 {
+	return objects[otyp].oc_weight * materials[mat].density / materials[objects[otyp].oc_material].density;
+}
+
+/* Return wt adjusted for obj's lifted and lightened bits. */
+STATIC_OVL int
+lightness_adjusted_weight(struct obj *obj, int wt)
+{
+	int halvings = (obj->lifted ? 1 : 0) + (obj->lightened ? 1 : 0);
+
+	if (!halvings)
+		return wt;
+	if (obj->oartifact == ART_IRON_BALL_OF_LEVITATION)
+		return wt + halvings * otyp_material_weight(BALL, obj->obj_material) / 2;
+	if (obj->oartifact == ART_FLOATING_STONE)
+		return wt + halvings * wt / 2;
+	if (wt <= 0)
+		return wt;
+	wt >>= halvings;
+	return max(wt, 1);
+}
+
+int
+weight(struct obj *obj)
+{
+	return weight_core(obj, TRUE);
+}
+
+/* Return the weight of obj, ignoring the lifted and lightened bits of obj and of anything it contains. */
+int
+lightness_free_weight(struct obj *obj)
+{
+	return weight_core(obj, FALSE);
+}
+
+/* Return the weight of obj, applying the lifted and lightened bits of obj and its contents only if lightness. */
+STATIC_OVL int
+weight_core(struct obj *obj, boolean lightness)
+{
+#define LIGHTNESS_ADJUST(w)	(lightness ? lightness_adjusted_weight(obj, (w)) : (w))
 	int wt = objects[obj->otyp].oc_weight;
 	int base_mat = (obj->oartifact && artilist[obj->oartifact].material != MT_DEFAULT && artilist[obj->oartifact].weight != WT_DEFAULT) ? artilist[obj->oartifact].material : objects[obj->otyp].oc_material;
 
@@ -2980,7 +3021,7 @@ register struct obj *obj;
 	if (obj->oartifact)
 		wt = artifact_weight(obj);
 	if(obj->otyp == INGOT){
-		return obj->quan * wt;
+		return LIGHTNESS_ADJUST(obj->quan * wt);
 	}
 	else if(obj->otyp == CANE || obj->otyp == WHIP_SAW){
 		int otyp_alt = obj->otyp == CANE ? WHIP_SAW : CANE;
@@ -3008,20 +3049,6 @@ register struct obj *obj;
 		if (obj->objsize < MZ_MEDIUM && wt < 1 && wt != artifact_weight(obj)) wt = 1;
 	}
 	
-	if ((Is_real_container(obj) && obj->otyp != MAGIC_CHEST) && obj->spe){ /* Schroedinger's Cat */
-		if(obj->spe == 1){
-			wt += mons[PM_HOUSECAT].cwt;
-		}else if(obj->spe == 4){
-			wt += mons[PM_VAMPIRE].cwt;
-		}else if(obj->spe == 5){
-			wt += mons[PM_NITOCRIS].cwt;
-		}else if(obj->spe == 9){
-			if(urole.neminum == PM_BLIBDOOLPOOLP__GRAVEN_INTO_FLESH)
-				wt += mons[PM_PRIESTESS_OF_GHAUNADAUR].cwt;
-			else
-				wt += mons[PM_VAMPIRE_LADY].cwt;
-		}
-	}
 	if ((Is_container(obj) && obj->otyp != MAGIC_CHEST && obj->oartifact != ART_TREASURY_OF_PROTEUS)
 		|| obj->otyp == STATUE
 		|| is_composite_weapon(obj)
@@ -3039,8 +3066,10 @@ register struct obj *obj;
 		    wt = (int)obj->quan *
 			 ((int)mons[obj->corpsenm].cwt * 1 / 2);
 
+		wt = LIGHTNESS_ADJUST(wt);
+
 		for(contents=obj->cobj; contents; contents=contents->nobj)
-			cwt += weight(contents);
+			cwt += weight_core(contents, lightness);
 		/*
 		 *  The weight of bags of holding is calculated as the weight
 		 *  of the bag plus the weight of the bag's contents modified
@@ -3065,6 +3094,21 @@ register struct obj *obj;
 		else if (obj->otyp == BAG_OF_HOLDING)
 		    cwt = obj->cursed ? (cwt * 2) : (1 + (cwt / (obj->blessed ? 4 : 2)));
 
+		if ((Is_real_container(obj) && obj->otyp != MAGIC_CHEST) && obj->spe){ /* Schroedinger's Cat */
+			if(obj->spe == 1){
+				cwt += mons[PM_HOUSECAT].cwt;
+			}else if(obj->spe == 4){
+				cwt += mons[PM_VAMPIRE].cwt;
+			}else if(obj->spe == 5){
+				cwt += mons[PM_NITOCRIS].cwt;
+			}else if(obj->spe == 9){
+				if(urole.neminum == PM_BLIBDOOLPOOLP__GRAVEN_INTO_FLESH)
+					cwt += mons[PM_PRIESTESS_OF_GHAUNADAUR].cwt;
+				else
+					cwt += mons[PM_VAMPIRE_LADY].cwt;
+			}
+		}
+
 		return wt + cwt;
 	}
 	if (obj->otyp == CORPSE && obj->corpsenm >= LOW_PM) {
@@ -3072,14 +3116,15 @@ register struct obj *obj;
 
 		wt = (long_wt > LARGEST_INT) ? LARGEST_INT : (int)long_wt;
 		if (obj->oeaten) wt = eaten_stat(wt, obj);
-		return wt;
+		return LIGHTNESS_ADJUST(wt);
 	} else if (obj->oclass == FOOD_CLASS && obj->oeaten) {
-		return eaten_stat((int)obj->quan * wt, obj);
+		return LIGHTNESS_ADJUST(eaten_stat((int)obj->quan * wt, obj));
 	} else if (obj->oclass == COIN_CLASS)
-		return (int)((obj->quan + 50L) / 100L);
+		return LIGHTNESS_ADJUST((int)((obj->quan + 50L) / 100L));
 	else if (obj->otyp == BALL)
-		return (int)(wt + obj->ovar1_heavy_ball);
-	return((wt || obj->oartifact) ? wt*(int)obj->quan : ((int)obj->quan + 1)>>1);
+		return LIGHTNESS_ADJUST((int)(wt + obj->ovar1_heavy_ball));
+	return LIGHTNESS_ADJUST((wt || obj->oartifact) ? wt*(int)obj->quan : ((int)obj->quan + 1)>>1);
+#undef LIGHTNESS_ADJUST
 }
 
 static int treefruits[] = {APPLE,ORANGE,PEAR,BANANA,EUCALYPTUS_LEAF};

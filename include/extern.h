@@ -1752,7 +1752,9 @@ E void FDECL(rand_interesting_obj_material, (struct obj *));
 E void FDECL(set_material, (struct obj *, int));
 E void FDECL(set_material_gm, (struct obj *, int));
 E int FDECL(weight, (struct obj *));
+E int FDECL(lightness_free_weight, (struct obj *));
 E int FDECL(size_adjusted_weight, (int, int, int));
+E int FDECL(otyp_material_weight, (int, int));
 E struct obj *FDECL(mkgold, (long,int,int));
 E struct obj *FDECL(mkgold_core, (long,int,int,boolean));
 E struct obj *FDECL(mkcorpstat,

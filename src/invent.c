@@ -4734,6 +4734,19 @@ winid *datawin;
 			(int)(oc.oc_weight));
 	}
 	OBJPUTSTR(buf);
+	if (obj && (obj->lifted || obj->lightened)) {
+		boolean gains = (obj->oartifact == ART_IRON_BALL_OF_LEVITATION || obj->oartifact == ART_FLOATING_STONE);
+		const char *source = (obj->lifted && obj->lightened) ? "levitation and enlightenment"
+			: obj->lifted ? "levitation" : "enlightenment";
+
+		if (gains)
+			Sprintf(buf, "Weight %s by %s.",
+				(obj->oartifact == ART_FLOATING_STONE && obj->lifted && obj->lightened) ? "doubled" : "increased",
+				source);
+		else
+			Sprintf(buf, "Weight %s by %s.", (obj->lifted && obj->lightened) ? "quartered" : "halved", source);
+		OBJPUTSTR(buf);
+	}
 
 	/* powers conferred */
 	extern const struct propname {
@@ -6181,6 +6194,8 @@ mergable_traits(otmp, obj)	/* returns TRUE if obj  & otmp can be merged */
 	    obj->cursed != otmp->cursed || obj->blessed != otmp->blessed ||
 	    obj->no_charge != otmp->no_charge ||
 	    obj->obroken != otmp->obroken ||
+	    obj->lifted != otmp->lifted ||
+	    obj->lightened != otmp->lightened ||
 	    obj->objsize != otmp->objsize ||
 	    obj->otrapped != otmp->otrapped ||
 	    obj->lamplit != otmp->lamplit ||
