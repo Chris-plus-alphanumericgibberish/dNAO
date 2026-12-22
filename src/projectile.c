@@ -1442,6 +1442,10 @@ boolean forcedestroy;			/* TRUE if projectile should be forced to be destroyed a
 			*prange = *prange2;
 			*prange2 -= range2 - range;
 		}
+		/* zero-range projectiles (from traps) have no range to spend, so give a redirected one a fresh flight */
+		else if (range2 == 0 && (*pdx || *pdy)) {
+			*prange = *prange2 = BOLT_LIM;
+		}
 		return MM_REFLECT;
 	}
 	/* dust mantles blow aerodynamic projectiles back at whoever launched them */
