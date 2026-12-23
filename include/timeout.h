@@ -11,6 +11,7 @@ typedef void FDECL((*timeout_proc), (genericptr_t, long));
 /* kind of timer */
 #define TIMER_OBJECT	1	/* event follows a object */
 #define TIMER_MONSTER	2	/* event follows a monster */
+#define TIMER_LINKED_TRAP	3	/* event follows a linked trap */
 
 /* save/restore timer ranges */
 #define RANGE_LEVEL  0		/* save/restore timers staying on level */
@@ -58,7 +59,8 @@ typedef void FDECL((*timeout_proc), (genericptr_t, long));
 #define CRUMBLE_IMPROVED	26
 #define REVERT_SIX_ELEMENT	27
 #define REVERT_BLEEDING_VOID	28
-#define NUM_TIME_FUNCS	29
+#define LINKED_TRAP_FIRE	29
+#define NUM_TIME_FUNCS	30
 
 /* used in timeout.c */
 typedef struct timer {

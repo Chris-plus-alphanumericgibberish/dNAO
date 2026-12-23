@@ -1525,6 +1525,11 @@ remake:
 	vision_reset();		/* clear old level's line-of-sight */
 	vision_full_recalc = 0;	/* don't let that reenable vision yet */
 	flush_screen(-1);	/* ensure all map flushes are postponed */
+	/* must be before you are placed, so that they can't hit you */
+	iflags.vision_inited = FALSE;	/* messages mustn't recalculate vision from 0,0 */
+	run_elapsed_linked_traps();
+	iflags.vision_inited = TRUE;
+	vision_full_recalc = 0;
 	
 
 	if (portal == PAINTING_OUT){

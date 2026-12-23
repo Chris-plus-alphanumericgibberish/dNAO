@@ -246,8 +246,10 @@ place_test_shooting_trap(int y, int dx, int ttyp)
 STATIC_OVL void
 test_linked_traps(void)
 {
-	struct linked_trap *west = make_linked_trap(LINK_VOLLEY);
-	struct linked_trap *east = make_linked_trap(LINK_VOLLEY);
+	static const struct trap_timing slow = { 4, 2, 2 };
+	static const struct trap_timing burst = { 0, 1, 0 };
+	struct linked_trap *west = make_linked_trap(LINK_VOLLEY, &slow);
+	struct linked_trap *east = make_linked_trap(LINK_VOLLEY, &burst);
 	struct trap *trap;
 	int dx, dy, x, y, nplates = 0, nshooters = 0;
 
@@ -279,4 +281,6 @@ test_linked_traps(void)
 		}
 	}
 	pline("Placed %d pressure plates and %d shooting traps.", nplates, nshooters);
+	pline("West: fires after %d turns, then %d more times, %d turns apart. East: fires twice at once.",
+		slow.initial_delay, slow.repeats, slow.repeat_delay);
 }

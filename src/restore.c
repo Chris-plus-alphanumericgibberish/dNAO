@@ -986,7 +986,7 @@ boolean ghostly;
 	fmon = restmonchn(fd, ghostly);
 
 	rest_worm(fd);	/* restore worm information */
-	rest_linked_traps(fd);
+	rest_linked_traps(fd, ghostly, monstermoves - omoves);
 	ftrap = 0;
 	while (trap = newtrap(),
 	       mread(fd, (genericptr_t)trap, sizeof(struct trap)),

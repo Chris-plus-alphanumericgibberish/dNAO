@@ -1064,7 +1064,7 @@ encounter_trap(struct trap *trap, unsigned trflags)
 			}
 			seetrap(trap);
 			pline("A pressure plate clicks beneath you%s",
-				triggers_linked_trap(trap) ? "!" : ", but nothing happens.");
+				plate_click_suffix(trap->tx, trap->ty));
 			nomul(0, NULL);
 		break;
 
@@ -2456,7 +2456,7 @@ mon_encounter_trap(struct monst *mtmp, boolean forcebungle, int *outcome)
 			}
 			if (in_sight) {
 				pline("A pressure plate clicks beneath %s%s", mon_nam(mtmp),
-					triggers_linked_trap(trap) ? "!" : ", but nothing happens.");
+					plate_click_suffix(trap->tx, trap->ty));
 				seetrap(trap);
 			}
 			break;

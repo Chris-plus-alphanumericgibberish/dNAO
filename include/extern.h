@@ -1474,18 +1474,20 @@ E int NDECL(wiz_light_sources);
 
 /* ### linktrap.c ### */
 
-E struct linked_trap *FDECL(make_linked_trap, (int));
+E struct linked_trap *FDECL(make_linked_trap, (int, const struct trap_timing *));
 E void FDECL(delete_linked_trap, (struct linked_trap *));
 E void FDECL(add_trigger, (struct linked_trap *, struct trap *));
 E void FDECL(add_effector, (struct linked_trap *, struct trap *));
 E void FDECL(unlink_trap, (struct trap *));
-E boolean FDECL(triggers_linked_trap, (struct trap *));
+E const char *FDECL(plate_click_suffix, (int, int));
 E void FDECL(prime_linked_traps, (struct primed_links *, struct trap *, boolean));
 E void FDECL(resolve_linked_traps, (struct primed_links *, int));
 E void FDECL(set_off_shooting_trap, (struct trap *));
 E void FDECL(boulder_presses_plates, (struct obj *, int, int));
 E void FDECL(save_linked_traps, (int, int));
-E void FDECL(rest_linked_traps, (int));
+E void FDECL(linked_trap_timeout, (genericptr_t, long));
+E void NDECL(run_elapsed_linked_traps);
+E void FDECL(rest_linked_traps, (int, boolean, long));
 E void NDECL(relink_linked_traps);
 
 /* ### lock.c ### */

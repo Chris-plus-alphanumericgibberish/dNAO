@@ -10,7 +10,8 @@ STATIC_DCL void FDECL(free_link, (struct trap_link *));
 STATIC_DCL void FDECL(free_linked_trap, (struct linked_trap *));
 STATIC_DCL void FDECL(free_if_spent, (struct linked_trap *));
 STATIC_DCL void FDECL(prime_triggered_by, (struct primed_links *, struct trap *, int));
-STATIC_DCL void FDECL(set_off_linked_trap, (struct linked_trap *));
+STATIC_DCL void FDECL(activate_linked_trap, (struct linked_trap *));
+STATIC_DCL void FDECL(set_off_linked_trap, (struct linked_trap *, long));
 STATIC_DCL boolean FDECL(can_shoot, (struct trap *));
 STATIC_DCL boolean FDECL(load_shot, (struct trap *, struct volley_shot *, struct trap *));
 STATIC_DCL void FDECL(fire_shooting_traps, (struct linked_trap *));
@@ -21,14 +22,16 @@ STATIC_DCL void FDECL(relink_traps, (struct trap_link *, int));
 /* the current level's linked traps */
 static struct linked_trap *linked_traps = (struct linked_trap *)0;
 
-/* Creates a linked trap with no members on the current level. */
+/* Creates a linked trap with no members on the current level. If timing is null, it goes off once, without delay. */
 struct linked_trap *
-make_linked_trap(int type)
+make_linked_trap(int type, const struct trap_timing *timing)
 {
 	struct linked_trap *set = (struct linked_trap *) alloc(sizeof(struct linked_trap));
 
 	(void) memset((genericptr_t)set, 0, sizeof(struct linked_trap));
 	set->type = type;
+	if (timing)
+		set->timing = *timing;
 	set->nlink = linked_traps;
 	linked_traps = set;
 	return set;
@@ -91,6 +94,7 @@ free_linked_trap(struct linked_trap *set)
 {
 	struct linked_trap **prev;
 
+	stop_all_timers(set->timed);
 	while (set->triggers)
 		free_link(set->triggers);
 	while (set->effectors)
@@ -115,11 +119,11 @@ delete_linked_trap(struct linked_trap *set)
 	free_linked_trap(set);
 }
 
-/* Frees the linked trap if nothing can set it off any more. */
+/* Frees the linked trap if it can't go off any more. */
 STATIC_OVL void
 free_if_spent(struct linked_trap *set)
 {
-	if (!set->triggers && !set->primed)
+	if (!set->triggers && !set->primed && !set->timed)
 		free_linked_trap(set);
 }
 
@@ -134,15 +138,29 @@ unlink_trap(struct trap *trap)
 	}
 }
 
-boolean
-triggers_linked_trap(struct trap *trap)
+/* Returns the end of a message about a pressure plate at x,y clicking, which hints at what it does. */
+const char *
+plate_click_suffix(int x, int y)
 {
+	struct trap *trap;
 	struct trap_link *link;
+	boolean linked = FALSE, delayed = FALSE;
 
-	for (link = trap->links; link; link = link->next_for_trap)
-		if (link->is_trigger)
-			return TRUE;
-	return FALSE;
+	for (trap = ftrap; trap; trap = trap->ntrap) {
+		if (trap->tx != x || trap->ty != y || trap->pure_effector)
+			continue;
+		for (link = trap->links; link; link = link->next_for_trap) {
+			if (!link->is_trigger)
+				continue;
+			linked = TRUE;
+			if (link->set->timed || link->set->firing)
+				continue;
+			if (!link->set->timing.initial_delay)
+				return "!";
+			delayed = TRUE;
+		}
+	}
+	return delayed ? ", and something starts grinding in the walls!" : linked ? "." : ", but nothing happens.";
 }
 
 /* Adds the linked traps triggered by trap to primed, for the given PRIMED_BY_* reason. */
@@ -211,7 +229,7 @@ resolve_linked_traps(struct primed_links *primed, int reasons)
 			struct linked_trap *set = primed->sets[i].set;
 
 			if (primed->sets[i].reasons & reasons)
-				set_off_linked_trap(set);
+				activate_linked_trap(set);
 			set->primed--;
 			free_if_spent(set);
 		}
@@ -222,27 +240,83 @@ resolve_linked_traps(struct primed_links *primed, int reasons)
 	primed->nsets = 0;
 }
 
+/* Sets off a linked trap, after its initial delay if it has one. Does nothing if it is already active. */
 STATIC_OVL void
-set_off_linked_trap(struct linked_trap *set)
+activate_linked_trap(struct linked_trap *set)
+{
+	/* its own effects can set off its triggers */
+	if (set->firing || set->timed)
+		return;
+
+	set->repeat = 0;
+	if (set->timing.initial_delay)
+		(void) start_timer((long)set->timing.initial_delay, TIMER_LINKED_TRAP, LINKED_TRAP_FIRE, (genericptr_t)set);
+	else
+		set_off_linked_trap(set, monstermoves);
+}
+
+/* Timer callback: sets off a linked trap that was due at the given time. May free it. */
+void
+linked_trap_timeout(genericptr_t arg, long timeout)
+{
+	struct linked_trap *set = (struct linked_trap *) arg;
+
+	/* keeps it from being freed if its effects destroy its last trigger */
+	set->primed++;
+	set_off_linked_trap(set, timeout);
+	set->primed--;
+	free_if_spent(set);
+}
+
+/* Sets off the current level's linked traps whose timers have run out, in the order that they were due. */
+void
+run_elapsed_linked_traps(void)
+{
+	struct linked_trap *set, *next;
+	long timeout;
+
+	/* start over each time, since going off can free linked traps or restart their timers */
+	do {
+		next = (struct linked_trap *)0;
+		for (set = linked_traps; set; set = set->nlink)
+			if (set->timed && set->timed->timeout <= monstermoves
+				&& (!next || set->timed->timeout < next->timed->timeout))
+				next = set;
+		if (next) {
+			timeout = stop_timer(LINKED_TRAP_FIRE, next->timed);
+			linked_trap_timeout((genericptr_t)next, timeout);
+		}
+	} while (next);
+}
+
+/* Makes the effectors go off, and arranges any repeats. When is the time that this was due, which may be in the past. */
+STATIC_OVL void
+set_off_linked_trap(struct linked_trap *set, long when)
 {
 	coord save_bhitpos;
 
-	/* its own effects can set off its triggers */
-	if (set->firing)
-		return;
-
 	save_bhitpos = bhitpos;
 	set->firing = 1;
-	switch (set->type) {
-	case LINK_VOLLEY:
-		fire_shooting_traps(set);
-		break;
-	default:
-		impossible("linked trap of unknown type %d", set->type);
-		break;
+	for (;;) {
+		switch (set->type) {
+		case LINK_VOLLEY:
+			fire_shooting_traps(set);
+			break;
+		default:
+			impossible("linked trap of unknown type %d", set->type);
+			break;
+		}
+		if (set->timing.repeat_delay || set->repeat >= set->timing.repeats)
+			break;
+		set->repeat++;
 	}
 	set->firing = 0;
 	bhitpos = save_bhitpos;
+
+	if (set->repeat < set->timing.repeats) {
+		set->repeat++;
+		(void) start_timer(when + set->timing.repeat_delay - monstermoves, TIMER_LINKED_TRAP, LINKED_TRAP_FIRE, (genericptr_t)set);
+	}
 }
 
 STATIC_OVL boolean
@@ -375,8 +449,7 @@ boulder_presses_plates(struct obj *boulder, int x, int y)
 	prime_linked_traps(&primed, trap, TRUE);
 	if (cansee(x, y)) {
 		seetrap(trap);
-		pline("A pressure plate clicks beneath %s%s", the(xname(boulder)),
-			primed.nsets ? "!" : ", but nothing happens.");
+		pline("A pressure plate clicks beneath %s%s", the(xname(boulder)), plate_click_suffix(x, y));
 	}
 	else if (distu(x, y) <= 8)
 		You_hear("a click.");
@@ -418,6 +491,10 @@ save_linked_traps(int fd, int mode)
 
 		for (set = linked_traps; set; set = set->nlink) {
 			bwrite(fd, (genericptr_t)&set->type, sizeof(set->type));
+			bwrite(fd, (genericptr_t)&set->timing, sizeof(set->timing));
+			bwrite(fd, (genericptr_t)&set->repeat, sizeof(set->repeat));
+			bwrite(fd, (genericptr_t)&set->timed, sizeof(set->timed));
+			save_timers(set->timed, fd, mode);
 			save_links(fd, set->triggers);
 			save_links(fd, set->effectors);
 		}
@@ -442,18 +519,25 @@ rest_links(int fd, struct linked_trap *set, boolean is_trigger)
 }
 
 /* Restores the level's linked traps, except for which traps are in them.
- * relink_linked_traps() must be called once the level's traps have been restored. */
+ * relink_linked_traps() must be called once the level's traps have been restored.
+ * If ghostly, elapsed is added to the times that they are due to go off. */
 void
-rest_linked_traps(int fd)
+rest_linked_traps(int fd, boolean ghostly, long elapsed)
 {
 	int nsets, i;
 
 	linked_traps = (struct linked_trap *)0;
 	mread(fd, (genericptr_t)&nsets, sizeof(nsets));
 	for (i = 0; i < nsets; i++) {
-		struct linked_trap *set = make_linked_trap(0);
+		struct linked_trap *set = make_linked_trap(0, (struct trap_timing *)0);
 
 		mread(fd, (genericptr_t)&set->type, sizeof(set->type));
+		mread(fd, (genericptr_t)&set->timing, sizeof(set->timing));
+		mread(fd, (genericptr_t)&set->repeat, sizeof(set->repeat));
+		/* only says whether there are timers to restore */
+		mread(fd, (genericptr_t)&set->timed, sizeof(set->timed));
+		if (set->timed)
+			rest_timers(TIMER_LINKED_TRAP, (genericptr_t)set, set->timed, fd, ghostly, elapsed);
 		rest_links(fd, set, TRUE);
 		rest_links(fd, set, FALSE);
 	}

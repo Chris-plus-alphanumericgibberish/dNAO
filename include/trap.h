@@ -48,12 +48,22 @@ struct trap_link {
 	int position;		/* trap's place in the saved chain; only used while restoring */
 };
 
+/* when a linked trap's effectors go off after one of its triggers does */
+struct trap_timing {
+	int initial_delay;	/* turns until they first go off; 0 is at once */
+	int repeats;		/* times they go off again after that */
+	int repeat_delay;	/* turns between repeats; 0 is all at once */
+};
+
 /* a set of traps where any trigger going off sets off all of the effectors */
 struct linked_trap {
 	struct linked_trap *nlink;
 	int type;
 	struct trap_link *triggers;
 	struct trap_link *effectors;
+	struct trap_timing timing;
+	int repeat;		/* repeats so far of the current activation */
+	struct timer *timed;	/* running if it is waiting to go off */
 	int primed;		/* number of traps that may be about to set this off */
 	Bitfield(firing,1);
 };

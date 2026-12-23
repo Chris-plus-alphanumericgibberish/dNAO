@@ -129,6 +129,7 @@ STATIC_DCL int FDECL(hallway_section,(struct trapped_hallway *,int,int));
 STATIC_DCL void FDECL(place_hallway_plates,(struct linked_trap **,struct trapped_hallway *));
 STATIC_DCL boolean FDECL(place_wall_shooting_trap,(struct linked_trap *,int,int,int,int,int));
 STATIC_DCL boolean NDECL(deep_trap_level);
+STATIC_DCL void FDECL(roll_trap_timing,(struct trap_timing *));
 STATIC_DCL int FDECL(place_line_shooting_traps,(struct linked_trap *,int,int,int,int,int,int));
 STATIC_DCL void FDECL(place_elbow_shooting_trap,(struct linked_trap *,struct trapped_hallway *,int));
 STATIC_DCL void FDECL(place_hallway_shooting_traps,(struct linked_trap **,struct trapped_hallway *));
@@ -2086,6 +2087,18 @@ deep_trap_level(void)
 	return depth(&u.uz) > 14;
 }
 
+/* choose random timing for a linked trap, based on the level's depth */
+STATIC_OVL void
+roll_trap_timing(struct trap_timing *timing)
+{
+	int lev_depth = depth(&u.uz);
+
+	/* at least 2, since a delay of 1 runs out before your next move */
+	timing->initial_delay = (rn2(15) >= lev_depth) ? rn1(3, 2) : 0;
+	timing->repeats = (rn2(50) < min(lev_depth, 25)) ? rnd(3) : 0;
+	timing->repeat_delay = rnd(3);
+}
+
 /* put shooting traps in the walls at one or both ends of the line from x1,y1
    to x2,y2, firing along it, and add them to set as effectors.  Returns the
    number placed. */
@@ -2162,11 +2175,13 @@ STATIC_OVL void
 install_hallway_traps(struct trapped_hallway *hall)
 {
 	struct linked_trap *sets[NUM_HALL_SECTIONS];
+	struct trap_timing timing;
 	boolean split = hall->nlegs == 2 && rn2(3);
 	int i;
 
+	roll_trap_timing(&timing);
 	for (i = 0; i < NUM_HALL_SECTIONS; i++)
-		sets[i] = (!i || split) ? make_linked_trap(LINK_VOLLEY) : sets[0];
+		sets[i] = (!i || split) ? make_linked_trap(LINK_VOLLEY, &timing) : sets[0];
 
 	place_hallway_plates(sets, hall);
 	place_hallway_shooting_traps(sets, hall);
@@ -2333,27 +2348,30 @@ fill_traproom(struct mkroom *croom)
 	/* the linked trap for each row and column, which may all be the same one */
 	struct linked_trap *rows[ROWNO] = { 0 }, *cols[COLNO] = { 0 };
 	struct linked_trap *whole = (struct linked_trap *)0;
+	struct trap_timing timing;
 	int ttyp = rn2(2) ? ARROW_TRAP : DART_TRAP;
 	int pattern = pick_room_plate_pattern(croom->hx - croom->lx + 1, croom->hy - croom->ly + 1);
 	int side = rn2(2);
 	int x, y;
 	struct trap *trap;
 
+	roll_trap_timing(&timing);
+
 	/* only the checkerboard has plates in every row and column, so that each
 	   can have its own linked trap */
 	if (pattern != PLATES_CHECKERBOARD || !rn2(3))
-		whole = make_linked_trap(LINK_VOLLEY);
+		whole = make_linked_trap(LINK_VOLLEY, &timing);
 
 	/* a line with nowhere for a shooting trap doesn't get a linked trap */
 	for (y = croom->ly; y <= croom->hy; y++, side = !side) {
-		rows[y] = whole ? whole : make_linked_trap(LINK_VOLLEY);
+		rows[y] = whole ? whole : make_linked_trap(LINK_VOLLEY, &timing);
 		if (!place_line_shooting_traps(rows[y], croom->lx - 1, y, croom->hx + 1, y, side, ttyp) && !whole) {
 			delete_linked_trap(rows[y]);
 			rows[y] = (struct linked_trap *)0;
 		}
 	}
 	for (x = croom->lx; x <= croom->hx; x++, side = !side) {
-		cols[x] = whole ? whole : make_linked_trap(LINK_VOLLEY);
+		cols[x] = whole ? whole : make_linked_trap(LINK_VOLLEY, &timing);
 		if (!place_line_shooting_traps(cols[x], x, croom->ly - 1, x, croom->hy + 1, side, ttyp) && !whole) {
 			delete_linked_trap(cols[x]);
 			cols[x] = (struct linked_trap *)0;
