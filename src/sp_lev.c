@@ -3319,6 +3319,9 @@ boolean prefilled;
 		case PRISON:
 		    fill_prison(croom);
 		    break;
+		case TRAPROOM:
+		    fill_traproom(croom);
+		    break;
 	    }
 	}
 	switch (croom->rtype) {

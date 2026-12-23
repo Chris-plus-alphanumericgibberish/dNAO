@@ -165,6 +165,7 @@ static struct {
 	{ "cocknest",	 COCKNEST },
 	{ "leprehall",	 LEPREHALL },
 	{ "prison",	 PRISON },
+	{ "trap room",	 TRAPROOM },
 	{ "shop",	 SHOPBASE },
 	{ "armor shop",	 ARMORSHOP },
 	{ "scroll shop", SCROLLSHOP },

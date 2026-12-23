@@ -1646,6 +1646,9 @@ int attempts;
 				mkroom(i);
 		}
 	}
+	for (i = level.flags.sp_lev_nroom; i < nroom; ++i)
+		if (rooms[i].rtype == TRAPROOM)
+			fill_traproom(&rooms[i]);
 	for (i = level.flags.sp_lev_nroom; i < nroom; ++i) {
 		/* set r */
 		r = &rooms[i];

@@ -26,6 +26,7 @@ STATIC_DCL int FDECL(int_sqrt, (int));
 STATIC_DCL boolean FDECL(issemispacious, (struct mkroom *));
 STATIC_DCL void NDECL(mkshop), FDECL(mkzoo,(int)), NDECL(mkswamp);
 STATIC_DCL void NDECL(mktemple);
+STATIC_DCL void NDECL(mktraproom);
 STATIC_DCL void NDECL(mkkamereltowers);
 STATIC_DCL void NDECL(mkminorspire);
 STATIC_DCL void NDECL(mksentinelclearing);
@@ -6576,6 +6577,7 @@ int	roomtype;
 	case HELL_VAULT:	mkhellvaultroom(); break;
 	case GRYMLDROOM:	mkgrymldroom((boolean *)0); break;
 	case PRISON:	mkprison(); break;
+	case TRAPROOM:	mktraproom(); break;
 	default:	impossible("Tried to make a room of type %d.", roomtype);
     }
 }
@@ -6642,6 +6644,9 @@ mkshop()
 				return;
 				case '}':
 					mkswamp();
+				return;
+				case '^':
+					mktraproom();
 				return;
 				case 'w':
 				case 'W':
@@ -7118,6 +7123,23 @@ mkprison(void)
 		sroom->rtype = PRISON;
 		level.flags.has_prison = 1;
 		fill_prison(sroom);
+	}
+}
+
+/* Picks a room to be a trap room, but doesn't put any traps in it. */
+STATIC_OVL void
+mktraproom(void)
+{
+	struct mkroom *sroom;
+	int tryct;
+
+	for (tryct = 0; tryct < 10; tryct++) {
+		if (!(sroom = pick_room(TRUE, TRUE)))
+			continue;
+		if (sroom->irregular || sroom->hx - sroom->lx < 2 || sroom->hy - sroom->ly < 2)
+			continue;
+		sroom->rtype = TRAPROOM;
+		return;
 	}
 }
 
