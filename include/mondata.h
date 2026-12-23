@@ -214,6 +214,9 @@
 				 (ptr)->mtyp == PM_ANCIENT_OF_THE_BURNING_WASTES || \
 				 (ptr)->mtyp == PM_FIERNA || \
 				 (ptr)->mtyp == PM_MOLEK || \
+				 (ptr)->mtyp == PM_BURNING_FERN || \
+				 (ptr)->mtyp == PM_BURNING_FERN_SPROUT || \
+				 (ptr)->mtyp == PM_BURNING_FERN_SPORE || \
 				 (ptr)->mtyp == PM_SALAMANDER)
 #define is_gold(ptr)	((ptr)->mtyp == PM_GOLD_GOLEM || \
 				 (ptr)->mtyp == PM_GOLDEN_HEART || \
