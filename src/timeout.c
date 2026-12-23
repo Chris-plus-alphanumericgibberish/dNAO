@@ -3544,7 +3544,7 @@ run_timers()
      */
     while (timer_base && timer_base->timeout <= monstermoves && timer_base != timer_paused) {
 		curr = timer_base;
-		timer_base = curr->next;
+		rem_procchain_tm(curr);
 		rem_locchain_tm(curr, owner_tm(curr->kind, curr->arg));
 		(*timeout_funcs[curr->func_index].f)(curr->arg, curr->timeout);
 		free((genericptr_t) curr);
@@ -3656,7 +3656,7 @@ pause_timers(tm)
 timer_element * tm;
 {
 	timer_element *curr;
-	for (curr = tm; curr; curr = tm->tnxt)
+	for (curr = tm; curr; curr = curr->tnxt)
 		pause_timer(curr);
 }
 
@@ -3666,7 +3666,7 @@ resume_timers(tm)
 timer_element * tm;
 {
 	timer_element *curr;
-	for (curr = tm; curr; curr = tm->tnxt)
+	for (curr = tm; curr; curr = curr->tnxt)
 		resume_timer(curr);
 }
 
@@ -3676,7 +3676,7 @@ migrate_timers(tm)
 timer_element * tm;
 {
 	timer_element *curr;
-	for (curr = tm; curr; curr = tm->tnxt)
+	for (curr = tm; curr; curr = curr->tnxt)
 	{
 		curr->timerflags |= TIMERFLAG_MIGRATING;
 		adj_procchain_tm(curr);
@@ -3688,7 +3688,7 @@ receive_timers(tm)
 timer_element * tm;
 {
 	timer_element *curr;
-	for (curr = tm; curr; curr = tm->tnxt)
+	for (curr = tm; curr; curr = curr->tnxt)
 	{
 		curr->timerflags &= ~TIMERFLAG_MIGRATING;
 		adj_procchain_tm(curr);
@@ -3729,15 +3729,16 @@ long adjust;
 	do {
 		tm = (struct timer *)alloc(sizeof(struct timer));
 		mread(fd, (genericptr_t) tm, sizeof(struct timer));
-		add_procchain_tm(tm);
 		hastnxt = tm->tnxt != (struct timer *)0;
 		/* possibly adjust timer */
-		if (ghostly)
+		if (ghostly && !(tm->timerflags & TIMERFLAG_PAUSED))
 	    	tm->timeout += adjust;
 		/* relink owner */
 		tm->arg = owner;
 		tm->tnxt = *owner_tm(tmtype, owner);
 		*owner_tm(tmtype, owner) = tm;
+		/* must follow the adjustment: the chain is sorted by timeout */
+		add_procchain_tm(tm);
 	} while(hastnxt);
 	return;
 }
