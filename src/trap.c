@@ -1169,7 +1169,10 @@ encounter_trap(struct trap *trap, unsigned trflags)
 		    pline("%s %s closes on your %s!",
 				A_Your[trap->madeby_u], xname(trap->ammo), body_part(FOOT));
 
-			hmon_with_trap(&youmonst, &(trap->ammo), trap, HMON_WHACK, rnd(20));
+			if (Invulnerable)
+				You("are unharmed!");
+			else
+				hmon_with_trap(&youmonst, &(trap->ammo), trap, HMON_WHACK, rnd(20));
 
 		    if(u.umonnum == PM_OWLBEAR || u.umonnum == PM_BUGBEAR)
 			You("howl in anger!");
@@ -1177,7 +1180,7 @@ encounter_trap(struct trap *trap, unsigned trflags)
 			if (!u.usteed)
 	#endif
 			{
-				if (!(uarmf && uarmf->otyp == find_jboots())) set_wounded_legs(side, rn1(45, 21));
+				if (!Invulnerable && !(uarmf && uarmf->otyp == find_jboots())) set_wounded_legs(side, rn1(45, 21));
 			}
 		}
 		exercise(A_DEX, FALSE);
@@ -1208,7 +1211,10 @@ encounter_trap(struct trap *trap, unsigned trflags)
 		    pline("%s %s grabs you!",
 				A_Your[trap->madeby_u], xname(trap->ammo));
 
-			hmon_with_trap(&youmonst, &(trap->ammo), trap, HMON_WHACK, rnd(20));
+			if (Invulnerable)
+				You("are unharmed!");
+			else
+				hmon_with_trap(&youmonst, &(trap->ammo), trap, HMON_WHACK, rnd(20));
 		}
 		exercise(A_DEX, FALSE);
 		nomul(0, NULL);

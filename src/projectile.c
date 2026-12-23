@@ -1804,6 +1804,12 @@ projectile_attack(struct projectile_flight * pf)
 		return MM_HIT;
 	}
 
+	if (youdef && Invulnerable) {
+		You("are unharmed by %s.", the(mshot_xname(thrownobj)));
+		stop_occupation();
+		return MM_MISS;
+	}
+
 	/* Determine if the projectile hits */
 	dieroll = rnd(20);
 	struct attack dummy = { AT_WEAP, AD_PHYS, 0, 0, .bodypart = ATKBP(NONE) };
