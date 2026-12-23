@@ -473,7 +473,7 @@ register int x, y, typ;
 	return(ttmp);
 }
 
-/* Assign obj to be the ammo of trap. Deletes any ammo currently in the trap. */
+/* Assign obj to be the ammo of trap. Deletes any ammo currently in the trap. A weapon trap's weapon gets a random fighting form. */
 void
 set_trap_ammo(trap, obj)
 struct trap *trap;
@@ -482,6 +482,8 @@ struct obj *obj;
 	while (trap->ammo) {
 		struct obj* oldobj = trap->ammo;
 		extract_nobj(oldobj, &trap->ammo);
+		if (oldobj->oartifact)
+			artifact_exists(oldobj, ONAME(oldobj), FALSE);
 		obfree(oldobj, (struct obj *) 0);
 	}
 	if (obj->where != OBJ_FREE) {
@@ -491,6 +493,10 @@ struct obj *obj;
 	obj->nobj = 0;
 	obj->otrap = trap;
 	trap->ammo = obj;
+	if (trap->ttyp == WEAPON_TRAP) {
+		obj->o_e_trait = 0L;
+		obj->o_e_trait = pick_etrait(trap_etraits(obj) & TRAP_FFORM_ETRAITS);
+	}
 	return;
 }
 

@@ -372,7 +372,12 @@ test_linked_weapons(void)
 		trap->pure_effector = 1;
 		trap->shotdx = -dx;
 		add_effector(set, trap);
-		pline("%s: %s.", dx < 0 ? "West" : "East", an(xname(trap->ammo)));
+		pline("%s: %s, form: %s.", dx < 0 ? "West" : "East", an(xname(trap->ammo)),
+			trap->ammo->o_e_trait == ETRAIT_HEW ? "hew"
+			: trap->ammo->o_e_trait == ETRAIT_FELL ? "fell"
+			: trap->ammo->o_e_trait == ETRAIT_FOCUS_FIRE ? "focus fire"
+			: trap->ammo->o_e_trait == ETRAIT_STUNNING_STRIKE ? "stunning strike"
+			: "none");
 
 		trap = maketrap(x, u.uy, PRESSURE_PLATE);
 		seetrap(trap);

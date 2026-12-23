@@ -1891,6 +1891,7 @@ int
 hatesobjdmg(struct monst *mdef, struct obj *otmp, struct monst *magr, int hmoncode, void *vpointer, boolean hypothetical)
 {
 	boolean youagr = (magr == &youmonst);
+	struct trap *wtrap = ((hmoncode & HMON_TRAP) && vpointer && ((struct trap *)vpointer)->ttyp == WEAPON_TRAP) ? (struct trap *)vpointer : (struct trap *)0;
 	boolean youdef = (mdef == &youmonst);
 	//struct permonst * pa = youagr ? youracedata : magr->data;
 	struct permonst * pd = youdef ? youracedata : mdef->data;
@@ -2070,8 +2071,8 @@ hatesobjdmg(struct monst *mdef, struct obj *otmp, struct monst *magr, int hmonco
 			diesize *= (otmp->otyp == CHURCH_SHORTSWORD || otmp->otyp == CHURCH_PICK || amalg_otyp == CHURCH_SHORTSWORD || amalg_otyp == CHURCH_PICK) && Insight >= 40 ? 5 : 2.5;
 
 		//Late adjustments (increase dice and double previous damage)
-		if(magr && is_undead(mdef->data) && CHECK_ETRAIT(otmp, magr, ETRAIT_ANTI_UNDEAD)
-			&& ROLL_ETRAIT(otmp, magr, TRUE, (youagr && ZFOCUS(otmp)) ? rn2(4) : rn2(2))
+		if(is_undead(mdef->data) && CHECK_ATTACK_ETRAIT(otmp, magr, wtrap, ETRAIT_ANTI_UNDEAD)
+			&& ROLL_ATTACK_ETRAIT(otmp, magr, wtrap, TRUE, (youagr && ZFOCUS(otmp)) ? rn2(4) : rn2(2))
 		) {
 			holydmg *= 2;
 			ndice *= 2;
@@ -2178,8 +2179,8 @@ hatesobjdmg(struct monst *mdef, struct obj *otmp, struct monst *magr, int hmonco
 			diesize *= (otmp->otyp == CHURCH_SHORTSWORD || otmp->otyp == CHURCH_PICK || amalg_otyp == CHURCH_SHORTSWORD || amalg_otyp == CHURCH_PICK) && Insight >= 40 ? 5 : 2.5;
 
 		//Late adjustments (increase dice and double previous damage)
-		if(magr && is_undead(mdef->data) && CHECK_ETRAIT(otmp, magr, ETRAIT_ANTI_UNDEAD)
-			&& ROLL_ETRAIT(otmp, magr, TRUE, (youagr && ZFOCUS(otmp)) ? rn2(4) : rn2(2))
+		if(is_undead(mdef->data) && CHECK_ATTACK_ETRAIT(otmp, magr, wtrap, ETRAIT_ANTI_UNDEAD)
+			&& ROLL_ATTACK_ETRAIT(otmp, magr, wtrap, TRUE, (youagr && ZFOCUS(otmp)) ? rn2(4) : rn2(2))
 		) {
 			unholydmg *= 2;
 			ndice *= 2;

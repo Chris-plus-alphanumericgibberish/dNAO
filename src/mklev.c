@@ -131,7 +131,6 @@ STATIC_DCL boolean FDECL(vent_in_pattern,(int,int,int));
 STATIC_DCL int FDECL(hallway_section,(struct trapped_hallway *,int,int));
 STATIC_DCL void FDECL(place_hallway_plates,(struct linked_trap **,struct trapped_hallway *));
 STATIC_DCL boolean FDECL(place_wall_shooting_trap,(struct linked_trap *,int,int,int,int,int));
-STATIC_DCL boolean NDECL(deep_trap_level);
 STATIC_DCL void FDECL(roll_trap_timing,(struct trap_timing *));
 STATIC_DCL int FDECL(place_line_shooting_traps,(struct linked_trap *,int,int,int,int,int,int));
 STATIC_DCL void FDECL(place_elbow_shooting_trap,(struct linked_trap *,struct trapped_hallway *,int));
@@ -2106,7 +2105,7 @@ place_wall_shooting_trap(struct linked_trap *set, int x, int y, int dx, int dy, 
 }
 
 /* is this level deep enough for more dangerous traps and better treasure? */
-STATIC_OVL boolean
+boolean
 deep_trap_level(void)
 {
 	/* where armories give way to barracks */

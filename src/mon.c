@@ -11490,19 +11490,7 @@ adjust_etrait_stance(struct monst *mon)
 	traits &= FFORM_ETRAITS;
 	if(traits == weap->o_e_trait)
 		return; //No change
-	//count raised bits
-	int n = __builtin_popcountl(traits); 
-	n = rnd(n);
-	unsigned long newtrait = 0;
-	for(int i = 0; i < sizeof(unsigned long)*8; i++){
-		if(traits & (0x1<<i)){
-			n--;
-			if(n == 0){
-				newtrait = (0x1<<i);
-				break;
-			}
-		}
-	}
+	unsigned long newtrait = pick_etrait(traits);
 	if(newtrait == weap->o_e_trait)
 		return; //No change
 	weap->o_e_trait = newtrait;

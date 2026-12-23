@@ -223,6 +223,8 @@ struct objclass {
 #define ETRAIT_STUNNING_STRIKE	0x00000010L
 
 #define FFORM_ETRAITS			(ETRAIT_HEW|ETRAIT_FELL|ETRAIT_KNOCK_BACK|ETRAIT_FOCUS_FIRE|ETRAIT_STUNNING_STRIKE)
+/* the fighting forms that weapon traps can use */
+#define TRAP_FFORM_ETRAITS		(ETRAIT_HEW|ETRAIT_FELL|ETRAIT_FOCUS_FIRE|ETRAIT_STUNNING_STRIKE)
 
 #define ETRAIT_KNOCK_BACK_CHARGE 0x0000020L
 #define ETRAIT_GRAZE			0x00000040L
@@ -251,6 +253,12 @@ struct objclass {
    item bears the trait at all, even if the wielder isn't skilled enough to use it */
 #define HAS_ETRAIT(obj, mon, trait) (check_etrait((obj), (mon), (trait), FALSE))
 #define ROLL_ETRAIT(obj, mon, echance, schance) (((mon) == &youmonst ? (P_SKILL(weapon_type(obj)) > P_SKILLED) : ((mon)->data->mflagsf&MF_MARTIAL_E)) ? echance : schance)
+/* For an attack by either magr or the weapon trap wtrap; the other is null. CHECK is whether the attacker can use
+   the trait, ROLL is echance if they are expert and schance if they are skilled. */
+#define CHECK_ATTACK_ETRAIT(obj, magr, wtrap, trait) \
+	((magr) ? CHECK_ETRAIT(obj, magr, trait) : ((wtrap) && (trap_etraits(obj) & (trait))))
+#define ROLL_ATTACK_ETRAIT(obj, magr, wtrap, echance, schance) \
+	((magr) ? ROLL_ETRAIT(obj, magr, echance, schance) : traps_are_expert() ? (echance) : (schance))
 #define FFORM_ETRAIT(obj, mon) (obj->expert_traits&FFORM_ETRAITS && ((mon) == &youmonst ? (P_SKILL(weapon_type(obj)) > P_BASIC ) : (((mon)->data->mflagsf&MF_MARTIAL_E) || ((mon)->data->mflagsf&MF_MARTIAL_S))))
 
 struct objdescr {

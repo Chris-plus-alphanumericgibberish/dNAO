@@ -16390,6 +16390,7 @@ hmoncore(struct monst *magr, struct monst *mdef, struct attack *attk, struct att
 	struct obj * launcher = (struct obj *)(fired ? vpointer : 0);
 	struct trap * trap = (struct trap *)(trapped ? vpointer : 0);
 	if (trap) launcher = 0; /* trap takes precedence over launcher */
+	struct trap * wtrap = (trap && trap->ttyp == WEAPON_TRAP) ? trap : (struct trap *)0;
 
 	boolean real_attack = (attk && (attk->aatyp == AT_WEAP || attk->aatyp == AT_XWEP || attk->damn > 0 || attk->damd > 0));
 
@@ -16973,11 +16974,11 @@ hmoncore(struct monst *magr, struct monst *mdef, struct attack *attk, struct att
 	}
 	// Stun expert weapon trait
 	if(!recursed && weapon && valid_weapon_attack && weapon->o_e_trait == ETRAIT_STUNNING_STRIKE &&
-		 magr && CHECK_ETRAIT(weapon, magr, ETRAIT_STUNNING_STRIKE)
+		 CHECK_ATTACK_ETRAIT(weapon, magr, wtrap, ETRAIT_STUNNING_STRIKE)
 	){
 		if((youagr && ZFOCUS(weapon)) 
-		? ROLL_ETRAIT(weapon, magr, rn2(4), !rn2(3))
-		: ROLL_ETRAIT(weapon, magr, rn2(2), !rn2(5))
+		? ROLL_ATTACK_ETRAIT(weapon, magr, wtrap, rn2(4), !rn2(3))
+		: ROLL_ATTACK_ETRAIT(weapon, magr, wtrap, rn2(2), !rn2(5))
 		)
 			stunning_strike = TRUE;
 	}
@@ -17003,11 +17004,11 @@ hmoncore(struct monst *magr, struct monst *mdef, struct attack *attk, struct att
 	}
 	// Anti-undead expert weapon trait
 	if(!recursed && weapon && valid_weapon_attack && is_undead(pd) &&
-		 magr && CHECK_ETRAIT(weapon, magr, ETRAIT_ANTI_UNDEAD)
+		 CHECK_ATTACK_ETRAIT(weapon, magr, wtrap, ETRAIT_ANTI_UNDEAD)
 	){
 		if((youagr && ZFOCUS(weapon)) 
-		? ROLL_ETRAIT(weapon, magr, rn2(4), !rn2(2))
-		: ROLL_ETRAIT(weapon, magr, rn2(2), !rn2(4))
+		? ROLL_ATTACK_ETRAIT(weapon, magr, wtrap, rn2(4), !rn2(2))
+		: ROLL_ATTACK_ETRAIT(weapon, magr, wtrap, rn2(2), !rn2(4))
 		)
 			anti_undead_strike = TRUE;
 	}
@@ -18689,6 +18690,10 @@ hmoncore(struct monst *magr, struct monst *mdef, struct attack *attk, struct att
 				}
 			}
 		}
+		else if(!magr && wtrap && valid_weapon_attack){
+			/* only used to penetrate armor, not added to damage */
+			skill_damage = traps_are_expert() ? 5 : 2;
+		}
 		//Note: Monsters get their damage bonus from their rolled damage.
 		/* misc: train player's Soresu skill if applicable */
 		if (youdef && uwep && is_lightsaber(uwep) && litsaber(uwep) && magr && melee && P_SKILL(P_SHII_CHO) >= P_BASIC &&
@@ -18696,18 +18701,18 @@ hmoncore(struct monst *magr, struct monst *mdef, struct attack *attk, struct att
 			(activeFightingForm(FFORM_SORESU))
 			)) use_skill(P_SORESU, 1);
 		//Weapon traits
-		if(weapon && valid_weapon_attack && magr){
+		if(weapon && valid_weapon_attack && (magr || wtrap)){
 			if(weapon->o_e_trait == ETRAIT_HEW
-				&& CHECK_ETRAIT(weapon, magr, ETRAIT_HEW)
+				&& CHECK_ATTACK_ETRAIT(weapon, magr, wtrap, ETRAIT_HEW)
 				&& (!youagr || (weapon == uwep && !u.twoweap))
-				&& ROLL_ETRAIT(weapon, magr, TRUE, rn2(4))
+				&& ROLL_ATTACK_ETRAIT(weapon, magr, wtrap, TRUE, rn2(4))
 			){
 				struct weapon_dice wdice;
 				/* grab the weapon dice from dmgval_core */
 				dmgval_core(&wdice, bigmonst(pd), weapon, weapon->otyp, magr);
 				/* add to the tratdmg counter */
 				tratdmg += weapon_dmg_roll(&wdice, youdef);
-				if(youagr && ZFOCUS(weapon) && ROLL_ETRAIT(weapon, magr, !rn2(4), !rn2(20))){
+				if(youagr && ZFOCUS(weapon) && ROLL_ATTACK_ETRAIT(weapon, magr, wtrap, !rn2(4), !rn2(20))){
 					if(weapon->otyp == SILVERKNIGHT_SWORD && check_oprop(weapon, OPROP_ELECW) && !Shock_res(mdef))
 						elemdmg += (shock_vulnerable(mdef) ? 2 : 1) * (weapon_dmg_roll(&wdice, youdef) + weapon_dam_bonus(weapon, weapon_type(weapon)));
 					else
@@ -18718,14 +18723,14 @@ hmoncore(struct monst *magr, struct monst *mdef, struct attack *attk, struct att
 					u.ustdy = max_ints(u.ustdy, weapon_dam_bonus(weapon, weapon_type(weapon))/2);
 					morehungry(1*get_uhungersizemod());
 				}
-				else {
+				else if(magr){
 					magr->mstdy = max(magr->mstdy, 2);
 				}
 			}
 			if(weapon->o_e_trait == ETRAIT_FELL
-				&& CHECK_ETRAIT(weapon, magr, ETRAIT_FELL)
+				&& CHECK_ATTACK_ETRAIT(weapon, magr, wtrap, ETRAIT_FELL)
 				&& (!youagr || (weapon == uwep && !u.twoweap))
-				&& ROLL_ETRAIT(weapon, magr, TRUE, rn2(4))
+				&& ROLL_ATTACK_ETRAIT(weapon, magr, wtrap, TRUE, rn2(4))
 			){
 				if(youdef){
 					if(!Wounded_legs){
@@ -18743,7 +18748,7 @@ hmoncore(struct monst *magr, struct monst *mdef, struct attack *attk, struct att
 					mdef->movement -= min_ints(6, mdef->movement/(mdef->mfell+1));
 					int felldie = 20;
 					if(youagr && ZFOCUS(weapon))
-						felldie = ROLL_ETRAIT(weapon, magr, 4, 10);
+						felldie = ROLL_ATTACK_ETRAIT(weapon, magr, wtrap, 4, 10);
 					if(!all_visible_legs_wounded(mdef) && !rn2(felldie)){
 						injure_random_legs(mdef, 1, "in the fighting");
 						struct weapon_dice wdice;
@@ -18770,8 +18775,8 @@ hmoncore(struct monst *magr, struct monst *mdef, struct attack *attk, struct att
 				&& ((modifier_flags&MELEEHURT_FORCE_BLEED) 
 				    || weapon->oartifact == ART_BLEEDING_VOID
 				    || (
-						CHECK_ETRAIT(weapon, magr, ETRAIT_BLEED)
-						&& ((weapon->oartifact == ART_LIFEHUNT_SCYTHE) ? ROLL_ETRAIT(weapon, magr, TRUE, rn2(lhs)) : ROLL_ETRAIT(weapon, magr, rn2(e), !rn2(s)))
+						CHECK_ATTACK_ETRAIT(weapon, magr, wtrap, ETRAIT_BLEED)
+						&& ((weapon->oartifact == ART_LIFEHUNT_SCYTHE) ? ROLL_ATTACK_ETRAIT(weapon, magr, wtrap, TRUE, rn2(lhs)) : ROLL_ATTACK_ETRAIT(weapon, magr, wtrap, rn2(e), !rn2(s)))
 					)
 				)
 			){
@@ -18779,10 +18784,10 @@ hmoncore(struct monst *magr, struct monst *mdef, struct attack *attk, struct att
 				int bleeddmg;
 				/* grab the weapon dice from dmgval_core */
 				dmgval_core(&wdice, bigmonst(pd), weapon, weapon->otyp, magr);
-				bleeddmg = ((wdice.oc_damn*wdice.oc_damd) + (wdice.bon_damn*wdice.bon_damd))/2 + wdice.flat + ROLL_ETRAIT(weapon, magr, 3, 2);
+				bleeddmg = ((wdice.oc_damn*wdice.oc_damd) + (wdice.bon_damn*wdice.bon_damd))/2 + wdice.flat + ROLL_ATTACK_ETRAIT(weapon, magr, wtrap, 3, 2);
 				//Focus boosts the bleed damage ONLY, not trait damage
 				if(youagr && ZFOCUS(weapon))
-					bleeddmg += ((wdice.oc_damn*wdice.oc_damd) + (wdice.bon_damn*wdice.bon_damd) + 1)/2 + ROLL_ETRAIT(weapon, magr, 6, 0);
+					bleeddmg += ((wdice.oc_damn*wdice.oc_damd) + (wdice.bon_damn*wdice.bon_damd) + 1)/2 + ROLL_ATTACK_ETRAIT(weapon, magr, wtrap, 6, 0);
 				if(weapon->oartifact == ART_BLEEDING_VOID)
 					bleeddmg += 4 + max(0, weapon->spe);
 				if (wizard && (iflags.wizcombatdebug & WIZCOMBATDEBUG_DMG) && WIZCOMBATDEBUG_APPLIES(magr, mdef))
@@ -18835,8 +18840,8 @@ hmoncore(struct monst *magr, struct monst *mdef, struct attack *attk, struct att
 					}
 				}
 			}
-			if(CHECK_ETRAIT(weapon, magr, ETRAIT_PUNCTURE)){
-				int punc = ROLL_ETRAIT(weapon, magr, 2, 1);
+			if(CHECK_ATTACK_ETRAIT(weapon, magr, wtrap, ETRAIT_PUNCTURE)){
+				int punc = ROLL_ATTACK_ETRAIT(weapon, magr, wtrap, 2, 1);
 				if(youagr && ZFOCUS(weapon))
 					punc *= 2;
 				mdef->mpunctured = min(mdef->mpunctured + punc, 15); //Note: mpunctured is 4 bits, max 15
@@ -18848,7 +18853,7 @@ hmoncore(struct monst *magr, struct monst *mdef, struct attack *attk, struct att
 					if(youagr)
 						You("pierce %s defenses!", s_suffix(mon_nam(mdef)));
 					else if(youdef)
-						pline("%s pierces your defenses!", Monnam(magr));
+						pline("%s pierces your defenses!", magr ? Monnam(magr) : The(xname(weapon)));
 					/* grab the weapon dice from dmgval_core */
 					dmgval_core(&wdice, bigmonst(pd), weapon, weapon->otyp, magr);
 					punc = weapon_dmg_roll(&wdice, youdef);
@@ -19315,17 +19320,17 @@ hmoncore(struct monst *magr, struct monst *mdef, struct attack *attk, struct att
 		{
 			dr = (youdef ? roll_udr(magr, LEG_DR) : roll_mdr(mdef, magr, LEG_DR));
 		}
-		else if(weapon && valid_weapon_attack && magr){
-			if(weapon->o_e_trait == ETRAIT_HEW && CHECK_ETRAIT(weapon, magr, ETRAIT_HEW)){
+		else if(weapon && valid_weapon_attack && (magr || wtrap)){
+			if(weapon->o_e_trait == ETRAIT_HEW && CHECK_ATTACK_ETRAIT(weapon, magr, wtrap, ETRAIT_HEW)){
 				int hewslots[] = {HEAD_DR, UPPER_TORSO_DR, ARM_DR};
 				hit_slot = ROLL_FROM(hewslots);
 			}
-			else if(weapon->o_e_trait == ETRAIT_FELL && CHECK_ETRAIT(weapon, magr, ETRAIT_FELL)){
+			else if(weapon->o_e_trait == ETRAIT_FELL && CHECK_ATTACK_ETRAIT(weapon, magr, wtrap, ETRAIT_FELL)){
 				int hewslots[] = {LEG_DR, LOWER_TORSO_DR};
 				hit_slot = ROLL_FROM(hewslots);
 			}
-			else if(weapon->o_e_trait&ETRAIT_FOCUS_FIRE && CHECK_ETRAIT(weapon, magr, ETRAIT_FOCUS_FIRE)){
-				if(ROLL_ETRAIT(weapon, magr, TRUE, rn2(2))){
+			else if(weapon->o_e_trait&ETRAIT_FOCUS_FIRE && CHECK_ATTACK_ETRAIT(weapon, magr, wtrap, ETRAIT_FOCUS_FIRE)){
+				if(ROLL_ATTACK_ETRAIT(weapon, magr, wtrap, TRUE, rn2(2))){
 					int min_slot = UPPER_TORSO_DR;
 					int min_dr = (youdef ? roll_udr(magr, UPPER_TORSO_DR) : roll_mdr(mdef, magr, UPPER_TORSO_DR));
 					for(hit_slot = LOWER_TORSO_DR; hit_slot <= ARM_DR; hit_slot = hit_slot<<1){
@@ -19363,12 +19368,12 @@ hmoncore(struct monst *magr, struct monst *mdef, struct attack *attk, struct att
 			dr = max(dr-skill_damage, 0);
 		}
 		//Armor-penetrating weapons do 0-1x or 1-2x bonus skill damage to dr (up to +10 vs dr)
-		if(dr > 0 && skill_damage > 0 && valid_weapon_attack && weapon && magr && CHECK_ETRAIT(weapon, magr, ETRAIT_PENETRATE_ARMOR) && ROLL_ETRAIT(weapon, magr, TRUE, rn2(2))){
+		if(dr > 0 && skill_damage > 0 && valid_weapon_attack && weapon && CHECK_ATTACK_ETRAIT(weapon, magr, wtrap, ETRAIT_PENETRATE_ARMOR) && ROLL_ATTACK_ETRAIT(weapon, magr, wtrap, TRUE, rn2(2))){
 			//Focus does up to +40 vs. dr
 			if(youagr && ZFOCUS(weapon))
-				dr = max_ints(dr - (ROLL_ETRAIT(weapon, magr, rn1(7,2), 2) * skill_damage), 0);
+				dr = max_ints(dr - (ROLL_ATTACK_ETRAIT(weapon, magr, wtrap, rn1(7,2), 2) * skill_damage), 0);
 			else
-				dr = max_ints(dr - (ROLL_ETRAIT(weapon, magr, rnd(2), 1) * skill_damage), 0);
+				dr = max_ints(dr - (ROLL_ATTACK_ETRAIT(weapon, magr, wtrap, rnd(2), 1) * skill_damage), 0);
 		}
 		
 		subtotl -= dr;
@@ -19425,7 +19430,7 @@ hmoncore(struct monst *magr, struct monst *mdef, struct attack *attk, struct att
 		if ((attackmask & ~(resistmask)) == 0L
 			&& (subtotl > 0)
 			&& !(modifier_flags&MELEEHURT_BYPASS_RESIST)
-			&& !(strike_obj && magr && CHECK_ETRAIT(strike_obj, magr, ETRAIT_ANTI_UNDEAD) && is_undead(mdef->data))
+			&& !(strike_obj && CHECK_ATTACK_ETRAIT(strike_obj, magr, wtrap, ETRAIT_ANTI_UNDEAD) && is_undead(mdef->data))
 			&& !(strike_obj && is_undead(mdef->data) && astra_empowers(magr, AAT_MONADIC_ASTRA))
 		) {
 			/* damage reduced by 75% */
@@ -19457,8 +19462,8 @@ hmoncore(struct monst *magr, struct monst *mdef, struct attack *attk, struct att
 	/* deep dwellers resist attacks, but have a 1/10 chance of being slain outright */
 	if (pd->mtyp == PM_DEEP_DWELLER){
 		boolean brain_struck = !rn2(10);
-		if(weapon && valid_weapon_attack && weapon->o_e_trait&ETRAIT_FOCUS_FIRE && CHECK_ETRAIT(weapon, magr, ETRAIT_FOCUS_FIRE)){
-			brain_struck = ROLL_ETRAIT(weapon, magr, rn2(4), !rn2(2));
+		if(weapon && valid_weapon_attack && weapon->o_e_trait&ETRAIT_FOCUS_FIRE && CHECK_ATTACK_ETRAIT(weapon, magr, wtrap, ETRAIT_FOCUS_FIRE)){
+			brain_struck = ROLL_ATTACK_ETRAIT(weapon, magr, wtrap, rn2(4), !rn2(2));
 		}
 		if(brain_struck){
 			/*Brain struck.  Ouch.*/
@@ -19829,7 +19834,7 @@ hmoncore(struct monst *magr, struct monst *mdef, struct attack *attk, struct att
 		}
 		else if(youdef){
 			You("are stunned by %s powerful %s%s!",
-				s_suffix(mon_nam(magr)),
+				magr ? s_suffix(mon_nam(magr)) : "the",
 				((weapon && weapon->oartifact == ART_GREEN_DRAGON_CRESCENT_BLAD) ? "blow" : "strike"),
 				(snekdmg && (sneak_attack & SNEAK_JUYO) ? "s" : "")
 				);

@@ -5259,7 +5259,7 @@ process_etraits(unsigned long traits, int otyp, struct obj *obj, struct monst *m
 			if(active_glyph(BEASTS_EMBRACE) && Insight < 30)
 				traits |= ETRAIT_LUNGE;
 		}
-		else {
+		else if(mon) {
 			if(mon->mcrazed || is_were(pa))
 				traits |= ETRAIT_QUICK|ETRAIT_LUNGE;
 		}
@@ -5279,13 +5279,13 @@ process_etraits(unsigned long traits, int otyp, struct obj *obj, struct monst *m
 	if(check_omod(obj, OMOD_SECONDSTRIKE)){
 		traits |= ETRAIT_SECOND;
 	}
-	if(check_oprop(obj, OPROP_RLYHW) && (mon->mtyp == PM_LADY_CONSTANCE || is_mind_flayer(mon->data) || (youagr && u.sealsActive&SEAL_OSE))){
+	if(check_oprop(obj, OPROP_RLYHW) && mon && (mon->mtyp == PM_LADY_CONSTANCE || is_mind_flayer(mon->data) || (youagr && u.sealsActive&SEAL_OSE))){
 		if(Insight >= 12)
 			traits |= ETRAIT_GRAZE;
 		if(Insight >= 24)
 			traits |= ETRAIT_CLEAVE;
 	}
-	if(pa->mtyp == PM_DEATH_KNIGHT){
+	if(pa && pa->mtyp == PM_DEATH_KNIGHT){
 		traits |= ETRAIT_CLEAVE|ETRAIT_BLEED|ETRAIT_LONG_SLASH|ETRAIT_PENETRATE_ARMOR;
 	}
 	if(obj->o_e_trait&ETRAIT_FOCUS_FIRE){
@@ -5336,6 +5336,56 @@ process_etraits(unsigned long traits, int otyp, struct obj *obj, struct monst *m
 	return traits;
 }
 
+/* Returns a random one of the given traits, or 0 if there are none. */
+unsigned long
+pick_etrait(unsigned long traits)
+{
+	int n = __builtin_popcountl(traits);
+
+	if(!n)
+		return 0L;
+	/* drop the lowest trait until the chosen one is the lowest left */
+	for(n = rn2(n); n > 0; n--)
+		traits &= traits - 1;
+	return traits & -traits;
+}
+
+/* Returns all of obj's expert traits, ignoring skill. mon and pa are its user, or null if it has none. */
+STATIC_OVL unsigned long
+item_etraits(struct obj *obj, struct monst *mon, struct permonst *pa)
+{
+	boolean youagr = (mon == &youmonst);
+	int otyp = obj->otyp;
+	unsigned long traits = process_etraits(obj->expert_traits, otyp, obj, mon, pa);
+	if(obj->oartifact == ART_AMALGAMATED_SKIES)
+		traits = process_etraits(traits|artinstance[ART_AMALGAMATED_SKIES].TwinSkiesEtraits, artinstance[ART_SKY_REFLECTED].ZerthOtyp, obj, mon, pa);
+
+
+	if(obj->oartifact == ART_HOLY_MOONLIGHT_SWORD){
+		if(obj->lamplit)
+			traits |= ETRAIT_CLEAVE;
+		if(youagr && Insight >= 40)
+			traits |= ETRAIT_FOCUS_FIRE;
+	}
+
+	return traits;
+}
+
+unsigned long
+trap_etraits(struct obj *obj)
+{
+	if(is_lightsaber(obj) && !litsaber(obj))
+		return 0L;
+	return item_etraits(obj, (struct monst *)0, (struct permonst *)0);
+}
+
+/* Do this level's traps use expert traits with expert skill, rather than skilled? */
+boolean
+traps_are_expert(void)
+{
+	return deep_trap_level();
+}
+
 boolean
 check_etrait(struct obj *obj, struct monst *mon, unsigned long trait, boolean skillgate)
 {
@@ -5355,22 +5405,7 @@ check_etrait(struct obj *obj, struct monst *mon, unsigned long trait, boolean sk
 	if(trait != ETRAIT_FOCUS_FIRE && !carried(obj) && !mcarried(obj))
 		return FALSE;
 
-	int otyp = obj->otyp;
-	unsigned long traits = process_etraits(obj->expert_traits, otyp, obj, mon, pa);
-	if(obj->oartifact == ART_AMALGAMATED_SKIES)
-		traits = process_etraits(traits|artinstance[ART_AMALGAMATED_SKIES].TwinSkiesEtraits, artinstance[ART_SKY_REFLECTED].ZerthOtyp, obj, mon, pa);
-
-
-	if(obj->oartifact == ART_HOLY_MOONLIGHT_SWORD){
-		if(obj->lamplit)
-			traits |= ETRAIT_CLEAVE;
-		if(youagr && Insight >= 40)
-			traits |= ETRAIT_FOCUS_FIRE;
-	}
-	
-	if(traits&trait)
-		return TRUE;
-	return FALSE;
+	return (item_etraits(obj, mon, pa) & trait) != 0L;
 }
 #endif /* OVLB */
 

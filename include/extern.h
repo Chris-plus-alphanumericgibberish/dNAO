@@ -1688,6 +1688,8 @@ E int NDECL(cminion);
 
 /* ### mklev.c ### */
 
+E boolean NDECL(deep_trap_level);
+
 #ifdef USE_TRAMPOLI
 E int FDECL(do_comp, (genericptr_t,genericptr_t));
 #endif
@@ -3729,6 +3731,9 @@ E boolean FDECL(ok_mariwep, (struct obj *, struct monst *, struct permonst *, bo
 E struct obj * FDECL(get_mariwep, (struct monst *, struct permonst *, int));
 E unsigned long FDECL(process_etraits, (unsigned long, int, struct obj *, struct monst *, struct permonst *));
 E boolean FDECL(check_etrait, (struct obj *, struct monst *, unsigned long, boolean));
+E unsigned long FDECL(pick_etrait, (unsigned long));
+E unsigned long FDECL(trap_etraits, (struct obj *));
+E boolean NDECL(traps_are_expert);
 
 /* ### were.c ### */
 
