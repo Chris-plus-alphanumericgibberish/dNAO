@@ -18690,9 +18690,9 @@ hmoncore(struct monst *magr, struct monst *mdef, struct attack *attk, struct att
 				}
 			}
 		}
-		else if(!magr && wtrap && valid_weapon_attack){
+		else if(weapon && valid_weapon_attack && (magr ? (melee || thrust) : (wtrap != 0))){
 			/* only used to penetrate armor, not added to damage */
-			skill_damage = traps_are_expert() ? 5 : 2;
+			skill_damage = ROLL_ATTACK_ETRAIT(weapon, magr, wtrap, 5, 2);
 		}
 		//Note: Monsters get their damage bonus from their rolled damage.
 		/* misc: train player's Soresu skill if applicable */
