@@ -73,6 +73,22 @@ append_str(buf, new_str)
     return 1;
 }
 
+/* Returns the name of a map symbol, with variants of the same feature sharing one name. */
+static const char *
+general_symbol_name(int cmap)
+{
+	switch (cmap) {
+	case S_deadtree:
+		return defsyms[S_tree].explanation;
+	case S_litcorr:
+		return defsyms[S_corr].explanation;
+	case S_volatile_gas:
+		return defsyms[S_cloud].explanation;
+	default:
+		return defsyms[cmap].explanation;
+	}
+}
+
 static const char * const sizeStr[] = {
 	"fine",
 	"gnat-sized",
@@ -1714,7 +1730,8 @@ do_look_letter(sym, from_screen, quick, force_defsyms, cc, out_str, firstmatch)
 
 	/* Now check for graphics symbols */
 	for (hit_trap = FALSE, hit_cloud = FALSE, i = 0; i < MAXPCHARS; i++) {
-	    x_str = defsyms[i].explanation;
+	    /* a symbol that only means one thing keeps its specific name */
+	    x_str = found ? general_symbol_name(i) : defsyms[i].explanation;
 	    if (sym == (force_defsyms ? defsyms[i].sym : (from_screen ? showsyms[i] : defsyms[i].sym)) && *x_str) {
 		/* avoid "an air", "a water", or "a floor of a room" */
 		int article = (i == S_drkroom || i == S_litroom) ? 2 :		/* 2=>"the" */
@@ -1756,7 +1773,7 @@ do_look_letter(sym, from_screen, quick, force_defsyms, cc, out_str, firstmatch)
 		    if (is_cmap_trap(i)) hit_trap = TRUE;
 		}
 
-		if (i == S_altar || is_cmap_trap(i))
+		if (i == S_altar || is_cmap_trap(i) || x_str != defsyms[i].explanation)
 		    need_to_look = TRUE;
 	    }
 	}

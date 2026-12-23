@@ -7828,6 +7828,7 @@ boolean printmessages; /* print generic elemental damage messages */
 		else if (flaming(pd)) {
 			struct monst *mtmp = 0;
 			int result = 0;
+			int vortex = (pd->mtyp == PM_BRIGHID_ELADRIN) ? PM_PYROCLASTIC_VORTEX : PM_FIRE_VORTEX;
 			pline("The winds fan the flames into a roaring inferno!");
 
 			if (!youdef) {
@@ -7841,8 +7842,8 @@ boolean printmessages; /* print generic elemental damage messages */
 			if (!(result&MM_DEF_LSVD)){
 				otmp->dknown = TRUE;
 				if (youagr || magr->mtame){
-					/* create a tame fire vortex */
-					mtmp = makemon(&mons[PM_FIRE_VORTEX], x(magr), y(magr), MM_EDOG | MM_ADJACENTOK | NO_MINVENT | MM_NOCOUNTBIRTH);
+					/* create a tame vortex */
+					mtmp = makemon(&mons[vortex], x(magr), y(magr), MM_EDOG | MM_ADJACENTOK | NO_MINVENT | MM_NOCOUNTBIRTH);
 					if (mtmp){
 						initedog(mtmp);
 						mtmp->m_lev = u.ulevel / 2 + 1;
@@ -7853,8 +7854,8 @@ boolean printmessages; /* print generic elemental damage messages */
 					}
 				}
 				else {
-					/* create a fire vortex */
-					mtmp = makemon(&mons[PM_FIRE_VORTEX], x(magr), y(magr), MM_ADJACENTOK | NO_MINVENT | MM_NOCOUNTBIRTH);
+					/* create a vortex */
+					mtmp = makemon(&mons[vortex], x(magr), y(magr), MM_ADJACENTOK | NO_MINVENT | MM_NOCOUNTBIRTH);
 					if (mtmp){
 						mtmp->mpeaceful = magr->mpeaceful;
 					}

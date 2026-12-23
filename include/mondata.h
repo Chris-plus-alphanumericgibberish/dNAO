@@ -217,6 +217,8 @@
 				 (ptr)->mtyp == PM_BURNING_FERN || \
 				 (ptr)->mtyp == PM_BURNING_FERN_SPROUT || \
 				 (ptr)->mtyp == PM_BURNING_FERN_SPORE || \
+				 (ptr)->mtyp == PM_BRIGHID_ELADRIN || \
+				 (ptr)->mtyp == PM_AFREET || \
 				 (ptr)->mtyp == PM_SALAMANDER)
 /* made of fire, or has something burning or sparking on its person */
 #define open_flames_mon(mon)	(flaming((mon)->data) || \
