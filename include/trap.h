@@ -55,7 +55,12 @@ struct trap_timing {
 	int initial_delay;	/* turns until they first go off; 0 is at once */
 	int repeats;		/* times they go off again after that */
 	int repeat_delay;	/* turns between repeats; 0 is all at once */
+	int delay_sound;	/* DELAY_SOUND_* for the initial delay */
 };
+
+/* linked trap delay sounds */
+#define DELAY_SOUND_GRINDING	0
+#define DELAY_SOUND_HISSING	1
 
 /* a set of traps where any trigger going off sets off all of the effectors */
 struct linked_trap {

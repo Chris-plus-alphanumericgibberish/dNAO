@@ -55,6 +55,8 @@ struct fb_endpoint {
 #define PLATES_SINGLES		2 /* single plates, one square apart */
 #define PLATES_BLOCKS		3 /* 2x2 blocks of plates, one square apart */
 #define PLATES_WIDE_BLOCKS	4 /* 2x2 blocks of plates, two squares apart */
+#define PLATES_RINGS		5 /* rings of plates around gas vents, one square apart */
+#define PLATES_WIDE_RINGS	6 /* rings of plates around gas vents, two squares apart */
 
 /* sections of a trapped hallway; the first two are its legs' own indexes */
 #define HALL_SECTION_ELBOW	2
@@ -125,6 +127,7 @@ STATIC_DCL void FDECL(greenway,(int,xchar *,xchar *,xchar *,boolean *,xchar *,xc
 STATIC_DCL void FDECL(tree_lined,(int,int,int,boolean));
 STATIC_DCL void FDECL(statue_lined,(int,int,int,boolean));
 STATIC_DCL boolean FDECL(plate_in_pattern,(int,int,int));
+STATIC_DCL boolean FDECL(vent_in_pattern,(int,int,int));
 STATIC_DCL int FDECL(hallway_section,(struct trapped_hallway *,int,int));
 STATIC_DCL void FDECL(place_hallway_plates,(struct linked_trap **,struct trapped_hallway *));
 STATIC_DCL boolean FDECL(place_wall_shooting_trap,(struct linked_trap *,int,int,int,int,int));
@@ -135,11 +138,16 @@ STATIC_DCL void FDECL(place_elbow_shooting_trap,(struct linked_trap *,struct tra
 STATIC_DCL void FDECL(place_hallway_shooting_traps,(struct linked_trap **,struct trapped_hallway *));
 STATIC_DCL void FDECL(install_hallway_traps,(struct trapped_hallway *));
 STATIC_DCL boolean FDECL(plate_pattern_fits,(int,int,int));
-STATIC_DCL int FDECL(pick_room_plate_pattern,(int,int));
+STATIC_DCL int FDECL(pick_room_plate_pattern,(int,int,const int *,int));
 STATIC_DCL void FDECL(scatter_trap_hints,(struct mkroom *,int));
 STATIC_DCL struct obj *FDECL(mk_uncommon_item,(int));
 STATIC_DCL boolean FDECL(central_untrapped_square,(struct mkroom *,coord *));
-STATIC_DCL void FDECL(place_traproom_treasure,(struct mkroom *));
+STATIC_DCL void FDECL(place_traproom_treasure,(struct mkroom *,boolean));
+STATIC_DCL void FDECL(place_traproom_plates,(struct mkroom *,int,struct linked_trap **,struct linked_trap **));
+STATIC_DCL void FDECL(place_gas_vent,(struct linked_trap *,int,int));
+STATIC_DCL void FDECL(set_gas_fuses,(struct linked_trap *,struct mkroom *));
+STATIC_DCL void FDECL(install_room_gas_traps,(struct mkroom *));
+STATIC_DCL void FDECL(install_room_shooting_traps,(struct mkroom *));
 STATIC_DCL int FDECL(makehallways,(struct trapped_hallway *));
 STATIC_DCL void NDECL(mk_healer_pet_level);
 STATIC_DCL void FDECL(mkinvpos, (XCHAR_P,XCHAR_P,int));
@@ -2018,8 +2026,26 @@ plate_in_pattern(int pattern, int dx, int dy)
 		return dx % 3 != 0 && dy % 3 != 0;
 	case PLATES_WIDE_BLOCKS:
 		return dx % 4 >= 2 && dy % 4 >= 2;
+	case PLATES_RINGS:
+		return dx % 4 != 0 && dy % 4 != 0 && !vent_in_pattern(pattern, dx, dy);
+	case PLATES_WIDE_RINGS:
+		return dx % 5 >= 2 && dy % 5 >= 2 && !vent_in_pattern(pattern, dx, dy);
 	default:
 		impossible("unknown pressure plate pattern %d", pattern);
+		return FALSE;
+	}
+}
+
+/* does the pattern put a gas vent at this map offset from its origin? */
+STATIC_OVL boolean
+vent_in_pattern(int pattern, int dx, int dy)
+{
+	switch (pattern) {
+	case PLATES_RINGS:
+		return dx % 4 == 2 && dy % 4 == 2;
+	case PLATES_WIDE_RINGS:
+		return dx % 5 == 3 && dy % 5 == 3;
+	default:
 		return FALSE;
 	}
 }
@@ -2097,6 +2123,7 @@ roll_trap_timing(struct trap_timing *timing)
 	timing->initial_delay = (rn2(15) >= lev_depth) ? rn1(3, 2) : 0;
 	timing->repeats = (rn2(50) < min(lev_depth, 25)) ? rnd(3) : 0;
 	timing->repeat_delay = rnd(3);
+	timing->delay_sound = DELAY_SOUND_GRINDING;
 }
 
 /* put shooting traps in the walls at one or both ends of the line from x1,y1
@@ -2205,20 +2232,22 @@ plate_pattern_fits(int pattern, int width, int height)
 		return width % 3 == 1 && height % 3 == 1;
 	case PLATES_WIDE_BLOCKS:
 		return width % 4 == 2 && height % 4 == 2;
+	case PLATES_RINGS:
+		return width % 4 == 1 && height % 4 == 1;
+	case PLATES_WIDE_RINGS:
+		return width % 5 == 2 && height % 5 == 2;
 	default:
 		return FALSE;
 	}
 }
 
+/* choose one of the n spaced patterns that fits, or a checkerboard if none do */
 STATIC_OVL int
-pick_room_plate_pattern(int width, int height)
+pick_room_plate_pattern(int width, int height, const int *spaced, int n)
 {
-	static const int spaced[] = { PLATES_SINGLES, PLATES_BLOCKS, PLATES_WIDE_BLOCKS };
 	int i, chcnt = 0, pattern = PLATES_CHECKERBOARD;
 
-	if (!rn2(3))
-		return PLATES_CHECKERBOARD;
-	for (i = 0; i < SIZE(spaced); i++)
+	for (i = 0; i < n; i++)
 		if (plate_pattern_fits(spaced[i], width, height) && !rn2(++chcnt))
 			pattern = spaced[i];
 	return pattern;
@@ -2296,10 +2325,10 @@ central_untrapped_square(struct mkroom *croom, coord *cc)
 	return best >= 0;
 }
 
-/* put treasure in the middle of a trap room, and maybe some bait on its
-   pressure plates */
+/* put treasure in the middle of a trap room, and maybe some bait, which can be
+   burnt, on its pressure plates */
 STATIC_OVL void
-place_traproom_treasure(struct mkroom *croom)
+place_traproom_treasure(struct mkroom *croom, boolean burn_bait)
 {
 	struct obj *container, *otmp;
 	struct trap *trap;
@@ -2335,25 +2364,130 @@ place_traproom_treasure(struct mkroom *croom)
 	for (i = rn2(3); i > 0; i--)
 		for (tryct = 0; tryct < 50; tryct++)
 			if (somexy(croom, &cc) && (trap = t_at(cc.x, cc.y)) && trap->ttyp == PRESSURE_PLATE) {
-				(void) mkobj_at(RANDOM_CLASS, cc.x, cc.y, MKOBJ_ARTIF);
+				otmp = mkobj_at(RANDOM_CLASS, cc.x, cc.y, MKOBJ_ARTIF);
+				if (burn_bait && otmp && (otmp->oclass == WEAPON_CLASS || otmp->oclass == ARMOR_CLASS)
+					&& is_flammable(otmp) && !otmp->oerodeproof && !otmp->oartifact
+				)
+					otmp->oeroded = rn2(MAX_ERODE + 1);
 				break;
 			}
 }
 
-/* fill a room with pressure plates, shooting traps in its walls, and some
-   treasure.  The room must be rectangular and already have walls. */
-void
-fill_traproom(struct mkroom *croom)
+/* put pressure plates on the room's floor in this pattern, and add each to the
+   linked traps for its row and column as a trigger.  Either can be null, and
+   they can be the same. */
+STATIC_OVL void
+place_traproom_plates(struct mkroom *croom, int pattern, struct linked_trap **rows, struct linked_trap **cols)
 {
+	int x, y;
+	struct trap *trap;
+
+	for (x = croom->lx; x <= croom->hx; x++)
+		for (y = croom->ly; y <= croom->hy; y++) {
+			/* doors can't be entered diagonally, so a plate next to one could be unavoidable */
+			if (levl[x][y].typ != ROOM || t_at(x, y) || bydoor(x, y))
+				continue;
+			if (!plate_in_pattern(pattern, x - croom->lx, y - croom->ly))
+				continue;
+			if (!rows[y] && !cols[x])
+				continue;
+			if (!(trap = maketrap(x, y, PRESSURE_PLATE)))
+				continue;
+			if (rows[y])
+				add_trigger(rows[y], trap);
+			if (cols[x] && cols[x] != rows[y])
+				add_trigger(cols[x], trap);
+		}
+}
+
+/* put a gas trap in the floor at x,y, and add it to set as an effector */
+STATIC_OVL void
+place_gas_vent(struct linked_trap *set, int x, int y)
+{
+	struct trap *trap;
+
+	if (levl[x][y].typ != ROOM || t_at(x, y) || !(trap = maketrap(x, y, GAS_TRAP)))
+		return;
+	trap->pure_effector = 1;
+	add_effector(set, trap);
+}
+
+/* give all of the set's gas traps the same fuse, long enough for the gas to
+   fill the room */
+STATIC_OVL void
+set_gas_fuses(struct linked_trap *set, struct mkroom *croom)
+{
+	struct trap_link *link;
+	int x, y, dist, nearest, fuse = 4;
+
+	for (x = croom->lx; x <= croom->hx; x++)
+		for (y = croom->ly; y <= croom->hy; y++) {
+			nearest = COLNO + ROWNO;
+			for (link = set->effectors; link; link = link->next_in_set) {
+				/* gas doesn't spread diagonally */
+				dist = abs(x - link->trap->tx) + abs(y - link->trap->ty);
+				nearest = min(nearest, dist);
+			}
+			fuse = max(fuse, nearest);
+		}
+	fuse += rn2(3);
+	for (link = set->effectors; link; link = link->next_in_set)
+		link->trap->fuse = fuse;
+}
+
+/* put gas vents in the room's floor, set off by pressure plates */
+STATIC_OVL void
+install_room_gas_traps(struct mkroom *croom)
+{
+	static const int spaced[] = { PLATES_RINGS, PLATES_WIDE_RINGS };
+	struct linked_trap *rows[ROWNO] = { 0 }, *cols[COLNO] = { 0 };
+	struct linked_trap *set;
+	struct trap_timing timing = { 0 };
+	int pattern = pick_room_plate_pattern(croom->hx - croom->lx + 1, croom->hy - croom->ly + 1, spaced, SIZE(spaced));
+	int x, y;
+	coord cc;
+
+	/* at least 2, since a delay of 1 runs out before your next move */
+	timing.initial_delay = deep_trap_level() ? 0 : rn1(3, 2);
+	timing.delay_sound = DELAY_SOUND_HISSING;
+	set = make_linked_trap(LINK_GAS, &timing);
+
+	if (pattern == PLATES_CHECKERBOARD) {
+		if (central_untrapped_square(croom, &cc))
+			place_gas_vent(set, cc.x, cc.y);
+	}
+	else {
+		for (x = croom->lx; x <= croom->hx; x++)
+			for (y = croom->ly; y <= croom->hy; y++)
+				if (vent_in_pattern(pattern, x - croom->lx, y - croom->ly))
+					place_gas_vent(set, x, y);
+	}
+	set_gas_fuses(set, croom);
+
+	for (y = croom->ly; y <= croom->hy; y++)
+		rows[y] = set;
+	for (x = croom->lx; x <= croom->hx; x++)
+		cols[x] = set;
+	place_traproom_plates(croom, pattern, rows, cols);
+
+	if (!set->triggers || !set->effectors)
+		delete_linked_trap(set);
+}
+
+/* put shooting traps in the room's walls, set off by pressure plates */
+STATIC_OVL void
+install_room_shooting_traps(struct mkroom *croom)
+{
+	static const int spaced[] = { PLATES_SINGLES, PLATES_BLOCKS, PLATES_WIDE_BLOCKS };
 	/* the linked trap for each row and column, which may all be the same one */
 	struct linked_trap *rows[ROWNO] = { 0 }, *cols[COLNO] = { 0 };
 	struct linked_trap *whole = (struct linked_trap *)0;
 	struct trap_timing timing;
 	int ttyp = rn2(2) ? ARROW_TRAP : DART_TRAP;
-	int pattern = pick_room_plate_pattern(croom->hx - croom->lx + 1, croom->hy - croom->ly + 1);
+	int pattern = !rn2(3) ? PLATES_CHECKERBOARD :
+		pick_room_plate_pattern(croom->hx - croom->lx + 1, croom->hy - croom->ly + 1, spaced, SIZE(spaced));
 	int side = rn2(2);
 	int x, y;
-	struct trap *trap;
 
 	roll_trap_timing(&timing);
 
@@ -2378,22 +2512,7 @@ fill_traproom(struct mkroom *croom)
 		}
 	}
 
-	for (x = croom->lx; x <= croom->hx; x++)
-		for (y = croom->ly; y <= croom->hy; y++) {
-			/* doors can't be entered diagonally, so a plate next to one could be unavoidable */
-			if (levl[x][y].typ != ROOM || t_at(x, y) || bydoor(x, y))
-				continue;
-			if (!plate_in_pattern(pattern, x - croom->lx, y - croom->ly))
-				continue;
-			if (!rows[y] && !cols[x])
-				continue;
-			if (!(trap = maketrap(x, y, PRESSURE_PLATE)))
-				continue;
-			if (rows[y])
-				add_trigger(rows[y], trap);
-			if (cols[x] && cols[x] != rows[y])
-				add_trigger(cols[x], trap);
-		}
+	place_traproom_plates(croom, pattern, rows, cols);
 
 	/* remove any linked traps that ended up incomplete */
 	if (whole) {
@@ -2410,7 +2529,20 @@ fill_traproom(struct mkroom *croom)
 	}
 
 	scatter_trap_hints(croom, ttyp);
-	place_traproom_treasure(croom);
+}
+
+/* fill a room with pressure plates, the traps that they set off, and some
+   treasure.  The room must be rectangular and already have walls. */
+void
+fill_traproom(struct mkroom *croom)
+{
+	boolean gas = !rn2(4);
+
+	if (gas)
+		install_room_gas_traps(croom);
+	else
+		install_room_shooting_traps(croom);
+	place_traproom_treasure(croom, gas);
 }
 
 /* alternate to makecorridors(): 3-tile-wide hallways, at most one turn.
@@ -3012,6 +3144,7 @@ random_special_room()
 			add_rspec_room(MORGUE		, 10, udepth > 11);
 			add_rspec_room(LEPREHALL	, 10, udepth >  4 && mnotgone(PM_LEPRECHAUN));
 			add_rspec_room(STATUEGRDN	,  2, udepth >  2);
+			add_rspec_room(TRAPROOM		, 10, In_dungeons_of_doom(&u.uz));
 			add_rspec_room(TEMPLE		,  5, !level.flags.has_temple);
 			add_rspec_room(SHOPBASE		,  5, TRUE);
 			add_rspec_room(0			, 50, TRUE);

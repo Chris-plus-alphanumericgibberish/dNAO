@@ -10,6 +10,7 @@ STATIC_DCL void FDECL(free_link, (struct trap_link *));
 STATIC_DCL void FDECL(free_linked_trap, (struct linked_trap *));
 STATIC_DCL void FDECL(free_if_spent, (struct linked_trap *));
 STATIC_DCL void FDECL(prime_triggered_by, (struct primed_links *, struct trap *, int));
+STATIC_DCL boolean FDECL(linked_trap_in_progress, (struct linked_trap *));
 STATIC_DCL void FDECL(activate_linked_trap, (struct linked_trap *));
 STATIC_DCL void FDECL(set_off_linked_trap, (struct linked_trap *, long));
 STATIC_DCL boolean FDECL(can_shoot, (struct trap *));
@@ -139,6 +140,22 @@ unlink_trap(struct trap *trap)
 	}
 }
 
+/* Is the linked trap waiting to go off, going off, or still affecting the level? */
+STATIC_OVL boolean
+linked_trap_in_progress(struct linked_trap *set)
+{
+	struct trap_link *link;
+
+	if (set->timed || set->firing)
+		return TRUE;
+	if (set->type == LINK_GAS) {
+		for (link = set->effectors; link; link = link->next_in_set)
+			if (explosive_cloud_from(link->trap->tx + link->trap->shotdx, link->trap->ty + link->trap->shotdy))
+				return TRUE;
+	}
+	return FALSE;
+}
+
 /* Returns the end of a message about a pressure plate at x,y clicking, which hints at what it does. */
 const char *
 plate_click_suffix(int x, int y)
@@ -146,6 +163,7 @@ plate_click_suffix(int x, int y)
 	struct trap *trap;
 	struct trap_link *link;
 	boolean linked = FALSE, delayed = FALSE;
+	int sound = DELAY_SOUND_GRINDING;
 
 	for (trap = ftrap; trap; trap = trap->ntrap) {
 		if (trap->tx != x || trap->ty != y || trap->pure_effector)
@@ -154,14 +172,17 @@ plate_click_suffix(int x, int y)
 			if (!link->is_trigger)
 				continue;
 			linked = TRUE;
-			if (link->set->timed || link->set->firing)
+			if (linked_trap_in_progress(link->set))
 				continue;
 			if (!link->set->timing.initial_delay)
 				return "!";
 			delayed = TRUE;
+			sound = link->set->timing.delay_sound;
 		}
 	}
-	return delayed ? ", and something starts grinding in the walls!" : linked ? "." : ", but nothing happens.";
+	if (!delayed)
+		return linked ? "." : ", but nothing happens.";
+	return sound == DELAY_SOUND_HISSING ? ", and a faint hissing starts!" : ", and something starts grinding in the walls!";
 }
 
 /* Adds the linked traps triggered by trap to primed, for the given PRIMED_BY_* reason. */
@@ -241,12 +262,12 @@ resolve_linked_traps(struct primed_links *primed, int reasons)
 	primed->nsets = 0;
 }
 
-/* Sets off a linked trap, after its initial delay if it has one. Does nothing if it is already active. */
+/* Sets off a linked trap, after its initial delay if it has one. Does nothing if it is already in progress. */
 STATIC_OVL void
 activate_linked_trap(struct linked_trap *set)
 {
 	/* its own effects can set off its triggers */
-	if (set->firing || set->timed)
+	if (linked_trap_in_progress(set))
 		return;
 
 	set->repeat = 0;
