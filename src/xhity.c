@@ -5402,6 +5402,7 @@ int *shield_margin;
 			break;
 		case ARROW_TRAP:
 		case DART_TRAP:
+		case WEAPON_TRAP:
 			bons_acc += level_difficulty()/4 + 4;
 			break;
 		case ROLLING_BOULDER_TRAP:
@@ -5545,7 +5546,7 @@ int *shield_margin;
 				wepn_acc += 1000;
 
 			/* -4 accuracy per weapon size too large (not for thrown objects) */
-			if (!thrown){
+			if (!thrown && magr){
 				int size_penalty = weapon->objsize - pa->msize;
 				if (youagr){
 					if (Role_if(PM_CAVEMAN))
@@ -5559,7 +5560,7 @@ int *shield_margin;
 				wepn_acc += -4 * max(0, size_penalty);
 			}
 			/* fencing gloves increase weapon accuracy when you have a free off-hand */
-			if (!thrown && !bimanual_mon(weapon, magr) && !which_armor(magr, W_ARMS)) {
+			if (!thrown && magr && !bimanual_mon(weapon, magr) && !which_armor(magr, W_ARMS)) {
 				struct obj * otmp = which_armor(magr, W_ARMG);
 				if (otmp && otmp->otyp == find_fgloves())
 					wepn_acc += 2;
@@ -16522,6 +16523,7 @@ hmoncore(struct monst *magr, struct monst *mdef, struct attack *attk, struct att
 			switch (trap->ttyp) {
 			case ARROW_TRAP:
 			case DART_TRAP:
+			case WEAPON_TRAP:
 				Sprintf(killerbuf, "%s trap", killer_xname(weapon));	/* killer_xname() adds a/an/the */
 				killer = killerbuf;
 				break;
@@ -18598,7 +18600,7 @@ hmoncore(struct monst *magr, struct monst *mdef, struct attack *attk, struct att
 				/* some traps deal increased damage */
 				if (trap->ttyp == ROLLING_BOULDER_TRAP)
 					bonsdmg += d(2, level_difficulty()/3+1) - 5;	/* can be negative at early depths */
-				if (trap->ttyp == ARROW_TRAP)
+				if (trap->ttyp == ARROW_TRAP || trap->ttyp == WEAPON_TRAP)
 					bonsdmg += d(2, level_difficulty()/4+1);
 				if (trap->ttyp == DART_TRAP)
 					bonsdmg += d(1, level_difficulty()/8+1);

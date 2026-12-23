@@ -78,6 +78,7 @@ struct linked_trap {
 /* linked trap types */
 #define LINK_VOLLEY	1	/* arrow and dart traps all shoot at once */
 #define LINK_GAS	2	/* gas traps all release their gas */
+#define LINK_WEAPON	3	/* weapon traps all strike */
 
 /* linked traps that a trap may be about to set off */
 struct primed_links {
@@ -153,7 +154,8 @@ extern struct trap *ftrap;
 #define FLESH_HOOK	26
 #define PRESSURE_PLATE 27
 #define GAS_TRAP 28
-#define TRAPNUM 29
+#define WEAPON_TRAP 29
+#define TRAPNUM 30
 
 //Flags for the water damage function.
 #define WD_LETHE 0x1

@@ -1279,6 +1279,7 @@ dospinweb()
 		case LANDMINE:
 		case SLP_GAS_TRAP:
 		case GAS_TRAP:
+		case WEAPON_TRAP:
 		case RUST_TRAP:
 		case MAGIC_TRAP:
 		case ANTI_MAGIC:

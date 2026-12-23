@@ -5339,6 +5339,9 @@ process_etraits(unsigned long traits, int otyp, struct obj *obj, struct monst *m
 boolean
 check_etrait(struct obj *obj, struct monst *mon, unsigned long trait, boolean skillgate)
 {
+	if(!mon)
+		return FALSE;
+
 	boolean youagr = (mon == &youmonst);
 	struct permonst *pa = youagr ? youracedata : mon->data;
 

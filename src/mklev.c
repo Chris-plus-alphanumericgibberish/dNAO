@@ -4336,6 +4336,7 @@ coord *tm;
 		    case FLESH_HOOK:
 		    case PRESSURE_PLATE:
 		    case GAS_TRAP:
+		    case WEAPON_TRAP:
 			kind = NO_TRAP; break;
 			case MUMMY_TRAP:
 			if (!(Is_qlocate(&u.uz) && Role_if(PM_ARCHEOLOGIST))) kind = NO_TRAP; 

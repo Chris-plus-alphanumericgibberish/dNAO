@@ -25,7 +25,7 @@ STATIC_DCL int FDECL(encounter_trap, (struct trap *, unsigned));
 STATIC_DCL int FDECL(mon_encounter_trap, (struct monst *, boolean, int *));
 STATIC_DCL int FDECL(disarm_squeaky_board, (struct trap *));
 STATIC_DCL int FDECL(disarm_pressure_plate, (struct trap *));
-STATIC_DCL int FDECL(disarm_shooting_trap, (struct trap *));
+STATIC_DCL int FDECL(disarm_loaded_trap, (struct trap *));
 STATIC_DCL boolean FDECL(try_lift, (struct monst *, struct trap *, int, BOOLEAN_P));
 STATIC_DCL int FDECL(help_monster_out, (struct monst *, struct trap *));
 STATIC_DCL boolean FDECL(thitm, (struct monst *,int,BOOLEAN_P));
@@ -260,6 +260,11 @@ struct monst *victim;
 	}
 }
 
+/* default weapons for weapon traps */
+static const int trap_weapons[] = {
+	SPEAR, AXE, BATTLE_AXE, LONG_SWORD, GLAIVE, SCYTHE, MACE, MORNING_STAR, WAR_HAMMER
+};
+
 struct trap *
 maketrap(x,y,typ)
 register int x, y, typ;
@@ -391,6 +396,12 @@ register int x, y, typ;
 		case ROCKTRAP:
 			otmp = mksobj(ROCK, NO_MKOBJ_FLAGS);
 			otmp->quan = 5 + rnd(10);
+			set_trap_ammo(ttmp, otmp);
+			break;
+		case WEAPON_TRAP:
+			otmp = mksobj(ROLL_FROM(trap_weapons), NO_MKOBJ_FLAGS);
+			otmp->quan = 1L;
+			otmp->owt = weight(otmp);
 			set_trap_ammo(ttmp, otmp);
 			break;
 	    case GAS_TRAP:
@@ -1216,6 +1227,18 @@ encounter_trap(struct trap *trap, unsigned trflags)
 		(void) steedintrap(trap, (struct obj *)0);
 #endif
 		nomul(0, NULL);
+		break;
+
+		case WEAPON_TRAP:
+			seetrap(trap);
+			if (trap->ammo)
+				(void) spring_weapon_trap(trap, trap->tx, trap->ty);
+			else {
+				You_hear("a loud click!");
+				deltrap(trap);
+				newsym(u.ux, u.uy);
+			}
+			nomul(0, NULL);
 		break;
 
 	    case GAS_TRAP:
@@ -2526,6 +2549,18 @@ mon_encounter_trap(struct monst *mtmp, boolean forcebungle, int *outcome)
 				seetrap(trap);
 			    }
 			}
+			break;
+
+		case WEAPON_TRAP:
+			if (!trap->ammo) {
+				if (in_sight && see_it)
+					pline("%s triggers a trap but nothing happens.",
+						Monnam(mtmp));
+				deltrap(trap);
+				newsym(mtmp->mx, mtmp->my);
+			}
+			else if (spring_weapon_trap(trap, trap->tx, trap->ty)&MM_DEF_DIED)
+				trapkilled = TRUE;
 			break;
 
 		case GAS_TRAP:
@@ -4743,7 +4778,7 @@ boolean force_failure;
 	boolean holdingtrap = (ttype == BEAR_TRAP || ttype == FLESH_HOOK || ttype == WEB);
 	boolean in_wall = !ZAP_POS(levl[ttmp->tx][ttmp->ty].typ);
 	boolean can_enter = under_u || goodpos(ttmp->tx, ttmp->ty, &youmonst, 0);
-	boolean misfires = (ttype == ARROW_TRAP || ttype == DART_TRAP) && (ttmp->shotdx || ttmp->shotdy)
+	boolean misfires = (ttype == ARROW_TRAP || ttype == DART_TRAP || ttype == WEAPON_TRAP) && (ttmp->shotdx || ttmp->shotdy)
 		&& (ttmp->pure_effector || !can_enter);
 	
 	/* Test for monster first, monsters are displayed instead of trap. */
@@ -4807,7 +4842,7 @@ boolean force_failure;
 				pline("%s remains entangled.", Monnam(mtmp));
 			}
 		    } else if (misfires) {
-			set_off_shooting_trap(ttmp);
+			set_off_aimed_trap(ttmp);
 		    } else if (under_u) {
 			dotrap(ttmp, 0);
 		    } else {
@@ -5119,9 +5154,8 @@ disarm_pressure_plate(struct trap *ttmp)
 	return MOVE_STANDARD;
 }
 
-/* removes traps that shoot arrows, darts, etc. */
 STATIC_OVL int
-disarm_shooting_trap(ttmp)
+disarm_loaded_trap(ttmp)
 struct trap *ttmp;
 {
 	int fails = try_disarm(ttmp, FALSE);
@@ -5476,9 +5510,11 @@ struct obj * tool;
 			case PRESSURE_PLATE:
 				return disarm_pressure_plate(ttmp);
 			case DART_TRAP:
-				return disarm_shooting_trap(ttmp);
+				return disarm_loaded_trap(ttmp);
 			case ARROW_TRAP:
-				return disarm_shooting_trap(ttmp);
+				return disarm_loaded_trap(ttmp);
+			case WEAPON_TRAP:
+				return disarm_loaded_trap(ttmp);
 			case RUST_TRAP:
 				return disarm_rust_trap(ttmp);
 			case PIT:

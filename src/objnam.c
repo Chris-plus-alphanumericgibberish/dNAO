@@ -5506,6 +5506,7 @@ int wishflags;
 	   strncmpi(bp, "hunter's long-axe", 17) &&
 	   strncmpi(bp, "sceptre of lolth", 16) && 
 	   strncmpi(bp, "atma weapon", 11) &&
+	   strncmpi(bp, "weapon trap", 11) &&
 	   strncmpi(bp, "wand of orcus", 13) &&
 	   strncmpi(bp, "shard from morgoth's crown", 26)
 	   && strncmpi(bp, "ring of thror", 13)

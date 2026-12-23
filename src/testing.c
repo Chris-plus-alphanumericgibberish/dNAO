@@ -8,15 +8,16 @@
 STATIC_DCL void NDECL(test_readobjnam);
 STATIC_DCL void NDECL(test_levelgen);
 STATIC_DCL struct trap *FDECL(place_test_wall_trap, (int, int, int));
-STATIC_DCL void NDECL(test_linked_traps);
+STATIC_DCL void NDECL(linked_trap_testmenu);
+STATIC_DCL void NDECL(test_linked_volleys);
 STATIC_DCL void NDECL(test_explosive_cloud);
 STATIC_DCL void NDECL(test_linked_gas);
+STATIC_DCL void NDECL(test_linked_weapons);
 
 #define TEST_READOBJNAM 1
 #define TEST_LEVELGEN 2
 #define TEST_LINKED_TRAPS 3
 #define TEST_EXPLOSIVE_CLOUD 4
-#define TEST_LINKED_GAS 5
 
 int
 wiz_testmenu()
@@ -49,7 +50,7 @@ wiz_testmenu()
 		MENU_UNSELECTED);
 	incntlet++;
 
-	Sprintf(buf, "Place linked arrow traps around you");
+	Sprintf(buf, "Place linked traps...");
 	any.a_int = TEST_LINKED_TRAPS;	/* must be non-zero */
 	add_menu(tmpwin, NO_GLYPH, &any,
 		incntlet, 0, ATR_NONE, buf,
@@ -58,13 +59,6 @@ wiz_testmenu()
 
 	Sprintf(buf, "Release explosive gas");
 	any.a_int = TEST_EXPLOSIVE_CLOUD;	/* must be non-zero */
-	add_menu(tmpwin, NO_GLYPH, &any,
-		incntlet, 0, ATR_NONE, buf,
-		MENU_UNSELECTED);
-	incntlet++;
-
-	Sprintf(buf, "Place linked gas traps around you");
-	any.a_int = TEST_LINKED_GAS;	/* must be non-zero */
 	add_menu(tmpwin, NO_GLYPH, &any,
 		incntlet, 0, ATR_NONE, buf,
 		MENU_UNSELECTED);
@@ -85,19 +79,52 @@ wiz_testmenu()
 				test_levelgen();
 				break;
 			case TEST_LINKED_TRAPS:
-				test_linked_traps();
+				linked_trap_testmenu();
 				break;
 			case TEST_EXPLOSIVE_CLOUD:
 				test_explosive_cloud();
-				break;
-			case TEST_LINKED_GAS:
-				test_linked_gas();
 				break;
 		}
 		free(selected);
 	}
 
 	return 0;
+}
+
+STATIC_OVL void
+linked_trap_testmenu(void)
+{
+	static const struct {
+		const char *name;
+		void (*place)(void);
+	} tests[] = {
+		{ "Arrow and dart traps", test_linked_volleys },
+		{ "Gas traps", test_linked_gas },
+		{ "Weapon traps", test_linked_weapons },
+	};
+	winid tmpwin;
+	menu_item *selected;
+	anything any;
+	int i, n;
+
+	tmpwin = create_nhwindow(NHW_MENU);
+	start_menu(tmpwin);
+	for (i = 0; i < SIZE(tests); i++) {
+		any.a_void = 0;		/* zero out all bits */
+		any.a_int = i + 1;	/* must be non-zero */
+		add_menu(tmpwin, NO_GLYPH, &any,
+			'a' + i, 0, ATR_NONE, tests[i].name,
+			MENU_UNSELECTED);
+	}
+	end_menu(tmpwin, "Place which linked traps around you?");
+
+	n = select_menu(tmpwin, PICK_ONE, &selected);
+	destroy_nhwindow(tmpwin);
+	if (n > 0) {
+		i = selected[0].item.a_int - 1;
+		free(selected);
+		tests[i].place();
+	}
 }
 
 void
@@ -325,10 +352,42 @@ test_linked_gas(void)
 	pline("Placed %d pressure plates and %d gas traps.", nplates, nvents);
 }
 
+/* Puts a pressure plate on either side of you, each linked to a weapon trap just beyond it that strikes the plate's square. */
+STATIC_OVL void
+test_linked_weapons(void)
+{
+	static const struct trap_timing slow = { 2, 2, 1 };
+	static const struct trap_timing burst = { 0, 2, 0 };
+	struct linked_trap *set;
+	struct trap *trap;
+	int dx, x, nplaced = 0;
+
+	for (dx = -1; dx <= 1; dx += 2) {
+		x = u.ux + dx;
+		if (!isok(x + dx, u.uy) || !SPACE_POS(levl[x][u.uy].typ) || IS_FURNITURE(levl[x][u.uy].typ)
+			|| t_at(x, u.uy) || t_at(x + dx, u.uy))
+			continue;
+		set = make_linked_trap(LINK_WEAPON, dx < 0 ? &slow : &burst);
+		trap = maketrap(x + dx, u.uy, WEAPON_TRAP);
+		trap->pure_effector = 1;
+		trap->shotdx = -dx;
+		add_effector(set, trap);
+		pline("%s: %s.", dx < 0 ? "West" : "East", an(xname(trap->ammo)));
+
+		trap = maketrap(x, u.uy, PRESSURE_PLATE);
+		seetrap(trap);
+		add_trigger(set, trap);
+		nplaced++;
+	}
+	pline("Placed %d pressure plates, each with a weapon trap.", nplaced);
+	pline("West: strikes after %d turns, then %d more times, %d turn apart. East: strikes %d times at once.",
+		slow.initial_delay, slow.repeats, slow.repeat_delay, burst.repeats + 1);
+}
+
 /* Surrounds you with pressure plates linked to shooting traps in the walls to either side. Plates on each
  * side set off that side's traps, and the middle east trap is shared by both. */
 STATIC_OVL void
-test_linked_traps(void)
+test_linked_volleys(void)
 {
 	static const struct trap_timing slow = { 4, 2, 2 };
 	static const struct trap_timing burst = { 0, 1, 0 };

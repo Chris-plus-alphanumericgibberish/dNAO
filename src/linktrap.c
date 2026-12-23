@@ -2,6 +2,8 @@
 
 #include "hack.h"
 #include "lev.h"
+#include "mattkbp.h"
+#include "xhity.h"
 
 #define SHOOTING_TRAP_RANGE	(2*BOLT_LIM)
 
@@ -20,6 +22,21 @@ STATIC_DCL void FDECL(release_linked_gas, (struct linked_trap *));
 STATIC_DCL void FDECL(save_links, (int, struct trap_link *));
 STATIC_DCL void FDECL(rest_links, (int, struct linked_trap *, boolean));
 STATIC_DCL void FDECL(relink_traps, (struct trap_link *, int));
+
+/* a weapon that is out of its trap, making an attack */
+struct trap_swing {
+	struct trap *trap;	/* may be destroyed by the attack */
+	struct trap swinger;	/* a copy, to attack with */
+	struct obj *weapon;
+};
+
+STATIC_DCL boolean FDECL(faces_open_square, (struct trap *));
+STATIC_DCL struct obj *FDECL(unload_trap, (struct trap *, struct trap *));
+STATIC_DCL int FDECL(trap_weapon_attack, (struct trap *, struct obj **, int, int));
+STATIC_DCL void FDECL(return_trap_weapon, (struct trap_swing *, int, int));
+STATIC_DCL int FDECL(swing_trap_weapon, (struct trap_swing *, int, int, boolean));
+STATIC_DCL boolean FDECL(can_strike, (struct trap *));
+STATIC_DCL void FDECL(swing_linked_weapons, (struct linked_trap *));
 
 /* the current level's linked traps */
 static struct linked_trap *linked_traps = (struct linked_trap *)0;
@@ -327,6 +344,9 @@ set_off_linked_trap(struct linked_trap *set, long when)
 		case LINK_GAS:
 			release_linked_gas(set);
 			break;
+		case LINK_WEAPON:
+			swing_linked_weapons(set);
+			break;
 		default:
 			impossible("linked trap of unknown type %d", set->type);
 			break;
@@ -345,40 +365,49 @@ set_off_linked_trap(struct linked_trap *set, long when)
 }
 
 STATIC_OVL boolean
-can_shoot(struct trap *trap)
+faces_open_square(struct trap *trap)
 {
 	int x = trap->tx + trap->shotdx, y = trap->ty + trap->shotdy;
 
-	if ((trap->ttyp != ARROW_TRAP && trap->ttyp != DART_TRAP) || !trap->ammo)
-		return FALSE;
 	if (!trap->shotdx && !trap->shotdy)
 		return TRUE;
 	return isok(x, y) && ZAP_POS(levl[x][y].typ) && (!closed_door(x, y) || IS_BARS(x, y));
+}
+
+STATIC_OVL boolean
+can_shoot(struct trap *trap)
+{
+	return (trap->ttyp == ARROW_TRAP || trap->ttyp == DART_TRAP) && trap->ammo && faces_open_square(trap);
+}
+
+/* Takes one object out of the trap's ammo, which must not be empty, and returns it.
+ * Fills in copy with a copy of the trap that stays valid if the trap is destroyed. */
+STATIC_OVL struct obj *
+unload_trap(struct trap *trap, struct trap *copy)
+{
+	struct obj *ammo = trap->ammo;
+
+	if (ammo->quan > 1L)
+		ammo = splitobj(ammo, 1L);
+	extract_nobj(ammo, &trap->ammo);
+	ammo->otrap = (struct trap *)0;
+
+	*copy = *trap;
+	copy->ntrap = (struct trap *)0;
+	copy->ammo = (struct obj *)0;
+	copy->links = (struct trap_link *)0;
+	return ammo;
 }
 
 /* Takes a projectile out of the trap and fills in shot and shooter to shoot it. Returns FALSE if the trap can't shoot. */
 STATIC_OVL boolean
 load_shot(struct trap *trap, struct volley_shot *shot, struct trap *shooter)
 {
-	struct obj *ammo;
-
 	if (!can_shoot(trap))
 		return FALSE;
 
-	ammo = trap->ammo;
-	if (ammo->quan > 1L)
-		ammo = splitobj(ammo, 1L);
-	extract_nobj(ammo, &trap->ammo);
-	ammo->otrap = (struct trap *)0;
-
-	/* a copy, because the volley may destroy the real one */
-	*shooter = *trap;
-	shooter->ntrap = (struct trap *)0;
-	shooter->ammo = (struct obj *)0;
-	shooter->links = (struct trap_link *)0;
-
 	(void) memset((genericptr_t)shot, 0, sizeof(struct volley_shot));
-	shot->ammo = ammo;
+	shot->ammo = unload_trap(trap, shooter);
 	shot->vpointer = (genericptr_t)shooter;
 	shot->x = trap->tx;
 	shot->y = trap->ty;
@@ -439,6 +468,167 @@ fire_shooting_traps(struct linked_trap *set)
 	free((genericptr_t)shooters);
 }
 
+/* Makes a weapon attack from a trap against whoever is at x,y. The weapon must be free, and is set to null
+ * if it is destroyed. Returns MM_* flags. */
+STATIC_OVL int
+trap_weapon_attack(struct trap *swinger, struct obj **weapon, int x, int y)
+{
+	struct monst *mdef = creature_at(x, y);
+	struct attack swing = { AT_WEAP, AD_PHYS, 0, 0, .bodypart = ATKBP(NONE) };
+	boolean youdef;
+	int vis, accuracy, dieroll, result;
+
+	if (!mdef)
+		return MM_MISS;
+	if (mdef == &youmonst && u.usteed && !rn2(2))
+		mdef = u.usteed;
+	youdef = (mdef == &youmonst);
+	if (youdef && Invulnerable) {
+		You("are unharmed!");
+		return MM_MISS;
+	}
+
+	bhitpos.x = x;
+	bhitpos.y = y;
+	vis = getvis((struct monst *)0, mdef, 0, 0);
+	if (vis && cansee(swinger->tx, swinger->ty))
+		vis |= VIS_MAGR;
+
+	if (miss_via_insubstantial((struct monst *)0, mdef, &swing, *weapon, vis))
+		return MM_MISS;
+
+	dieroll = rnd(20);
+	accuracy = tohitval((struct monst *)0, mdef, &swing, *weapon, (genericptr_t)swinger, HMON_WHACK|HMON_TRAP, 0, (int *)0);
+	if (shield_aura_deflects(mdef) || grace_dodges(mdef) || !(accuracy > dieroll || (dieroll == 1 && accuracy > -10))) {
+		if (vis & VIS_MDEF)
+			miss(xname(*weapon), mdef);
+		if (youdef || (!mdef->msleeping && mdef->mcanmove))
+			wakeup2(mdef, FALSE);
+		return MM_MISS;
+	}
+	if (mantle_stops_blow((struct monst *)0, mdef, weapon, vis, (boolean *)0))
+		return MM_MISS;
+
+	if (vis & VIS_MDEF)
+		pline("%s %s %s!", The(xname(*weapon)), vtense(xname(*weapon), "hit"), youdef ? "you" : mon_nam(mdef));
+	result = hmon_with_trap(mdef, weapon, swinger, HMON_WHACK, dieroll);
+	if (!(result & MM_DEF_DIED))
+		wakeup2(mdef, FALSE);
+	if (*weapon)
+		passive_obj2((struct monst *)0, mdef, *weapon, (struct attack *)0, (struct attack *)0);
+	return result;
+}
+
+/* Puts a weapon back into its trap, or drops it at x,y if the trap was destroyed. */
+STATIC_OVL void
+return_trap_weapon(struct trap_swing *swing, int x, int y)
+{
+	struct obj *weapon = swing->weapon;
+	struct trap *trap;
+
+	if (!weapon)
+		return;
+	swing->weapon = (struct obj *)0;
+
+	for (trap = ftrap; trap && trap != swing->trap; trap = trap->ntrap)
+		;
+	if (trap && trap->ttyp == WEAPON_TRAP && trap->tx == swing->swinger.tx && trap->ty == swing->swinger.ty) {
+		weapon->where = OBJ_INTRAP;
+		weapon->otrap = trap;
+		weapon->nobj = trap->ammo;
+		trap->ammo = weapon;
+	}
+	else if (!flooreffects(weapon, x, y, "fall")) {
+		place_object(weapon, x, y);
+		stackobj(weapon);
+		newsym(x, y);
+	}
+}
+
+/* Attacks x,y with a weapon that is out of its trap, then puts it back. announce controls only the message
+ * that it swings out, not whether it hits. Returns MM_* flags. */
+STATIC_OVL int
+swing_trap_weapon(struct trap_swing *swing, int x, int y, boolean announce)
+{
+	boolean at_you = (x == u.ux && y == u.uy);
+	int result;
+
+	if (announce && (cansee(swing->swinger.tx, swing->swinger.ty) || cansee(x, y) || at_you)) {
+		stop_occupation();
+		pline("%s %s out%s!", An(xname(swing->weapon)),
+			vtense(xname(swing->weapon), attack_mask(swing->weapon, 0, 0, (struct monst *)0) == PIERCE ? "thrust" : "swing"),
+			at_you ? " at you" : "");
+	}
+	result = trap_weapon_attack(&swing->swinger, &swing->weapon, x, y);
+	return_trap_weapon(swing, x, y);
+	return result;
+}
+
+/* Makes a weapon trap, which must have a weapon, attack whoever is at x,y. May destroy the trap. Returns MM_* flags. */
+int
+spring_weapon_trap(struct trap *trap, int x, int y)
+{
+	struct trap_swing swing;
+
+	if (cansee(trap->tx, trap->ty))
+		seetrap(trap);
+	swing.trap = trap;
+	swing.weapon = unload_trap(trap, &swing.swinger);
+	return swing_trap_weapon(&swing, x, y, TRUE);
+}
+
+STATIC_OVL boolean
+can_strike(struct trap *trap)
+{
+	return trap->ttyp == WEAPON_TRAP && trap->ammo && faces_open_square(trap);
+}
+
+/* Makes one attack with each of the set's weapon traps. */
+STATIC_OVL void
+swing_linked_weapons(struct linked_trap *set)
+{
+	struct trap_link *link;
+	struct trap_swing *swings;
+	int neffectors = 0, nswings = 0, i;
+	boolean noticed = FALSE, nearby = FALSE;
+	/* repeats on the same turn aren't announced */
+	boolean announce = !set->repeat || set->timing.repeat_delay;
+
+	for (link = set->effectors; link; link = link->next_in_set)
+		neffectors++;
+	if (!neffectors)
+		return;
+
+	/* take out all of the weapons first, since the attacks can destroy traps */
+	swings = (struct trap_swing *) alloc(neffectors * sizeof(struct trap_swing));
+	for (link = set->effectors; link; link = link->next_in_set) {
+		struct trap *trap = link->trap;
+
+		if (couldsee(trap->tx, trap->ty))
+			nearby = TRUE;
+		if (!can_strike(trap))
+			continue;
+		if (cansee(trap->tx, trap->ty))
+			seetrap(trap);
+		if (cansee(trap->tx, trap->ty) || cansee(trap->tx + trap->shotdx, trap->ty + trap->shotdy)
+			|| (trap->tx + trap->shotdx == u.ux && trap->ty + trap->shotdy == u.uy))
+			noticed = TRUE;
+		swings[nswings].trap = trap;
+		swings[nswings].weapon = unload_trap(trap, &swings[nswings].swinger);
+		nswings++;
+	}
+
+	if (announce && nearby && !noticed)
+		You_hear(nswings ? "a loud whoosh!" : "a loud click!");
+
+	for (i = 0; i < nswings; i++) {
+		struct trap *swinger = &swings[i].swinger;
+
+		(void) swing_trap_weapon(&swings[i], swinger->tx + swinger->shotdx, swinger->ty + swinger->shotdy, announce);
+	}
+	free((genericptr_t)swings);
+}
+
 boolean
 can_release_gas(struct trap *trap)
 {
@@ -489,16 +679,18 @@ release_linked_gas(struct linked_trap *set)
 		release_trap_gas(link->trap);
 }
 
-/* Sets off an arrow or dart trap in its fire direction, along with any linked traps that it triggers. */
+/* Sets off an arrow, dart or weapon trap in the direction that it faces, along with any linked traps that it triggers. */
 void
-set_off_shooting_trap(struct trap *trap)
+set_off_aimed_trap(struct trap *trap)
 {
 	struct primed_links primed;
 	struct volley_shot shot;
 	struct trap shooter;
 
 	prime_linked_traps(&primed, trap, FALSE);
-	if (load_shot(trap, &shot, &shooter)) {
+	if (can_strike(trap))
+		(void) spring_weapon_trap(trap, trap->tx + trap->shotdx, trap->ty + trap->shotdy);
+	else if (load_shot(trap, &shot, &shooter)) {
 		pline("%s shoots out!", An(xname(shot.ammo)));
 		(void) projectile_volley((struct monst *)0, &shot, 1, HMON_PROJECTILE|HMON_FIRED|HMON_TRAP, FALSE);
 	}
