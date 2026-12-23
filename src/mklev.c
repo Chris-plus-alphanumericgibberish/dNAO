@@ -49,6 +49,19 @@ struct fb_endpoint {
 	boolean need_door;       /* does W need a new dosdoor() at commit, or does one already exist? */
 };
 
+/* pressure plate patterns for trapped hallways */
+#define PLATES_CHECKERBOARD	0 /* safe just inside the first door */
+#define PLATES_STATUES_SAFE	1 /* the reverse, so statue_lined()'s statues are on safe squares */
+
+/* a hallway to be trapped, with its legs as given by hallway_legs() */
+struct trapped_hallway {
+	int nlegs;
+	xchar lo[2], hi[2], fixed[2];
+	boolean horiz[2];
+	coord entry;             /* the square just inside one of its doors */
+	int pattern;
+};
+
 STATIC_DCL void NDECL(makevtele);
 STATIC_DCL void NDECL(clear_level_structures);
 STATIC_DCL void NDECL(makelevel);
@@ -104,7 +117,13 @@ STATIC_DCL boolean FDECL(hallway_fallback,(int));
 STATIC_DCL void FDECL(greenway,(int,xchar *,xchar *,xchar *,boolean *,xchar *,xchar,xchar));
 STATIC_DCL void FDECL(tree_lined,(int,int,int,boolean));
 STATIC_DCL void FDECL(statue_lined,(int,int,int,boolean));
-STATIC_DCL void NDECL(makehallways);
+STATIC_DCL boolean FDECL(plate_in_pattern,(int,int,int));
+STATIC_DCL int FDECL(place_hallway_plates,(struct linked_trap *,struct trapped_hallway *));
+STATIC_DCL boolean FDECL(place_wall_shooting_trap,(struct linked_trap *,int,int,int,int,int));
+STATIC_DCL boolean FDECL(place_elbow_shooting_trap,(struct linked_trap *,struct trapped_hallway *,int));
+STATIC_DCL int FDECL(place_hallway_shooting_traps,(struct linked_trap *,struct trapped_hallway *));
+STATIC_DCL void FDECL(install_hallway_trap,(struct trapped_hallway *));
+STATIC_DCL int FDECL(makehallways,(struct trapped_hallway *));
 STATIC_DCL void NDECL(mk_healer_pet_level);
 STATIC_DCL void FDECL(mkinvpos, (XCHAR_P,XCHAR_P,int));
 STATIC_DCL void FDECL(mk_knox_portal, (XCHAR_P,XCHAR_P));
@@ -1966,6 +1985,138 @@ hallway_of_the_damned(void)
 	//Stub
 }
 
+/* does the pattern put a pressure plate at this map offset from the
+   hallway's entry square? */
+STATIC_OVL boolean
+plate_in_pattern(int pattern, int dx, int dy)
+{
+	switch (pattern) {
+	case PLATES_CHECKERBOARD:
+		return (dx + dy) & 1;
+	case PLATES_STATUES_SAFE:
+		return !((dx + dy) & 1);
+	default:
+		impossible("unknown pressure plate pattern %d", pattern);
+		return FALSE;
+	}
+}
+
+/* put pressure plates on the hallway's floor in its pattern, and add them to
+   set as triggers.  Returns the number placed. */
+STATIC_OVL int
+place_hallway_plates(struct linked_trap *set, struct trapped_hallway *hall)
+{
+	int i, p, w, x, y, nplates = 0;
+	struct trap *trap;
+
+	for (i = 0; i < hall->nlegs; i++)
+		for (p = hall->lo[i]; p <= hall->hi[i]; p++)
+			for (w = -1; w <= 1; w++) {
+				x = hall->horiz[i] ? p : hall->fixed[i] + w;
+				y = hall->horiz[i] ? hall->fixed[i] + w : p;
+				/* doors can't be entered diagonally, so a plate next to one could be unavoidable */
+				if (!isok(x, y) || levl[x][y].typ != ROOM || t_at(x, y) || bydoor(x, y))
+					continue;
+				if (!plate_in_pattern(hall->pattern, x - hall->entry.x, y - hall->entry.y))
+					continue;
+				if (!(trap = maketrap(x, y, PRESSURE_PLATE)))
+					continue;
+				add_trigger(set, trap);
+				nplates++;
+			}
+	return nplates;
+}
+
+/* put a shooting trap that fires in direction dx,dy in the wall at x,y, and
+   add it to set as an effector.  Returns FALSE if there's no suitable wall
+   there. */
+STATIC_OVL boolean
+place_wall_shooting_trap(struct linked_trap *set, int x, int y, int dx, int dy, int ttyp)
+{
+	struct trap *trap;
+
+	if (!isok(x, y) || !IS_WALL(levl[x][y].typ) || t_at(x, y))
+		return FALSE;
+	if (!isok(x + dx, y + dy) || !ZAP_POS(levl[x + dx][y + dy].typ))
+		return FALSE;
+	if (!(trap = maketrap(x, y, ttyp)))
+		return FALSE;
+	trap->pure_effector = 1;
+	trap->shotdx = dx;
+	trap->shotdy = dy;
+	add_effector(set, trap);
+	return TRUE;
+}
+
+/* put a shooting trap in the wall at the inner corner of the hallway's elbow,
+   firing diagonally across it, and add it to set as an effector.  Returns
+   FALSE if none could be placed. */
+STATIC_OVL boolean
+place_elbow_shooting_trap(struct linked_trap *set, struct trapped_hallway *hall, int ttyp)
+{
+	int h, v, ex, ey, sx, sy;
+
+	if (hall->nlegs != 2)
+		return FALSE;
+	h = hall->horiz[0] ? 0 : 1;
+	v = 1 - h;
+	ex = hall->fixed[v];
+	ey = hall->fixed[h];
+
+	/* which way each leg leads from the elbow, or 0 if it's too short to
+	   reach the inner corner */
+	sx = (hall->lo[h] <= ex - 2) ? -1 : (hall->hi[h] >= ex + 2) ? 1 : 0;
+	sy = (hall->lo[v] <= ey - 2) ? -1 : (hall->hi[v] >= ey + 2) ? 1 : 0;
+	if (!sx || !sy)
+		return FALSE;
+	return place_wall_shooting_trap(set, ex + 2 * sx, ey + 2 * sy, -sx, -sy, ttyp);
+}
+
+/* line the hallway's walls with arrow traps or dart traps, and add them to
+   set as effectors.  Returns the number placed. */
+STATIC_OVL int
+place_hallway_shooting_traps(struct linked_trap *set, struct trapped_hallway *hall)
+{
+	int ttyp = rn2(2) ? ARROW_TRAP : DART_TRAP;
+	int side = rn2(2) ? 1 : -1;
+	int wanted = (depth(&u.uz) >= 12) ? 2 : 1;
+	int i, p, tries, placed, nshooters = 0;
+
+	/* goes first, so that neither leg uses the corner for a straight shot */
+	if (place_elbow_shooting_trap(set, hall, ttyp))
+		nshooters++;
+
+	/* where the elbow has no wall on one side, the trap goes in the outer
+	   wall and fires down the other leg */
+	for (i = 0; i < hall->nlegs; i++)
+		for (p = hall->lo[i]; p <= hall->hi[i]; p++) {
+			placed = 0;
+			for (tries = 0; tries < 2 && placed < wanted; tries++) {
+				int s = tries ? -side : side;
+
+				if (hall->horiz[i] ?
+					place_wall_shooting_trap(set, p, hall->fixed[i] + 2 * s, 0, -s, ttyp) :
+					place_wall_shooting_trap(set, hall->fixed[i] + 2 * s, p, -s, 0, ttyp)
+				)
+					placed++;
+			}
+			nshooters += placed;
+			side = -side;
+		}
+	return nshooters;
+}
+
+/* turn a hallway into one big linked trap, if it still has room for both
+   pressure plates and shooting traps.  The hallway must already have walls. */
+STATIC_OVL void
+install_hallway_trap(struct trapped_hallway *hall)
+{
+	struct linked_trap *set = make_linked_trap(LINK_VOLLEY);
+
+	if (!place_hallway_plates(set, hall) || !place_hallway_shooting_traps(set, hall))
+		delete_linked_trap(set);
+}
+
 /* alternate to makecorridors(): 3-tile-wide hallways, at most one turn.
    Pass zero unions any room pair already touching or overlapping, so
    smeq[] accounts for them before any hallway is placed.  Pass 1
@@ -1976,17 +2127,20 @@ hallway_of_the_damned(void)
    corridor for any room pair pass 1/2 couldn't connect.  Pass three
    classifies each carved hallway's traits (straight/elbow, odd length,
    padded walls, long run); pass four uses those traits to dress some
-   hallways with greenway/tree/statue terrain.  Wallifying the carved
-   corridors into a built-hallway look happens separately, in the
-   caller (see wallify_hallway_corridors()). */
-STATIC_OVL void
-makehallways(void)
+   hallways with greenway/tree/statue terrain, and picks which to trap.
+   Wallifying the carved corridors into a built-hallway look and
+   installing the traps happen separately, in the caller.  Fills in
+   trapped (room for MAXNROFROOMS entries) with the hallways to trap, and
+   returns how many there are. */
+STATIC_OVL int
+makehallways(struct trapped_hallway *trapped)
 {
 	int a, b;
 	schar hallelbow[MAXNROFROOMS + 1][MAXNROFROOMS + 1][3] = { { { 0, 0, 0 } } }; /* x, y, placed */
 	xchar ex, ey;
 	boolean any;
 	int corridor_count = 0;
+	int ntrapped = 0;
 
 	/* Pass zero: rooms placed already touching or overlapping (e.g. via
 	   flags.makelev_closerooms, true for most levels -- see mklev.c's
@@ -2050,7 +2204,7 @@ makehallways(void)
 		}
 	}
 	/* Pass three: pick out some special hallways */
-	int corridor_traits[corridor_count][5]; /* [x, y, traits, a, b] */
+	int corridor_traits[corridor_count][6]; /* [x, y, traits, a, b, length] */
 	int ncorridor_traits = 0;
 	(void) memset((genericptr_t) corridor_traits, 0, sizeof(corridor_traits));
 #define INTERSECTED 0
@@ -2069,7 +2223,7 @@ makehallways(void)
 				boolean straight, intersected;
 				xchar lo[2], hi[2], fixed[2];
 				boolean horiz[2];
-				int nlegs, traits, eligible, padded_cnt;
+				int nlegs, traits, eligible, padded_cnt, length;
 
 				if (!hallelbow[a][b][2]) continue;
 				ex = hallelbow[a][b][0];
@@ -2111,6 +2265,9 @@ makehallways(void)
 				{
 					int dist = abs(pax - pbx) + abs(pay - pby);
 
+					/* squares between the doors, along the center lane */
+					length = dist - 1;
+
 					/* ODD means an odd number of squares BETWEEN the two
 					   doors, i.e. (Manhattan distance - 1) is odd, i.e.
 					   the distance itself is even */
@@ -2142,6 +2299,7 @@ makehallways(void)
 				corridor_traits[n][2] = traits;
 				corridor_traits[n][3] = a;
 				corridor_traits[n][4] = b;
+				corridor_traits[n][5] = length;
 				n++;
 
 			}
@@ -2154,7 +2312,7 @@ makehallways(void)
 	   pass three above so a future dispatch can weigh one hallway's
 	   choice against every other hallway's already-computed traits, not
 	   just its own -- corridor_traits is fully populated by the time this
-	   runs.  Only ex/ey/traits/a/b need to survive from pass three;
+	   runs.  Only ex/ey/traits/a/b/length need to survive from pass three;
 	   everything else (nlegs/lo/hi/fixed/horiz) is cheap to recompute
 	   from a/b/ex/ey via hallway_legs(). */
 	{
@@ -2163,24 +2321,32 @@ makehallways(void)
 		for (k = 0; k < ncorridor_traits; k++) {
 			xchar lo[2], hi[2], fixed[2], start[2];
 			boolean horiz[2];
-			int nlegs, traits, ca, cb;
+			int nlegs, traits, ca, cb, length;
+			int pattern = PLATES_CHECKERBOARD;
+			boolean trappable = FALSE;
 
 			ex = corridor_traits[k][0];
 			ey = corridor_traits[k][1];
 			traits = corridor_traits[k][2];
 			ca = corridor_traits[k][3];
 			cb = corridor_traits[k][4];
+			length = corridor_traits[k][5];
 			nlegs = hallway_legs(ca, cb, ex, ey, lo, hi, fixed, horiz, start);
 
 			if ((traits & (STRAIGHT | ODD)) == (STRAIGHT | ODD)){
 				if(!rn2(4)){
 					statue_lined(lo[0], hi[0], fixed[0], horiz[0]);
+					pattern = PLATES_STATUES_SAFE;
+					trappable = TRUE;
 				}
 				else if(!rn2(3)){
 					tree_lined(lo[0], hi[0], fixed[0], horiz[0]);
 				}
 				else if(!rn2(2)){
 					greenway(nlegs, lo, hi, fixed, horiz, start, ex, ey);
+				}
+				else {
+					trappable = TRUE;
 				}
 			}
 			else {
@@ -2190,9 +2356,33 @@ makehallways(void)
 				else if(!rn2(10)){
 					hallway_paint_floor(nlegs, lo, hi, fixed, horiz, ICE);
 				}
+				else {
+					trappable = TRUE;
+				}
+			}
+
+			/* any shorter, and walking straight through would miss every plate */
+			if (length < (pattern == PLATES_STATUES_SAFE ? 5 : 3))
+				trappable = FALSE;
+
+			if (trappable && !rn2(3)) {
+				struct trapped_hallway *hall = &trapped[ntrapped++];
+				int i;
+
+				hall->nlegs = nlegs;
+				for (i = 0; i < nlegs; i++) {
+					hall->lo[i] = lo[i];
+					hall->hi[i] = hi[i];
+					hall->fixed[i] = fixed[i];
+					hall->horiz[i] = horiz[i];
+				}
+				hall->entry.x = horiz[0] ? start[0] : fixed[0];
+				hall->entry.y = horiz[0] ? fixed[0] : start[0];
+				hall->pattern = pattern;
 			}
 		}
 	}
+	return ntrapped;
 }
 
 
@@ -2729,6 +2919,8 @@ makelevel()
 	int room_threshold;
 	boolean magic_chest = FALSE;
 	boolean hallways = FALSE;
+	struct trapped_hallway trapped[MAXNROFROOMS];
+	int ntrapped = 0;
 
 	if(wiz1_level.dlevel == 0) init_dungeons();
 	oinit();	/* assign level dependent obj probabilities */
@@ -2877,7 +3069,7 @@ makelevel()
 
 	merge_adj_rooms();
 	if(!rn2(6) && In_dungeons_of_doom(&u.uz)){
-		makehallways();
+		ntrapped = makehallways(trapped);
 		hallways = TRUE;
 	}
 	else {
@@ -3171,6 +3363,8 @@ mithardir_end:
 	}
 	else if(hallways){
 		wallify_hallway_corridors();
+		while (ntrapped > 0)
+			install_hallway_trap(&trapped[--ntrapped]);
 	}
 	if (flags.makelev_closerooms)			
 		flags.makelev_closerooms = FALSE;

@@ -102,6 +102,19 @@ free_linked_trap(struct linked_trap *set)
 	free((genericptr_t)set);
 }
 
+/* Deletes a linked trap along with all of the traps in it, even those that are also in other sets. */
+void
+delete_linked_trap(struct linked_trap *set)
+{
+	/* keeps the set from being freed along with its last trigger */
+	set->primed++;
+	while (set->triggers)
+		deltrap(set->triggers->trap);
+	while (set->effectors)
+		deltrap(set->effectors->trap);
+	free_linked_trap(set);
+}
+
 /* Frees the linked trap if nothing can set it off any more. */
 STATIC_OVL void
 free_if_spent(struct linked_trap *set)

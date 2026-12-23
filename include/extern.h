@@ -1475,6 +1475,7 @@ E int NDECL(wiz_light_sources);
 /* ### linktrap.c ### */
 
 E struct linked_trap *FDECL(make_linked_trap, (int));
+E void FDECL(delete_linked_trap, (struct linked_trap *));
 E void FDECL(add_trigger, (struct linked_trap *, struct trap *));
 E void FDECL(add_effector, (struct linked_trap *, struct trap *));
 E void FDECL(unlink_trap, (struct trap *));
