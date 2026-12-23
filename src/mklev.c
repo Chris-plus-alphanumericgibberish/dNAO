@@ -53,6 +53,10 @@ struct fb_endpoint {
 #define PLATES_CHECKERBOARD	0 /* safe just inside the first door */
 #define PLATES_STATUES_SAFE	1 /* the reverse, so statue_lined()'s statues are on safe squares */
 
+/* sections of a trapped hallway; the first two are its legs' own indexes */
+#define HALL_SECTION_ELBOW	2
+#define NUM_HALL_SECTIONS	3
+
 /* a hallway to be trapped, with its legs as given by hallway_legs() */
 struct trapped_hallway {
 	int nlegs;
@@ -118,11 +122,12 @@ STATIC_DCL void FDECL(greenway,(int,xchar *,xchar *,xchar *,boolean *,xchar *,xc
 STATIC_DCL void FDECL(tree_lined,(int,int,int,boolean));
 STATIC_DCL void FDECL(statue_lined,(int,int,int,boolean));
 STATIC_DCL boolean FDECL(plate_in_pattern,(int,int,int));
-STATIC_DCL int FDECL(place_hallway_plates,(struct linked_trap *,struct trapped_hallway *));
+STATIC_DCL int FDECL(hallway_section,(struct trapped_hallway *,int,int));
+STATIC_DCL void FDECL(place_hallway_plates,(struct linked_trap **,struct trapped_hallway *));
 STATIC_DCL boolean FDECL(place_wall_shooting_trap,(struct linked_trap *,int,int,int,int,int));
-STATIC_DCL boolean FDECL(place_elbow_shooting_trap,(struct linked_trap *,struct trapped_hallway *,int));
-STATIC_DCL int FDECL(place_hallway_shooting_traps,(struct linked_trap *,struct trapped_hallway *));
-STATIC_DCL void FDECL(install_hallway_trap,(struct trapped_hallway *));
+STATIC_DCL void FDECL(place_elbow_shooting_trap,(struct linked_trap *,struct trapped_hallway *,int));
+STATIC_DCL void FDECL(place_hallway_shooting_traps,(struct linked_trap **,struct trapped_hallway *));
+STATIC_DCL void FDECL(install_hallway_traps,(struct trapped_hallway *));
 STATIC_DCL int FDECL(makehallways,(struct trapped_hallway *));
 STATIC_DCL void NDECL(mk_healer_pet_level);
 STATIC_DCL void FDECL(mkinvpos, (XCHAR_P,XCHAR_P,int));
@@ -2001,12 +2006,22 @@ plate_in_pattern(int pattern, int dx, int dy)
 	}
 }
 
-/* put pressure plates on the hallway's floor in its pattern, and add them to
-   set as triggers.  Returns the number placed. */
+/* which section of the hallway is position p of this leg in? */
 STATIC_OVL int
-place_hallway_plates(struct linked_trap *set, struct trapped_hallway *hall)
+hallway_section(struct trapped_hallway *hall, int leg, int p)
 {
-	int i, p, w, x, y, nplates = 0;
+	/* the elbow is the 3x3 block where the legs meet */
+	if (hall->nlegs == 2 && abs(p - hall->fixed[1 - leg]) <= 1)
+		return HALL_SECTION_ELBOW;
+	return leg;
+}
+
+/* put pressure plates on the hallway's floor in its pattern, and add each to
+   its section's entry in sets as a trigger. */
+STATIC_OVL void
+place_hallway_plates(struct linked_trap **sets, struct trapped_hallway *hall)
+{
+	int i, p, w, x, y;
 	struct trap *trap;
 
 	for (i = 0; i < hall->nlegs; i++)
@@ -2021,10 +2036,8 @@ place_hallway_plates(struct linked_trap *set, struct trapped_hallway *hall)
 					continue;
 				if (!(trap = maketrap(x, y, PRESSURE_PLATE)))
 					continue;
-				add_trigger(set, trap);
-				nplates++;
+				add_trigger(sets[hallway_section(hall, i, p)], trap);
 			}
-	return nplates;
 }
 
 /* put a shooting trap that fires in direction dx,dy in the wall at x,y, and
@@ -2049,15 +2062,15 @@ place_wall_shooting_trap(struct linked_trap *set, int x, int y, int dx, int dy, 
 }
 
 /* put a shooting trap in the wall at the inner corner of the hallway's elbow,
-   firing diagonally across it, and add it to set as an effector.  Returns
-   FALSE if none could be placed. */
-STATIC_OVL boolean
+   firing diagonally across it, and add it to set as an effector.  Does
+   nothing if there is no suitable corner. */
+STATIC_OVL void
 place_elbow_shooting_trap(struct linked_trap *set, struct trapped_hallway *hall, int ttyp)
 {
 	int h, v, ex, ey, sx, sy;
 
 	if (hall->nlegs != 2)
-		return FALSE;
+		return;
 	h = hall->horiz[0] ? 0 : 1;
 	v = 1 - h;
 	ex = hall->fixed[v];
@@ -2067,29 +2080,29 @@ place_elbow_shooting_trap(struct linked_trap *set, struct trapped_hallway *hall,
 	   reach the inner corner */
 	sx = (hall->lo[h] <= ex - 2) ? -1 : (hall->hi[h] >= ex + 2) ? 1 : 0;
 	sy = (hall->lo[v] <= ey - 2) ? -1 : (hall->hi[v] >= ey + 2) ? 1 : 0;
-	if (!sx || !sy)
-		return FALSE;
-	return place_wall_shooting_trap(set, ex + 2 * sx, ey + 2 * sy, -sx, -sy, ttyp);
+	if (sx && sy)
+		(void) place_wall_shooting_trap(set, ex + 2 * sx, ey + 2 * sy, -sx, -sy, ttyp);
 }
 
-/* line the hallway's walls with arrow traps or dart traps, and add them to
-   set as effectors.  Returns the number placed. */
-STATIC_OVL int
-place_hallway_shooting_traps(struct linked_trap *set, struct trapped_hallway *hall)
+/* line the hallway's walls with arrow traps or dart traps, and add each to
+   its section's entry in sets as an effector. */
+STATIC_OVL void
+place_hallway_shooting_traps(struct linked_trap **sets, struct trapped_hallway *hall)
 {
 	int ttyp = rn2(2) ? ARROW_TRAP : DART_TRAP;
 	int side = rn2(2) ? 1 : -1;
 	int wanted = (depth(&u.uz) >= 12) ? 2 : 1;
-	int i, p, tries, placed, nshooters = 0;
+	int i, p, tries, placed;
 
 	/* goes first, so that neither leg uses the corner for a straight shot */
-	if (place_elbow_shooting_trap(set, hall, ttyp))
-		nshooters++;
+	place_elbow_shooting_trap(sets[HALL_SECTION_ELBOW], hall, ttyp);
 
 	/* where the elbow has no wall on one side, the trap goes in the outer
 	   wall and fires down the other leg */
 	for (i = 0; i < hall->nlegs; i++)
 		for (p = hall->lo[i]; p <= hall->hi[i]; p++) {
+			struct linked_trap *set = sets[hallway_section(hall, i, p)];
+
 			placed = 0;
 			for (tries = 0; tries < 2 && placed < wanted; tries++) {
 				int s = tries ? -side : side;
@@ -2100,21 +2113,28 @@ place_hallway_shooting_traps(struct linked_trap *set, struct trapped_hallway *ha
 				)
 					placed++;
 			}
-			nshooters += placed;
 			side = -side;
 		}
-	return nshooters;
 }
 
-/* turn a hallway into one big linked trap, if it still has room for both
-   pressure plates and shooting traps.  The hallway must already have walls. */
+/* turn a hallway into one big linked trap, or sometimes one for each leg and
+   one for the elbow.  The hallway must already have walls. */
 STATIC_OVL void
-install_hallway_trap(struct trapped_hallway *hall)
+install_hallway_traps(struct trapped_hallway *hall)
 {
-	struct linked_trap *set = make_linked_trap(LINK_VOLLEY);
+	struct linked_trap *sets[NUM_HALL_SECTIONS];
+	boolean split = hall->nlegs == 2 && rn2(3);
+	int i;
 
-	if (!place_hallway_plates(set, hall) || !place_hallway_shooting_traps(set, hall))
-		delete_linked_trap(set);
+	for (i = 0; i < NUM_HALL_SECTIONS; i++)
+		sets[i] = (!i || split) ? make_linked_trap(LINK_VOLLEY) : sets[0];
+
+	place_hallway_plates(sets, hall);
+	place_hallway_shooting_traps(sets, hall);
+
+	for (i = 0; i < (split ? NUM_HALL_SECTIONS : 1); i++)
+		if (!sets[i]->triggers || !sets[i]->effectors)
+			delete_linked_trap(sets[i]);
 }
 
 /* alternate to makecorridors(): 3-tile-wide hallways, at most one turn.
@@ -3364,7 +3384,7 @@ mithardir_end:
 	else if(hallways){
 		wallify_hallway_corridors();
 		while (ntrapped > 0)
-			install_hallway_trap(&trapped[--ntrapped]);
+			install_hallway_traps(&trapped[--ntrapped]);
 	}
 	if (flags.makelev_closerooms)			
 		flags.makelev_closerooms = FALSE;
