@@ -342,6 +342,11 @@ NhRegion *reg;
     if (i == n_regions)
 	return;
 
+    /* Must come before the screen update, so that it isn't redrawn */
+    regions[i] = regions[n_regions - 1];
+    regions[n_regions - 1] = (NhRegion *) 0;
+    n_regions--;
+
     /* Update screen if necessary */
     if (reg->visible)
 	for (x = reg->bounding_box.lx; x <= reg->bounding_box.hx; x++)
@@ -350,9 +355,6 @@ NhRegion *reg;
 		    newsym(x, y);
 
     free_region(reg);
-    regions[i] = regions[n_regions - 1];
-    regions[n_regions - 1] = (NhRegion *) 0;
-    n_regions--;
 }
 
 /*
@@ -675,7 +677,7 @@ xchar x, y;
 
     for (i = 0; i < n_regions; i++)
 	if (inside_region(regions[i], x, y) && regions[i]->visible &&
-		regions[i]->ttl != 0 && !m_at(x, y))
+		!m_at(x, y))
 	    return regions[i];
     return (NhRegion *) 0;
 }
