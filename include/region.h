@@ -68,6 +68,10 @@ typedef struct {
   int glyph;			/* Which glyph to use if visible */
   struct region_arg arg;		/* Optional user argument (Ex: strength of
 				   force field, damage of a fire zone, ...*/
+  boolean spreads;		/* Spreads by one location every turn */
+  boolean explosive;		/* Explodes when ttl runs out or fire reaches it */
+  int blast_dice;		/* Explosion damage, in d6s */
+  uchar blast_adtyp;		/* Explosion damage type */
 } NhRegion;
 
 #endif /* REGION_H */

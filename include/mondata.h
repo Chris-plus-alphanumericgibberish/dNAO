@@ -218,6 +218,25 @@
 				 (ptr)->mtyp == PM_BURNING_FERN_SPROUT || \
 				 (ptr)->mtyp == PM_BURNING_FERN_SPORE || \
 				 (ptr)->mtyp == PM_SALAMANDER)
+/* made of fire, or has something burning or sparking on its person */
+#define open_flames_mon(mon)	(flaming((mon)->data) || \
+				 ((mon) == &youmonst && OPEN_FLAME_MUTATION) || \
+				 mon_has_mantle((mon), AD_FIRE) || \
+				 mon_has_mantle((mon), AD_PYCL) || \
+				 mon_has_mantle((mon), AD_ELEC) || \
+				 (mon)->data->mtyp == PM_CANDLE_TREE || \
+				 (mon)->data->mtyp == PM_FALLEN_ANGEL || \
+				 (mon)->data->mtyp == PM_APOCALYPSE_ANGEL || \
+				 (mon)->data->mtyp == PM_FIRRE_ELADRIN || \
+				 (mon)->data->mtyp == PM_PYROCLASTIC_VORTEX || \
+				 (mon)->data->mtyp == PM_BALROG || \
+				 (mon)->data->mtyp == PM_DURIN_S_BANE || \
+				 (mon)->data->mtyp == PM_LUNGORTHIN || \
+				 (mon)->data->mtyp == PM_NESSIAN_PIT_FIEND || \
+				 (mon)->data->mtyp == PM_MEPHISTOPHELES || \
+				 (mon)->data->mtyp == PM_DAAT_SEPHIRAH || \
+				 (mon)->data->mtyp == PM_TRANSCENDENT_TETTIGON || \
+				 (mon)->data->mtyp == PM_SMOLDERING_LAKE)
 #define is_gold(ptr)	((ptr)->mtyp == PM_GOLD_GOLEM || \
 				 (ptr)->mtyp == PM_GOLDEN_HEART || \
 				 (ptr)->mtyp == PM_TREASURY_GOLEM || \

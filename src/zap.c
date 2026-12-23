@@ -5662,6 +5662,8 @@ boolean *shopdamage;
 	struct rm *lev = &levl[x][y];
 	int rangemod = 0;
 
+	ignite_clouds_with_adtyp(x, y, adtyp);
+
 	if(adtyp == AD_FIRE || adtyp == AD_MADF || adtyp == AD_SFLM) {
 	    struct trap *t = t_at(x, y);
 

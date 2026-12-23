@@ -16,6 +16,7 @@
 static NhRegion **regions;
 static int n_regions = 0;
 static int max_regions = 0;
+static long elapsed_turns = 0;	/* turns the level still has to catch up on */
 
 #define NO_CALLBACK (-1)
 
@@ -140,6 +141,10 @@ int nrect;
     reg->monsters = NULL;
     reg->arg.damage = 0;
     reg->arg.adtyp = AD_PHYS;
+    reg->spreads = FALSE;
+    reg->explosive = FALSE;
+    reg->blast_dice = 0;
+    reg->blast_adtyp = AD_PHYS;
     return reg;
 }
 
@@ -375,6 +380,303 @@ clear_regions()
     regions = NULL;
 }
 
+boolean
+gas_can_enter(int x, int y)
+{
+	return isok(x, y) && ZAP_POS(levl[x][y].typ) && (!closed_door(x, y) || IS_BARS(x, y));
+}
+
+/* Makes any explosive clouds at x,y due to explode. Returns TRUE if any of them weren't already. */
+boolean
+ignite_explosive_clouds(int x, int y)
+{
+	int i;
+	boolean ignited = FALSE;
+
+	for (i = 0; i < n_regions; i++)
+		if (regions[i]->explosive && regions[i]->ttl != 0 && inside_region(regions[i], x, y)) {
+			regions[i]->ttl = 0;
+			ignited = TRUE;
+		}
+	return ignited;
+}
+
+/* Ignites any explosive clouds at x,y if damage type adtyp can. */
+void
+ignite_clouds_with_adtyp(int x, int y, int adtyp)
+{
+	const char *what;
+
+	switch (adtyp) {
+	case AD_FIRE:
+	case AD_EFIR:
+	case AD_MADF:
+	case AD_SFLM:
+		what = "flames ignite";
+		break;
+	case AD_ELEC:
+	case AD_EELC:
+		what = "lightning ignites";
+		break;
+	default:
+		return;
+	}
+	if (ignite_explosive_clouds(x, y) && cansee(x, y))
+		pline_The("%s the gas!", what);
+}
+
+/* Ignites any explosive clouds at x,y with the burning object obj. */
+static void
+ignite_clouds_with_obj(struct obj *obj, int x, int y)
+{
+	char buf[BUFSZ];
+
+	if (!ignite_explosive_clouds(x, y) || !cansee(x, y) || (mcarried(obj) && !canseemon(obj->ocarry)))
+		return;
+	pline("%s lit %s %s the gas!", Shk_Your(buf, obj),
+		carried(obj) ? cxname(obj) : distant_name(obj, cxname), otense(obj, "ignite"));
+}
+
+/* Ignites the explosive cloud if any of it is over burning terrain. */
+static void
+ignite_cloud_over_terrain(NhRegion *reg)
+{
+	int i, x, y;
+
+	for (i = 0; i < reg->nrects; i++)
+		for (x = reg->rects[i].lx; x <= reg->rects[i].hx; x++)
+			for (y = reg->rects[i].ly; y <= reg->rects[i].hy; y++)
+				if ((is_lava(x, y) || IS_FORGE(levl[x][y].typ))
+					&& ignite_explosive_clouds(x, y) && cansee(x, y)
+				)
+					pline_The("%s ignites the gas!", is_lava(x, y) ? "lava" : "forge");
+}
+
+static void
+ignite_clouds_at_flames(void)
+{
+	struct monst *mtmp;
+	xchar x, y;
+	int i;
+
+	for (i = 0; i < n_regions && !regions[i]->explosive; i++)
+		;
+	if (i == n_regions)
+		return;
+
+	for_each_open_flame_light_source(ignite_clouds_with_obj);
+	for (mtmp = fmon; mtmp; mtmp = mtmp->nmon)
+		if (open_flames_mon(mtmp) && get_mon_location(mtmp, &x, &y, 0)
+			&& ignite_explosive_clouds(x, y) && cansee(x, y) && canseemon(mtmp)
+		)
+			pline("%s ignites the gas!", Monnam(mtmp));
+	if (open_flames_mon(&youmonst) && !u.uswallow && ignite_explosive_clouds(u.ux, u.uy))
+		You("ignite the gas!");
+	for (i = 0; i < n_regions; i++)
+		if (regions[i]->explosive)
+			ignite_cloud_over_terrain(regions[i]);
+}
+
+/* Is any part of the region within dist of a marked location? */
+static boolean
+region_near_marked(NhRegion *reg, char marked[COLNO][ROWNO], int dist)
+{
+	int i, x, y;
+
+	for (i = 0; i < reg->nrects; i++)
+		for (x = reg->rects[i].lx - dist; x <= reg->rects[i].hx + dist; x++)
+			for (y = reg->rects[i].ly - dist; y <= reg->rects[i].hy + dist; y++)
+				if (isok(x, y) && marked[x][y])
+					return TRUE;
+	return FALSE;
+}
+
+/* Removes an explosive cloud and explodes it, along with any others that should join the explosion. */
+static void
+explode_cloud(NhRegion *reg, int dest)
+{
+	char marked[COLNO][ROWNO];
+	coord *squares;
+	int i, x, y, n = 0, dice = 0;
+	int cx = reg->rx, cy = reg->ry, adtyp = reg->blast_adtyp;
+	boolean yours = heros_fault(reg);
+
+	(void) memset((genericptr_t)marked, 0, sizeof(marked));
+	while (reg) {
+		for (i = 0; i < reg->nrects; i++)
+			for (x = reg->rects[i].lx; x <= reg->rects[i].hx; x++)
+				for (y = reg->rects[i].ly; y <= reg->rects[i].hy; y++)
+					if (isok(x, y) && !marked[x][y]) {
+						marked[x][y] = TRUE;
+						n++;
+					}
+		dice = max(dice, reg->blast_dice);
+		remove_region(reg);
+
+		reg = (NhRegion *) 0;
+		/* clouds that are also due join if the blasts would overlap */
+		for (i = 0; i < n_regions && !reg; i++)
+			if (regions[i]->explosive && regions[i]->blast_adtyp == adtyp
+				&& region_near_marked(regions[i], marked, regions[i]->ttl == 0 ? 2 : 1)
+			)
+				reg = regions[i];
+	}
+	if (!n)
+		return;
+
+	squares = (coord *) alloc(n * sizeof(coord));
+	i = 0;
+	for (x = 0; x < COLNO; x++)
+		for (y = 0; y < ROWNO; y++)
+			if (marked[x][y]) {
+				squares[i].x = x;
+				squares[i].y = y;
+				i++;
+			}
+	explode_around_squares(squares, n, cx, cy, adtyp, GAS_EXPLODE, d(dice, 6), adtyp_expl_color(adtyp), dest, yours);
+	free((genericptr_t)squares);
+}
+
+/* Explodes the explosive clouds that have run out of time or been ignited. dest: 1 = silent, 2 = remote, 4 = no sound */
+static void
+explode_due_clouds(int dest)
+{
+	int i = 0;
+
+	while (i < n_regions) {
+		if (regions[i]->explosive && regions[i]->ttl == 0) {
+			explode_cloud(regions[i], dest);
+			i = 0;	/* exploding changes the list */
+		}
+		else
+			i++;
+	}
+}
+
+/* except may be null */
+static boolean
+hero_in_explosive_cloud(NhRegion *except)
+{
+	int i;
+
+	for (i = 0; i < n_regions; i++)
+		if (regions[i] != except && regions[i]->explosive && hero_inside(regions[i]))
+			return TRUE;
+	return FALSE;
+}
+
+/* Notifies the hero that they are now in the explosive cloud. */
+static void
+gas_envelops_hero(NhRegion *reg)
+{
+	if (hero_in_explosive_cloud(reg))
+		return;
+	You("are enveloped in a cloud of volatile gas!");
+	stop_occupation();
+	nomul(0, NULL);
+}
+
+/* Explodes the gas at once if the hero is in it and there is a flame in it. */
+void
+explode_lit_gas_around_hero(void)
+{
+	if (!hero_in_explosive_cloud((NhRegion *) 0))
+		return;
+	ignite_clouds_at_flames();
+	explode_due_clouds(0);
+}
+
+/* Gives the message and effects of the hero entering the region, or it reaching them. */
+static void
+hero_enters_region(NhRegion *reg)
+{
+	int f_indx = reg->enter_f;
+
+	if (reg->enter_msg != NULL)
+		pline1(reg->enter_msg);
+	if (reg->explosive)
+		gas_envelops_hero(reg);
+	if (f_indx != NO_CALLBACK)
+		(void) (*callbacks[f_indx])(reg, (genericptr_t) 0);
+}
+
+/* Spreads the cloud into every open location orthogonally next to it. */
+static void
+spread_cloud(NhRegion *reg)
+{
+	static const schar dirs[4][2] = { {-1, 0}, {1, 0}, {0, -1}, {0, 1} };
+	int i, dir, x, y, oldrects = reg->nrects;
+	boolean was_inside = !!hero_inside(reg);
+	NhRect old, new;
+
+	/* adding locations reallocates rects, and they mustn't spread again themselves */
+	for (i = 0; i < oldrects; i++) {
+		old = reg->rects[i];
+		for (x = old.lx; x <= old.hx; x++)
+			for (y = old.ly; y <= old.hy; y++)
+				for (dir = 0; dir < 4; dir++) {
+					new.lx = new.hx = x + dirs[dir][0];
+					new.ly = new.hy = y + dirs[dir][1];
+					if (!gas_can_enter(new.lx, new.ly) || inside_region(reg, new.lx, new.ly))
+						continue;
+					add_rect_to_reg(reg, &new);
+					if (MON_AT(new.lx, new.ly) && !mon_in_region(reg, level.monsters[new.lx][new.ly]))
+						add_mon_to_reg(reg, level.monsters[new.lx][new.ly]);
+					if (new.lx == u.ux && new.ly == u.uy)
+						set_hero_inside(reg);
+					if (cansee(new.lx, new.ly))
+						newsym(new.lx, new.ly);
+				}
+	}
+	if (!was_inside && hero_inside(reg))
+		hero_enters_region(reg);
+}
+
+/* Runs the explosive and spreading clouds for one turn. Only ages the explosive ones.
+ * dest: 1 = silent, 2 = remote, 4 = no sound */
+static void
+run_clouds(int dest)
+{
+	int i;
+
+	for (i = 0; i < n_regions; i++)
+		if (regions[i]->explosive && regions[i]->ttl > 0)
+			regions[i]->ttl--;
+	ignite_clouds_at_flames();
+	explode_due_clouds(dest);
+
+	for (i = 0; i < n_regions; i++)
+		if (regions[i]->spreads && regions[i]->ttl != 0)
+			spread_cloud(regions[i]);
+	ignite_clouds_at_flames();
+	explode_due_clouds(dest);
+}
+
+/* Runs clouds and linked traps for the turns that the hero was off the level. Call after loading the level, but before
+ * placing the hero. */
+void
+run_elapsed_clouds_and_traps(void)
+{
+	for (; elapsed_turns > 0; elapsed_turns--) {
+		/* the traps can release more gas */
+		run_elapsed_linked_traps(monstermoves - elapsed_turns + 1);
+		run_clouds(1|2);
+	}
+	run_elapsed_linked_traps(monstermoves);
+}
+
+/* Is there still an explosive cloud that was released at x,y? */
+boolean
+explosive_cloud_from(int x, int y)
+{
+	int i;
+
+	for (i = 0; i < n_regions; i++)
+		if (regions[i]->explosive && regions[i]->rx == x && regions[i]->ry == y)
+			return TRUE;
+	return FALSE;
+}
+
 /*
  * This function is called every turn.
  * It makes the regions age, if necessary and calls the appropriate
@@ -385,6 +687,8 @@ run_regions()
 {
     register int i, j, k;
     int f_indx;
+
+    run_clouds(0);
 
     /* End of life ? */
     /* Do it backward because the array will be modified */
@@ -399,7 +703,7 @@ run_regions()
     /* Process remaining regions */
     for (i = 0; i < n_regions; i++) {
 	/* Make the region age */
-	if (regions[i]->ttl > 0)
+	if (regions[i]->ttl > 0 && !regions[i]->explosive)
 	    regions[i]->ttl--;
 	/* Check if player is inside region */
 	f_indx = regions[i]->inside_f;
@@ -492,10 +796,7 @@ xchar
 	if (!hero_inside(regions[i]) &&
 		!regions[i]->attach_2_u && inside_region(regions[i], x, y)) {
 	    set_hero_inside(regions[i]);
-	    if (regions[i]->enter_msg != NULL)
-		pline1(regions[i]->enter_msg);
-	    if ((f_indx = regions[i]->enter_f) != NO_CALLBACK)
-		(void) (*callbacks[f_indx])(regions[i], (genericptr_t) 0);
+	    hero_enters_region(regions[i]);
 	}
     return TRUE;
 }
@@ -738,6 +1039,10 @@ int mode;
 	bwrite(fd, (genericptr_t) &regions[i]->visible, sizeof (boolean));
 	bwrite(fd, (genericptr_t) &regions[i]->glyph, sizeof (int));
 	bwrite(fd, (genericptr_t) &regions[i]->arg, sizeof (struct region_arg));
+	bwrite(fd, (genericptr_t) &regions[i]->spreads, sizeof (boolean));
+	bwrite(fd, (genericptr_t) &regions[i]->explosive, sizeof (boolean));
+	bwrite(fd, (genericptr_t) &regions[i]->blast_dice, sizeof (int));
+	bwrite(fd, (genericptr_t) &regions[i]->blast_adtyp, sizeof (uchar));
     }
 
 skip_lots:
@@ -759,6 +1064,7 @@ boolean ghostly; /* If a bones file restore */
     mread(fd, (genericptr_t) &tmstamp, sizeof (tmstamp));
     if (ghostly || !u.uz.dlevel) tmstamp = 0;
     else tmstamp = (moves - tmstamp);
+    elapsed_turns = tmstamp;
     mread(fd, (genericptr_t) &n_regions, sizeof (n_regions));
     max_regions = n_regions;
     if (n_regions > 0)
@@ -797,10 +1103,6 @@ boolean ghostly; /* If a bones file restore */
 	    regions[i]->leave_msg = NULL;
 
 	mread(fd, (genericptr_t) &regions[i]->ttl, sizeof (short));
-	/* check for expired region */
-	if (regions[i]->ttl >= 0)
-	    regions[i]->ttl =
-		(regions[i]->ttl > tmstamp) ? regions[i]->ttl - (short)tmstamp : 0;
 	mread(fd, (genericptr_t) &regions[i]->expire_f, sizeof (short));
 	mread(fd, (genericptr_t) &regions[i]->can_enter_f, sizeof (short));
 	mread(fd, (genericptr_t) &regions[i]->enter_f, sizeof (short));
@@ -825,11 +1127,19 @@ boolean ghostly; /* If a bones file restore */
 	mread(fd, (genericptr_t) &regions[i]->visible, sizeof (boolean));
 	mread(fd, (genericptr_t) &regions[i]->glyph, sizeof (int));
 	mread(fd, (genericptr_t) &regions[i]->arg, sizeof (struct region_arg));
+	mread(fd, (genericptr_t) &regions[i]->spreads, sizeof (boolean));
+	mread(fd, (genericptr_t) &regions[i]->explosive, sizeof (boolean));
+	mread(fd, (genericptr_t) &regions[i]->blast_dice, sizeof (int));
+	mread(fd, (genericptr_t) &regions[i]->blast_adtyp, sizeof (uchar));
+	/* check for expired region; explosive clouds are left for run_elapsed_clouds_and_traps() */
+	if (regions[i]->ttl >= 0 && !regions[i]->explosive)
+	    regions[i]->ttl =
+		(regions[i]->ttl > tmstamp) ? regions[i]->ttl - (short)tmstamp : 0;
     }
     /* remove expired regions, do not trigger the expire_f callback (yet!);
        also update monster lists if this data is coming from a bones file */
     for (i = n_regions - 1; i >= 0; i--)
-	if (regions[i]->ttl == 0)
+	if (regions[i]->ttl == 0 && !regions[i]->explosive)
 	    remove_region(regions[i]);
 	else if (ghostly && regions[i]->n_monst > 0)
 	    reset_region_mids(regions[i]);
@@ -1469,6 +1779,35 @@ int damage;
     cloud->glyph = cmap_to_glyph(S_dust);
     add_region(cloud);
     return cloud;
+}
+
+/* Releases gas at x,y that spreads for fuse turns and then explodes for dice d6 of fire damage. */
+NhRegion *
+create_explosive_cloud(int x, int y, int dice, int fuse, boolean yours)
+{
+	NhRegion *cloud;
+	NhRect rect;
+
+	rect.lx = rect.hx = x;
+	rect.ly = rect.hy = y;
+	cloud = create_region(&rect, 1);
+	cloud->ttl = fuse + 1;
+	cloud->rx = x;
+	cloud->ry = y;
+	if (yours)
+		set_heros_fault(cloud);
+	else
+		clear_heros_fault(cloud);
+	cloud->spreads = TRUE;
+	cloud->explosive = TRUE;
+	cloud->blast_dice = dice;
+	cloud->blast_adtyp = AD_FIRE;
+	cloud->visible = TRUE;
+	cloud->glyph = cmap_to_glyph(S_volatile_gas);
+	add_region(cloud);
+	if (hero_inside(cloud))
+		gas_envelops_hero(cloud);
+	return cloud;
 }
 
 /*region.c*/

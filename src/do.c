@@ -1527,7 +1527,7 @@ remake:
 	flush_screen(-1);	/* ensure all map flushes are postponed */
 	/* must be before you are placed, so that they can't hit you */
 	iflags.vision_inited = FALSE;	/* messages mustn't recalculate vision from 0,0 */
-	run_elapsed_linked_traps();
+	run_elapsed_clouds_and_traps();
 	iflags.vision_inited = TRUE;
 	vision_full_recalc = 0;
 	

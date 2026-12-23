@@ -2030,6 +2030,7 @@ domove()
 	    move_bc(0,bc_control,ballx,bally,chainx,chainy);
 	}
 
+	explode_lit_gas_around_hero();
 	spoteffects(TRUE);
 	
 	if(u.specialSealsActive&SEAL_BLACK_WEB && u.spiritPColdowns[PWR_WEAVE_BLACK_WEB] > moves+20){

@@ -7,12 +7,16 @@
 
 STATIC_DCL void NDECL(test_readobjnam);
 STATIC_DCL void NDECL(test_levelgen);
-STATIC_DCL struct trap *FDECL(place_test_shooting_trap, (int, int, int));
+STATIC_DCL struct trap *FDECL(place_test_wall_trap, (int, int, int));
 STATIC_DCL void NDECL(test_linked_traps);
+STATIC_DCL void NDECL(test_explosive_cloud);
+STATIC_DCL void NDECL(test_linked_gas);
 
 #define TEST_READOBJNAM 1
 #define TEST_LEVELGEN 2
 #define TEST_LINKED_TRAPS 3
+#define TEST_EXPLOSIVE_CLOUD 4
+#define TEST_LINKED_GAS 5
 
 int
 wiz_testmenu()
@@ -51,6 +55,20 @@ wiz_testmenu()
 		incntlet, 0, ATR_NONE, buf,
 		MENU_UNSELECTED);
 	incntlet++;
+
+	Sprintf(buf, "Release explosive gas");
+	any.a_int = TEST_EXPLOSIVE_CLOUD;	/* must be non-zero */
+	add_menu(tmpwin, NO_GLYPH, &any,
+		incntlet, 0, ATR_NONE, buf,
+		MENU_UNSELECTED);
+	incntlet++;
+
+	Sprintf(buf, "Place linked gas traps around you");
+	any.a_int = TEST_LINKED_GAS;	/* must be non-zero */
+	add_menu(tmpwin, NO_GLYPH, &any,
+		incntlet, 0, ATR_NONE, buf,
+		MENU_UNSELECTED);
+	incntlet++;
 	
 	end_menu(tmpwin, "Select test to run:");
 
@@ -68,6 +86,12 @@ wiz_testmenu()
 				break;
 			case TEST_LINKED_TRAPS:
 				test_linked_traps();
+				break;
+			case TEST_EXPLOSIVE_CLOUD:
+				test_explosive_cloud();
+				break;
+			case TEST_LINKED_GAS:
+				test_linked_gas();
 				break;
 		}
 		free(selected);
@@ -223,9 +247,9 @@ breakout:
 		goto_level(&curlevel, FALSE, FALSE, FALSE);
 }
 
-/* Puts a shooting trap in the first wall in direction dx along row y, facing back towards you. */
+/* Puts a trap that fires or releases gas in the first wall in direction dx along row y, facing back towards you. */
 STATIC_OVL struct trap *
-place_test_shooting_trap(int y, int dx, int ttyp)
+place_test_wall_trap(int y, int dx, int ttyp)
 {
 	struct trap *trap;
 	int x = u.ux;
@@ -241,6 +265,66 @@ place_test_shooting_trap(int y, int dx, int ttyp)
 	return trap;
 }
 
+/* Releases explosive gas on a square that you pick, with a fuse that you pick. */
+STATIC_OVL void
+test_explosive_cloud(void)
+{
+	coord cc;
+	char buf[BUFSZ];
+	int fuse;
+
+	cc.x = u.ux;
+	cc.y = u.uy;
+	pline("Where do you want to release the gas?");
+	if (getpos(&cc, TRUE, "the desired position") < 0)
+		return;
+	if (!gas_can_enter(cc.x, cc.y)) {
+		pline("There's no room for gas there.");
+		return;
+	}
+	getlin("How many turns should the fuse be? [1-100, default random 4-6]", buf);
+	if (*buf == '\033')
+		return;
+	(void) mungspaces(buf);
+	fuse = *buf ? atoi(buf) : rn1(3, 4);
+	if (fuse < 1 || fuse > 100) {
+		pline("The fuse must be from 1 to 100 turns.");
+		return;
+	}
+	(void) create_explosive_cloud(cc.x, cc.y, 4, fuse, FALSE);
+	pline("Gas hisses out, with a fuse of %d.", fuse);
+}
+
+/* Surrounds you with pressure plates linked to gas traps in the walls to either side. */
+STATIC_OVL void
+test_linked_gas(void)
+{
+	struct linked_trap *set = make_linked_trap(LINK_GAS, (struct trap_timing *)0);
+	struct trap *trap;
+	int dx, dy, x, y, nplates = 0, nvents = 0;
+
+	for (dx = -1; dx <= 1; dx += 2) {
+		if ((trap = place_test_wall_trap(u.uy, dx, GAS_TRAP)) != 0) {
+			add_effector(set, trap);
+			pline("%s vent: fuse of %d.", dx < 0 ? "West" : "East", trap->fuse);
+			nvents++;
+		}
+	}
+	for (dx = -1; dx <= 1; dx++) {
+		for (dy = -1; dy <= 1; dy++) {
+			x = u.ux + dx;
+			y = u.uy + dy;
+			if ((!dx && !dy) || !isok(x, y) || !SPACE_POS(levl[x][y].typ) || IS_FURNITURE(levl[x][y].typ) || t_at(x, y))
+				continue;
+			trap = maketrap(x, y, PRESSURE_PLATE);
+			seetrap(trap);
+			add_trigger(set, trap);
+			nplates++;
+		}
+	}
+	pline("Placed %d pressure plates and %d gas traps.", nplates, nvents);
+}
+
 /* Surrounds you with pressure plates linked to shooting traps in the walls to either side. Plates on each
  * side set off that side's traps, and the middle east trap is shared by both. */
 STATIC_OVL void
@@ -254,11 +338,11 @@ test_linked_traps(void)
 	int dx, dy, x, y, nplates = 0, nshooters = 0;
 
 	for (dy = -1; dy <= 1; dy++) {
-		if ((trap = place_test_shooting_trap(u.uy + dy, -1, ARROW_TRAP)) != 0) {
+		if ((trap = place_test_wall_trap(u.uy + dy, -1, ARROW_TRAP)) != 0) {
 			add_effector(west, trap);
 			nshooters++;
 		}
-		if ((trap = place_test_shooting_trap(u.uy + dy, 1, DART_TRAP)) != 0) {
+		if ((trap = place_test_wall_trap(u.uy + dy, 1, DART_TRAP)) != 0) {
 			add_effector(east, trap);
 			if (!dy)
 				add_effector(west, trap);

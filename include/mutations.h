@@ -278,6 +278,12 @@ struct mutationtype {
 #define add_mutation(mut) (u.mutations[(mut-1)/32] |= (0x1L << ((mut-1)%32)))
 #define remove_mutation(mut) (u.mutations[(mut-1)/32] &= ~(0x1L << ((mut-1)%32)))
 
+#define OPEN_FLAME_MUTATION \
+	(check_mutation(TT_FLAMING_HAIR) || \
+	 check_mutation(AAT_HALO_DAWN_FIRE) || \
+	 check_mutation(AAT_FACE_FIRE) \
+	)
+
 #define MISC_TIEFLING_ABILITY \
 	(has_mutation(TT_POISON_CLOUD) || \
 	 has_mutation(TT_FIRE_BLAST_1) || \

@@ -646,6 +646,7 @@ boolean allow_drag;
 		vision_full_recalc = 1;
 		doredraw();
 	}
+	explode_lit_gas_around_hero();
 	spoteffects(TRUE);
 	invocation_message();
 }

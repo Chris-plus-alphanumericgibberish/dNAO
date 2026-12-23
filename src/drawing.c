@@ -294,6 +294,7 @@ const struct symdef defsyms[MAXPCHARS] = {
 	{'#', "cloud",		C(CLR_GRAY)},	/* [part of] a cloud */
 	{'#', "fog cloud",	C(HI_ZAP)},	/* [part of] a cloud */
 	{'#', "dust cloud",	C(CLR_WHITE)},	/* [part of] a cloud */
+	{'#', "volatile gas",	C(CLR_BROWN)},	/* [part of] a cloud */
 /*40*/	{'~', "shallow water",	C(CLR_BLUE)},	/* shallow water */
 	{'}', "water",		C(CLR_BLUE)},	/* under water */
 	{'^', "arrow trap",	C(HI_METAL)},	/* trap */
@@ -323,6 +324,7 @@ const struct symdef defsyms[MAXPCHARS] = {
 	{'^', "switch",	C(CLR_MAGENTA)},	/* "trap" */
 	{'^', "flesh hook",	C(CLR_GREEN)},	/* trap */
 	{'^', "pressure plate",	C(CLR_GRAY)},	/* trap */
+	{'^', "gas trap",	C(CLR_BROWN)},	/* trap */
 	{'|', "wall",		C(CLR_GRAY)},	/* vbeam */
 	{'-', "wall",		C(CLR_GRAY)},	/* hbeam */
 	{'\\',"wall",		C(CLR_GRAY)},	/* lslant */
@@ -420,6 +422,7 @@ const char * const symbol_names[MAXPCHARS] = {
 	"S_cloud",
 	"S_fog",
 	"S_dust",
+	"S_volatile_gas",
 	"S_puddle",
 	"S_water",
 	"S_arrow_trap",
@@ -449,6 +452,7 @@ const char * const symbol_names[MAXPCHARS] = {
 	"S_switch",
 	"S_flesh_hook",
 	"S_pressure_plate",
+	"S_gas_trap",
 	"S_vbeam",
 	"S_hbeam",
 	"S_lslant",
@@ -554,6 +558,7 @@ static glyph_t ibm_graphics[MAXPCHARS] = {
 	g_FILLER(S_cloud),
 	g_FILLER(S_fog),
 	g_FILLER(S_dust),
+	g_FILLER(S_volatile_gas),
 	g_FILLER(S_puddle),
 	0xf7,	/* S_water:	meta-w, approx. equals */
 	g_FILLER(S_arrow_trap),
@@ -583,6 +588,7 @@ static glyph_t ibm_graphics[MAXPCHARS] = {
 	g_FILLER(S_switch),
 	g_FILLER(S_flesh_hook),
 	g_FILLER(S_pressure_plate),
+	g_FILLER(S_gas_trap),
 	0xb3,	/* S_vbeam:	meta-3, vertical rule */
 	0xc4,	/* S_hbeam:	meta-D, horizontal rule */
 	g_FILLER(S_lslant),
@@ -680,6 +686,7 @@ static glyph_t dec_graphics[MAXPCHARS] = {
 	g_FILLER(S_cloud),
 	g_FILLER(S_fog),
 	g_FILLER(S_dust),
+	g_FILLER(S_volatile_gas),
 	g_FILLER(S_puddle),
 	0xe0,	/* S_water:	meta-\, diamond */
 	g_FILLER(S_arrow_trap),
@@ -709,6 +716,7 @@ static glyph_t dec_graphics[MAXPCHARS] = {
 	g_FILLER(S_switch),
 	g_FILLER(S_flesh_hook),
 	g_FILLER(S_pressure_plate),
+	g_FILLER(S_gas_trap),
 	0xf8,	/* S_vbeam:	meta-x, vertical rule */
 	0xf1,	/* S_hbeam:	meta-q, horizontal rule */
 	g_FILLER(S_lslant),
@@ -804,6 +812,7 @@ static glyph_t mac_graphics[MAXPCHARS] = {
 	g_FILLER(S_cloud),
 	g_FILLER(S_fog),
 	g_FILLER(S_dust),
+	g_FILLER(S_volatile_gas),
 	g_FILLER(S_puddle),
 	g_FILLER(S_water),
 	g_FILLER(S_arrow_trap),
@@ -833,6 +842,7 @@ static glyph_t mac_graphics[MAXPCHARS] = {
 	g_FILLER(S_switch),
 	g_FILLER(S_flesh_hook),
 	g_FILLER(S_pressure_plate),
+	g_FILLER(S_gas_trap),
 	g_FILLER(S_vbeam),
 	g_FILLER(S_hbeam),
 	g_FILLER(S_lslant),
@@ -930,6 +940,7 @@ static glyph_t utf8_graphics[MAXPCHARS] = {
 	g_FILLER(S_cloud),
 	g_FILLER(S_fog),
 	g_FILLER(S_dust),
+	g_FILLER(S_volatile_gas),
 	g_FILLER(S_puddle),
 	0x2248,	/* S_water:	ALMOST EQUAL TO */
 	g_FILLER(S_arrow_trap),
@@ -959,6 +970,7 @@ static glyph_t utf8_graphics[MAXPCHARS] = {
 	g_FILLER(S_switch),
 	g_FILLER(S_flesh_hook),
 	g_FILLER(S_pressure_plate),
+	g_FILLER(S_gas_trap),
 	0x2502,	/* S_vbeam:	BOX DRAWINGS LIGHT VERTICAL */
 	0x2500,	/* S_hbeam:	BOX DRAWINGS LIGHT HORIZONTAL */
 	g_FILLER(S_lslant),
@@ -1327,6 +1339,7 @@ boolean is_rlevel;
 	    showsyms[S_switch] = 0x04;
 	    showsyms[S_flesh_hook] = 0x04;
 	    showsyms[S_pressure_plate] = 0x04;
+	    showsyms[S_gas_trap] = 0x04;
 #endif
 		monsyms[S_GHOST] = showsyms[S_litroom];
 	}

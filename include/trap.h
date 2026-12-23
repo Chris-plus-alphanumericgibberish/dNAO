@@ -32,9 +32,11 @@ struct trap {
 		coord launch2;	/* secondary launch point (for boulders) */
 		/* statue */
 		unsigned int statueid;	/* object id of original statue trap on square to activate */
+		/* gas trap */
+		short fuse;		/* turns that the gas spreads for before it explodes */
 	};
 	struct obj* ammo;	/* stored ammo */
-	schar shotdx, shotdy;	/* fire direction; 0,0 hits its own square */
+	schar shotdx, shotdy;	/* direction it fires or releases gas in; 0,0 is its own square */
 	struct trap_link *links;
 };
 
@@ -70,6 +72,7 @@ struct linked_trap {
 
 /* linked trap types */
 #define LINK_VOLLEY	1	/* arrow and dart traps all shoot at once */
+#define LINK_GAS	2	/* gas traps all release their gas */
 
 /* linked traps that a trap may be about to set off */
 struct primed_links {
@@ -144,7 +147,8 @@ extern struct trap *ftrap;
 #define SWITCH_TRAP	25
 #define FLESH_HOOK	26
 #define PRESSURE_PLATE 27
-#define TRAPNUM 28
+#define GAS_TRAP 28
+#define TRAPNUM 29
 
 //Flags for the water damage function.
 #define WD_LETHE 0x1

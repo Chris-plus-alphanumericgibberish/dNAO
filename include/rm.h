@@ -199,6 +199,7 @@ enum {
     S_cloud,
     S_fog,
     S_dust,
+    S_volatile_gas,
     S_puddle,
     S_water,
 
@@ -231,6 +232,7 @@ enum {
     S_switch,
     S_flesh_hook,
     S_pressure_plate,
+    S_gas_trap,
 
 /* end traps, begin special effects */
 
@@ -274,8 +276,8 @@ enum {
     MAXPCHARS		/* maximum number of mapped characters */
 };
 #define MAXDCHARS	(S_water+1)	/* maximum of mapped dungeon characters */
-#define MAXTCHARS	(S_pressure_plate-S_water)	/* maximum of mapped trap characters */
-#define MAXECHARS	(S_explode9-S_pressure_plate)	/* maximum of mapped effects characters */
+#define MAXTCHARS	(S_gas_trap-S_water)	/* maximum of mapped trap characters */
+#define MAXECHARS	(S_explode9-S_gas_trap)	/* maximum of mapped effects characters */
 #define MAXEXPCHARS	9	/* number of explosion characters */
 
 struct symdef {

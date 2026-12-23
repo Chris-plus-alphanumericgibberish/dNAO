@@ -1636,6 +1636,8 @@ struct obj {
 				|| (otmp)->otyp == SHADOWLANDER_S_TORCH\
 				|| (otmp)->otyp == CANDLE_OF_INVOCATION\
 				|| (otmp)->otyp == POT_OIL)
+/* the shadowlander's torch burns cold */
+#define is_open_flame(otmp)	((otmp)->lamplit && ignitable(otmp) && (otmp)->otyp != SHADOWLANDER_S_TORCH)
 
 /* special stones */
 #define is_graystone(obj)	((obj)->otyp == LUCKSTONE || \

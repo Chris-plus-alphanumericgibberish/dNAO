@@ -127,6 +127,7 @@ static struct {
 	{ "switch",	SWITCH_TRAP },
 	{ "pressure plate",	PRESSURE_PLATE },
 	{ "sleep gas",	SLP_GAS_TRAP },
+	{ "gas",	GAS_TRAP },
 	{ "rust",	RUST_TRAP },
 	{ "fire",	FIRE_TRAP },
 	{ "pit",	PIT },

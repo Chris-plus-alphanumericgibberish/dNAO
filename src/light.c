@@ -584,6 +584,27 @@ snuff_light_source(x, y)
 	}
 }
 
+/* Calls func with each burning object that isn't inside a container or an engulfer, and its location. func must not
+ * create or destroy light sources. */
+void
+for_each_open_flame_light_source(void (*func)(struct obj *, int, int))
+{
+	struct ls_t *ls;
+	struct obj *obj;
+	xchar x, y;
+
+	for (ls = light_base; ls; ls = ls->next) {
+		if (ls->lstype != LS_OBJECT)
+			continue;
+		obj = (struct obj *) ls->owner;
+		if (!is_open_flame(obj) || !get_obj_location(obj, &x, &y, 0))
+			continue;
+		if ((carried(obj) && u.uswallow) || (mcarried(obj) && attacktype(obj->ocarry->data, AT_ENGL)))
+			continue;
+		(*func)(obj, x, y);
+	}
+}
+
 /* Return TRUE if object is currently shedding any light or darkness. */
 boolean
 obj_sheds_light(obj)

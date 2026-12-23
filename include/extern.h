@@ -1110,6 +1110,7 @@ E void FDECL(explode_full_no_magr, (int,int,int,int,int,int,int,int, boolean, st
 E void FDECL(explode_mon, (struct monst *, int,int,int,int,int,int,int, long));
 E void FDECL(explode_full_nocenter, (int,int,int,int,int,int,int,int, boolean, struct permonst *, long));
 E void FDECL(explode_full_threats, (int,int,int,int,int,int,int,int, boolean, struct permonst *, long));
+E void FDECL(explode_around_squares, (const coord *,int,int,int,int,int,int,int,int,boolean));
 E void FDECL(splash, (int,int,int,int,int,int,int,int, long));
 E long FDECL(scatter, (int, int, int, unsigned int, struct obj *, long *, struct monst *));
 E void FDECL(splatter_burning_oil, (int, int));
@@ -1464,6 +1465,7 @@ E void FDECL(snuff_light_source, (int, int));
 E boolean FDECL(obj_sheds_light, (struct obj *));
 E boolean FDECL(obj_eternal_light, (struct obj *));
 E boolean FDECL(obj_is_burning, (struct obj *));
+E void FDECL(for_each_open_flame_light_source, (void (*)(struct obj *,int,int)));
 E boolean FDECL(litsaber, (struct obj *));
 E void FDECL(obj_split_light_source, (struct obj *, struct obj *));
 E void FDECL(obj_merge_light_sources, (struct obj *,struct obj *));
@@ -1486,7 +1488,9 @@ E void FDECL(set_off_shooting_trap, (struct trap *));
 E void FDECL(boulder_presses_plates, (struct obj *, int, int));
 E void FDECL(save_linked_traps, (int, int));
 E void FDECL(linked_trap_timeout, (genericptr_t, long));
-E void NDECL(run_elapsed_linked_traps);
+E void FDECL(run_elapsed_linked_traps, (long));
+E boolean FDECL(can_release_gas, (struct trap *));
+E void FDECL(release_trap_gas, (struct trap *));
 E void FDECL(rest_linked_traps, (int, boolean, long));
 E void NDECL(relink_linked_traps);
 
@@ -2908,6 +2912,13 @@ E NhRegion* FDECL(create_gas_cloud, (XCHAR_P, XCHAR_P, int, int, boolean));
 E NhRegion* FDECL(create_fog_cloud, (XCHAR_P, XCHAR_P, int, int, boolean));
 E int FDECL(mithardir_dust_inhale, (struct monst *, int, int *));
 E NhRegion* FDECL(create_dust_cloud, (XCHAR_P, XCHAR_P, int, int));
+E NhRegion* FDECL(create_explosive_cloud, (int, int, int, int, boolean));
+E boolean FDECL(ignite_explosive_clouds, (int, int));
+E void NDECL(run_elapsed_clouds_and_traps);
+E boolean FDECL(gas_can_enter, (int, int));
+E boolean FDECL(explosive_cloud_from, (int, int));
+E void FDECL(ignite_clouds_with_adtyp, (int, int, int));
+E void NDECL(explode_lit_gas_around_hero);
 
 /* ### research.c ### */
 E int NDECL(doupgradeability);

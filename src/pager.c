@@ -1709,7 +1709,7 @@ do_look_letter(sym, from_screen, quick, force_defsyms, cc, out_str, firstmatch)
 	    }
 	}
 
-#define is_cmap_trap(i) ((i) >= S_arrow_trap && (i) <= S_pressure_plate)
+#define is_cmap_trap(i) ((i) >= S_arrow_trap && (i) <= S_gas_trap)
 #define is_cmap_drawbridge(i) ((i) >= S_vodbridge && (i) <= S_hcdbridge)
 
 	/* Now check for graphics symbols */
@@ -1720,6 +1720,7 @@ do_look_letter(sym, from_screen, quick, force_defsyms, cc, out_str, firstmatch)
 		int article = (i == S_drkroom || i == S_litroom) ? 2 :		/* 2=>"the" */
 			      !(strcmp(x_str, "air") == 0 ||	/* 1=>"an"  */
 				strcmp(x_str, "shallow water") == 0 || /* 0=>(none)*/
+				strcmp(x_str, "volatile gas") == 0 ||
 				strcmp(x_str, "water") == 0);
 
 		if (!found) {

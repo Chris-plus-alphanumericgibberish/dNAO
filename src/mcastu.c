@@ -4873,6 +4873,7 @@ int tary;
 				pline("A bolt of lightning strikes down at %s from above!",
 					youdef ? "you" : mon_nam(mdef));
 			}
+			ignite_clouds_with_adtyp(x(mdef), y(mdef), AD_ELEC);
 			if (youdef)
 				reflects = ureflects("It bounces off your %s%s.", "");
 			else
@@ -4957,6 +4958,7 @@ int tary;
 				pline("A pillar of fire strikes all around %s!",
 					youdef ? "you" : mon_nam(mdef));
 			}
+			ignite_clouds_with_adtyp(x(mdef), y(mdef), AD_FIRE);
 
 			/* check resistance and override damage */
 			if (Fire_res(mdef)) {

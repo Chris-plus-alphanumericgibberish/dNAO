@@ -393,6 +393,9 @@ register int x, y, typ;
 			otmp->quan = 5 + rnd(10);
 			set_trap_ammo(ttmp, otmp);
 			break;
+	    case GAS_TRAP:
+		ttmp->fuse = rn1(3, 4);
+		break;
 	    case RUST_TRAP:
 		if (!rn2(4)) {
 		    del_engr_at(x, y);
@@ -1212,6 +1215,17 @@ encounter_trap(struct trap *trap, unsigned trflags)
 #ifdef STEED
 		(void) steedintrap(trap, (struct obj *)0);
 #endif
+		nomul(0, NULL);
+		break;
+
+	    case GAS_TRAP:
+		seetrap(trap);
+		if (can_release_gas(trap)) {
+			pline("Gas hisses out of the %s!", surface(u.ux, u.uy));
+			release_trap_gas(trap);
+		}
+		else
+			pline("A gas vent clicks, but nothing happens.");
 		nomul(0, NULL);
 		break;
 
@@ -2514,6 +2528,16 @@ mon_encounter_trap(struct monst *mtmp, boolean forcebungle, int *outcome)
 			}
 			break;
 
+		case GAS_TRAP:
+			if (can_release_gas(trap)) {
+				if (see_it) {
+					seetrap(trap);
+					pline("Gas hisses out of the %s!", surface(mtmp->mx, mtmp->my));
+				}
+				release_trap_gas(trap);
+			}
+			break;
+
 		case RUST_TRAP:
 		    {
 			struct obj *target;
@@ -2658,6 +2682,7 @@ glovecheck:		    target = which_armor(mtmp, W_ARMG);
 			else if (see_it)  /* evidently `mtmp' is invisible */
 			    You("see a %s erupt from the %s!",
 				tower_of_flame, surface(mtmp->mx,mtmp->my));
+			ignite_clouds_with_adtyp(mtmp->mx, mtmp->my, AD_FIRE);
 
 			if (resists_fire(mtmp)) {
 			    if (in_sight) {
@@ -3689,6 +3714,10 @@ struct obj *box;	/* null for floor trap */
 	pline("A %s %s from %s!", tower_of_flame,
 	      box ? "bursts" : "erupts",
 	      the(box ? xname(box) : surface(u.ux,u.uy)));
+	if (box && !carried(box))
+		ignite_clouds_with_adtyp(box->ox, box->oy, AD_FIRE);
+	else
+		ignite_clouds_with_adtyp(u.ux, u.uy, AD_FIRE);
 	if (Fire_resistance) {
 	    shieldeff(u.ux, u.uy);
 	    num = rn2(2);
@@ -5919,6 +5948,7 @@ register struct trap *ttmp;
 	/* some of these are arbitrary -dlc */
 	if (ttmp && ((ttmp->ttyp == SQKY_BOARD) ||
 		     (ttmp->ttyp == PRESSURE_PLATE) ||
+		     (ttmp->ttyp == GAS_TRAP) ||
 		     (ttmp->ttyp == BEAR_TRAP) ||
 		     (ttmp->ttyp == FLESH_HOOK) ||
 		     (ttmp->ttyp == LANDMINE) ||

@@ -321,6 +321,24 @@ explode_full_threats(int x, int y, int adtyp, int olet, int dam, int color, int 
 	free_explode_region(area);
 }
 
+/* Explodes every location within 1 of any of the n squares, as a single explosion centered on x,y.
+ * dest: 1 = silent, 2 = remote, 4 = no sound */
+void
+explode_around_squares(const coord *squares, int n, int x, int y, int adtyp, int olet, int dam, int color, int dest, boolean yours)
+{
+	ExplodeRegion *area = create_explode_region();
+	int i, dx, dy;
+
+	for (i = 0; i < n; i++)
+		for (dx = -1; dx <= 1; dx++)
+			for (dy = -1; dy <= 1; dy++)
+				if (isok(squares[i].x + dx, squares[i].y + dy))
+					add_location_to_explode_region(squares[i].x + dx, squares[i].y + dy, area);
+
+	do_explode(x, y, area, adtyp, olet, dam, color, dest, yours, (struct permonst *) 0, 0L, (struct monst *) 0);
+	free_explode_region(area);
+}
+
 void
 splash(int x, int y, int dx, int dy, int adtyp, int olet, int dam, int color, long special_flags)
 {
@@ -401,6 +419,8 @@ do_explode(int x, int y, ExplodeRegion *area, int adtyp, int olet, int dam, int 
 		case AD_FIRE:
 			if(olet == FORGE_EXPLODE)
 				str = "exploding forge";
+			else if(olet == GAS_EXPLODE)
+				str = "gas explosion";
 			else if(olet == BURNING_OIL)
 				str = "burning oil";
 			else if(olet == SCROLL_CLASS)
@@ -1004,7 +1024,7 @@ do_explode(int x, int y, ExplodeRegion *area, int adtyp, int olet, int dam, int 
 	
 	if (uhurt) {
 		/* [ALI] Give message if it's a weapon (grenade) exploding */
-		if ((yours || adtyp == AD_PHYS || olet == WEAPON_CLASS) &&
+		if ((yours || adtyp == AD_PHYS || olet == WEAPON_CLASS || olet == GAS_EXPLODE) &&
 			/* gas spores */
 				flags.verbose && olet != SCROLL_CLASS)
 			You("are caught in the %s!", str);

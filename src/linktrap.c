@@ -15,6 +15,7 @@ STATIC_DCL void FDECL(set_off_linked_trap, (struct linked_trap *, long));
 STATIC_DCL boolean FDECL(can_shoot, (struct trap *));
 STATIC_DCL boolean FDECL(load_shot, (struct trap *, struct volley_shot *, struct trap *));
 STATIC_DCL void FDECL(fire_shooting_traps, (struct linked_trap *));
+STATIC_DCL void FDECL(release_linked_gas, (struct linked_trap *));
 STATIC_DCL void FDECL(save_links, (int, struct trap_link *));
 STATIC_DCL void FDECL(rest_links, (int, struct linked_trap *, boolean));
 STATIC_DCL void FDECL(relink_traps, (struct trap_link *, int));
@@ -268,9 +269,9 @@ linked_trap_timeout(genericptr_t arg, long timeout)
 	free_if_spent(set);
 }
 
-/* Sets off the current level's linked traps whose timers have run out, in the order that they were due. */
+/* Sets off the current level's linked traps that were due by the given turn, in the order that they were due. */
 void
-run_elapsed_linked_traps(void)
+run_elapsed_linked_traps(long until)
 {
 	struct linked_trap *set, *next;
 	long timeout;
@@ -279,7 +280,7 @@ run_elapsed_linked_traps(void)
 	do {
 		next = (struct linked_trap *)0;
 		for (set = linked_traps; set; set = set->nlink)
-			if (set->timed && set->timed->timeout <= monstermoves
+			if (set->timed && set->timed->timeout <= until
 				&& (!next || set->timed->timeout < next->timed->timeout))
 				next = set;
 		if (next) {
@@ -301,6 +302,9 @@ set_off_linked_trap(struct linked_trap *set, long when)
 		switch (set->type) {
 		case LINK_VOLLEY:
 			fire_shooting_traps(set);
+			break;
+		case LINK_GAS:
+			release_linked_gas(set);
 			break;
 		default:
 			impossible("linked trap of unknown type %d", set->type);
@@ -412,6 +416,56 @@ fire_shooting_traps(struct linked_trap *set)
 
 	free((genericptr_t)shots);
 	free((genericptr_t)shooters);
+}
+
+boolean
+can_release_gas(struct trap *trap)
+{
+	int x = trap->tx + trap->shotdx, y = trap->ty + trap->shotdy;
+
+	return trap->ttyp == GAS_TRAP && gas_can_enter(x, y) && !explosive_cloud_from(x, y);
+}
+
+void
+release_trap_gas(struct trap *trap)
+{
+	int dice = 4 + min(depth(&u.uz) / 15, 2);
+
+	if (can_release_gas(trap))
+		(void) create_explosive_cloud(trap->tx + trap->shotdx, trap->ty + trap->shotdy, dice, trap->fuse, trap->madeby_u);
+}
+
+/* Releases the gas from all of the set's gas traps. */
+STATIC_OVL void
+release_linked_gas(struct linked_trap *set)
+{
+	struct trap_link *link;
+	int nvents = 0;
+	boolean visible = FALSE, nearby = FALSE;
+
+	for (link = set->effectors; link; link = link->next_in_set) {
+		struct trap *trap = link->trap;
+
+		if (couldsee(trap->tx, trap->ty))
+			nearby = TRUE;
+		if (!can_release_gas(trap))
+			continue;
+		nvents++;
+		if (cansee(trap->tx, trap->ty)) {
+			seetrap(trap);
+			visible = TRUE;
+		}
+	}
+
+	if (visible) {
+		stop_occupation();
+		pline("Gas hisses out of %s!", nvents == 1 ? "a hidden vent" : "hidden vents");
+	}
+	else if (nearby)
+		You_hear(nvents ? "a hissing sound." : "a loud click!");
+
+	for (link = set->effectors; link; link = link->next_in_set)
+		release_trap_gas(link->trap);
 }
 
 /* Sets off an arrow or dart trap in its fire direction, along with any linked traps that it triggers. */
