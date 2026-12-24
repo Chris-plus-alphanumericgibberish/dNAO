@@ -8,10 +8,15 @@
 STATIC_DCL void NDECL(test_readobjnam);
 STATIC_DCL void NDECL(test_levelgen);
 STATIC_DCL struct trap *FDECL(place_test_wall_trap, (int, int, int));
+STATIC_DCL int FDECL(pick_test_option, (const char *, const char *const *, int));
 STATIC_DCL void NDECL(linked_trap_testmenu);
 STATIC_DCL void NDECL(test_linked_volleys);
 STATIC_DCL void NDECL(test_explosive_cloud);
 STATIC_DCL void NDECL(test_linked_gas);
+STATIC_DCL boolean FDECL(free_test_square, (int, int));
+STATIC_DCL int FDECL(pick_test_weapon, (const char *));
+STATIC_DCL const struct trap_timing *FDECL(pick_test_timing, (const char *));
+STATIC_DCL void FDECL(arm_test_weapon_trap, (struct trap *, int));
 STATIC_DCL void NDECL(test_linked_weapons);
 
 #define TEST_READOBJNAM 1
@@ -91,17 +96,10 @@ wiz_testmenu()
 	return 0;
 }
 
-STATIC_OVL void
-linked_trap_testmenu(void)
+/* Returns the index of the option that the player picks, or -1 if they cancel. */
+STATIC_OVL int
+pick_test_option(const char *prompt, const char *const *names, int nnames)
 {
-	static const struct {
-		const char *name;
-		void (*place)(void);
-	} tests[] = {
-		{ "Arrow and dart traps", test_linked_volleys },
-		{ "Gas traps", test_linked_gas },
-		{ "Weapon traps", test_linked_weapons },
-	};
 	winid tmpwin;
 	menu_item *selected;
 	anything any;
@@ -109,22 +107,33 @@ linked_trap_testmenu(void)
 
 	tmpwin = create_nhwindow(NHW_MENU);
 	start_menu(tmpwin);
-	for (i = 0; i < SIZE(tests); i++) {
+	for (i = 0; i < nnames; i++) {
 		any.a_void = 0;		/* zero out all bits */
 		any.a_int = i + 1;	/* must be non-zero */
 		add_menu(tmpwin, NO_GLYPH, &any,
-			'a' + i, 0, ATR_NONE, tests[i].name,
+			'a' + i, 0, ATR_NONE, names[i],
 			MENU_UNSELECTED);
 	}
-	end_menu(tmpwin, "Place which linked traps around you?");
+	end_menu(tmpwin, prompt);
 
 	n = select_menu(tmpwin, PICK_ONE, &selected);
 	destroy_nhwindow(tmpwin);
-	if (n > 0) {
-		i = selected[0].item.a_int - 1;
-		free(selected);
-		tests[i].place();
-	}
+	if (n <= 0)
+		return -1;
+	i = selected[0].item.a_int - 1;
+	free(selected);
+	return i;
+}
+
+STATIC_OVL void
+linked_trap_testmenu(void)
+{
+	static const char *const names[] = { "Arrow and dart traps", "Gas traps", "Weapon traps" };
+	static void (*const place[])(void) = { test_linked_volleys, test_linked_gas, test_linked_weapons };
+	int i = pick_test_option("Place which linked traps around you?", names, SIZE(names));
+
+	if (i >= 0)
+		place[i]();
 }
 
 void
@@ -352,41 +361,129 @@ test_linked_gas(void)
 	pline("Placed %d pressure plates and %d gas traps.", nplates, nvents);
 }
 
-/* Puts a pressure plate on either side of you, each linked to a weapon trap just beyond it that strikes the plate's square. */
+/* together, these have every expert trait that traps can use */
+static const struct {
+	int otyp;	/* 0 keeps the trap's random weapon and form */
+	unsigned long form;
+} test_weapons[] = {
+	{ 0, 0L },
+	{ MACE, ETRAIT_HEW },
+	{ MORNING_STAR, ETRAIT_STUNNING_STRIKE },
+	{ GREAT_MACE, ETRAIT_KNOCK_BACK },
+	{ BATTLE_AXE, ETRAIT_FELL },
+	{ SCYTHE, ETRAIT_FELL },
+	{ SPEAR, ETRAIT_FOCUS_FIRE },
+	{ LONG_SWORD, ETRAIT_FOCUS_FIRE },
+};
+static const char *const test_weapon_names[SIZE(test_weapons)] = {
+	"random weapon and form",
+	"mace: hew, penetrate armor, anti-undead",
+	"morning star: stunning strike, bleed, penetrate armor, anti-undead",
+	"great mace: knock back, penetrate armor, anti-undead",
+	"battle-axe: fell",
+	"scythe: fell, bleed",
+	"spear: focus fire, puncture, stop thrust",
+	"long sword: focus fire, graze, stop thrust",
+};
+
+/* Returns an index into test_weapons[], or -1 for no trap. */
+STATIC_OVL int
+pick_test_weapon(const char *where)
+{
+	char prompt[BUFSZ];
+
+	Sprintf(prompt, "%s trap: which weapon? (Escape for no trap)", where);
+	return pick_test_option(prompt, test_weapon_names, SIZE(test_weapon_names));
+}
+
+/* Returns null for no trap. */
+STATIC_OVL const struct trap_timing *
+pick_test_timing(const char *where)
+{
+	static const struct trap_timing timings[] = {
+		{ 0, 0, 0 },
+		{ 0, 2, 0 },
+		{ 0, 2, 1 },
+		{ 1, 0, 0 },
+		{ 2, 2, 1 },
+	};
+	static const char *const names[SIZE(timings)] = {
+		"at once",
+		"three times at once",
+		"at once, then on each of the next two turns",
+		"after 1 turn",
+		"after 2 turns, then on each of the next two turns",
+	};
+	char prompt[BUFSZ];
+	int i;
+
+	Sprintf(prompt, "%s trap: when does it strike? (Escape for no trap)", where);
+	i = pick_test_option(prompt, names, SIZE(names));
+	return i < 0 ? (const struct trap_timing *)0 : &timings[i];
+}
+
+/* choice is an index into test_weapons[] */
+STATIC_OVL void
+arm_test_weapon_trap(struct trap *trap, int choice)
+{
+	struct obj *weapon;
+
+	if (!test_weapons[choice].otyp)
+		return;
+	weapon = mksobj(test_weapons[choice].otyp, NO_MKOBJ_FLAGS);
+	weapon->quan = 1L;
+	weapon->owt = weight(weapon);
+	set_trap_ammo(trap, weapon);
+	weapon->o_e_trait = test_weapons[choice].form;
+}
+
+STATIC_OVL boolean
+free_test_square(int x, int y)
+{
+	return isok(x, y) && SPACE_POS(levl[x][y].typ) && !IS_FURNITURE(levl[x][y].typ) && !t_at(x, y);
+}
+
+/* Puts a pressure plate on either side of you, each linked to a weapon trap just beyond it that strikes the plate's square,
+ * and an unlinked weapon trap to the north. */
 STATIC_OVL void
 test_linked_weapons(void)
 {
-	static const struct trap_timing slow = { 2, 2, 1 };
-	static const struct trap_timing burst = { 0, 2, 0 };
+	const struct trap_timing *timing;
 	struct linked_trap *set;
 	struct trap *trap;
-	int dx, x, nplaced = 0;
+	const char *where;
+	int dx, x, choice, nplaced = 0;
 
 	for (dx = -1; dx <= 1; dx += 2) {
 		x = u.ux + dx;
-		if (!isok(x + dx, u.uy) || !SPACE_POS(levl[x][u.uy].typ) || IS_FURNITURE(levl[x][u.uy].typ)
-			|| t_at(x, u.uy) || t_at(x + dx, u.uy))
+		where = dx < 0 ? "West" : "East";
+		if (!free_test_square(x, u.uy) || !isok(x + dx, u.uy) || t_at(x + dx, u.uy)) {
+			pline("There's no room for the %s trap.", dx < 0 ? "west" : "east");
 			continue;
-		set = make_linked_trap(LINK_WEAPON, dx < 0 ? &slow : &burst);
+		}
+		if ((choice = pick_test_weapon(where)) < 0 || !(timing = pick_test_timing(where)))
+			continue;
+		set = make_linked_trap(LINK_WEAPON, timing);
 		trap = maketrap(x + dx, u.uy, WEAPON_TRAP);
 		trap->pure_effector = 1;
 		trap->shotdx = -dx;
 		add_effector(set, trap);
-		pline("%s: %s, form: %s.", dx < 0 ? "West" : "East", an(xname(trap->ammo)),
-			trap->ammo->o_e_trait == ETRAIT_HEW ? "hew"
-			: trap->ammo->o_e_trait == ETRAIT_FELL ? "fell"
-			: trap->ammo->o_e_trait == ETRAIT_FOCUS_FIRE ? "focus fire"
-			: trap->ammo->o_e_trait == ETRAIT_STUNNING_STRIKE ? "stunning strike"
-			: "none");
+		arm_test_weapon_trap(trap, choice);
 
 		trap = maketrap(x, u.uy, PRESSURE_PLATE);
 		seetrap(trap);
 		add_trigger(set, trap);
 		nplaced++;
 	}
-	pline("Placed %d pressure plates, each with a weapon trap.", nplaced);
-	pline("West: strikes after %d turns, then %d more times, %d turn apart. East: strikes %d times at once.",
-		slow.initial_delay, slow.repeats, slow.repeat_delay, burst.repeats + 1);
+	if (!free_test_square(u.ux, u.uy - 1))
+		pline("There's no room for the north trap.");
+	else if ((choice = pick_test_weapon("North (attacks its own square)")) >= 0) {
+		trap = maketrap(u.ux, u.uy - 1, WEAPON_TRAP);
+		seetrap(trap);
+		arm_test_weapon_trap(trap, choice);
+		nplaced++;
+	}
+	pline("Placed %d weapon traps.", nplaced);
 }
 
 /* Surrounds you with pressure plates linked to shooting traps in the walls to either side. Plates on each

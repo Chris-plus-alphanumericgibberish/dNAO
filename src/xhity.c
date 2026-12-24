@@ -26,6 +26,9 @@ STATIC_DCL void FDECL(unarmed_base_dice, (struct weapon_dice *, boolean, struct 
 STATIC_DCL void FDECL(anti_undead_strike_msg, (struct monst *));
 STATIC_DCL int FDECL(xexplodey, (struct monst *, struct monst *, struct attack *, int));
 STATIC_DCL int FDECL(hmoncore, (struct monst *, struct monst *, struct attack *, struct attack *, struct obj **, void *, int, int, int, boolean, int, boolean, int, unsigned long));
+STATIC_DCL boolean FDECL(latest_move_dir, (struct monst *, coord *));
+STATIC_DCL boolean FDECL(moved_toward_trap, (struct monst *, struct trap *));
+STATIC_DCL void FDECL(trap_knockback_dir, (struct monst *, struct trap *, int *, int *));
 STATIC_DCL void FDECL(add_silvered_art_sear_adjectives, (char *, struct obj*));
 STATIC_DCL int FDECL(shadow_strike, (struct monst *));
 STATIC_DCL int FDECL(xpassivehity, (struct monst *, struct monst *, struct attack *, struct attack *, struct obj **, int, int, struct permonst *, boolean, boolean *));
@@ -6070,14 +6073,7 @@ xmeleehity(struct monst *magr, struct monst *mdef, struct attack *attk, struct o
 			domissmsg = FALSE;
 		}
 		else {
-			struct weapon_dice wdice;
-			/* grab the weapon dice from dmgval_core */
-			dmgval_core(&wdice, bigmonst(pd), weapon, weapon->otyp, magr);
-			/* add to the bonsdmg counter */
-			graze_dmg = wdice.oc_damn + wdice.bon_damn + wdice.flat + weapon->spe;
-			if(graze_dmg < 1)
-				graze_dmg = 1;
-			
+			graze_dmg = graze_damage(weapon, mdef, magr);
 			if(youagr){
 				if (flags.verbose)
 					You("graze %s.", mon_nam(mdef));
@@ -16284,6 +16280,70 @@ hmon_general_modifiers(struct monst *magr, struct monst *mdef, struct attack *at
 	return result;
 }
 
+/* Returns the damage of a graze: the weapon's minimum, but at least 1. magr is null if nobody is using the weapon. */
+int
+graze_damage(struct obj *weapon, struct monst *mdef, struct monst *magr)
+{
+	struct weapon_dice wdice;
+
+	dmgval_core(&wdice, bigmonst(mdef == &youmonst ? youracedata : mdef->data), weapon, weapon->otyp, magr);
+	return max(wdice.oc_damn + wdice.bon_damn + wdice.flat + weapon->spe, 1);
+}
+
+/* Sets dir to the direction that mon moved in on its latest turn. Returns FALSE if it didn't move. */
+STATIC_OVL boolean
+latest_move_dir(struct monst *mon, coord *dir)
+{
+	if (mon == &youmonst || mon == u.usteed) {
+		/* u.umoved stays set while the hero is helpless */
+		if (!u.umoved || u.lastmoved + 1 < monstermoves || distmin(u.ux0, u.uy0, u.ux, u.uy) > 1)
+			return FALSE;
+		dir->x = u.ux - u.ux0;
+		dir->y = u.uy - u.uy0;
+	}
+	else
+		*dir = mon->mprev_dir;
+	return dir->x || dir->y;
+}
+
+/* If mdef is on the trap's square, any movement on its latest turn counts. */
+STATIC_OVL boolean
+moved_toward_trap(struct monst *mdef, struct trap *trap)
+{
+	int dx = sgn(trap->tx - x(mdef)), dy = sgn(trap->ty - y(mdef));
+	coord dir;
+
+	return latest_move_dir(mdef, &dir) && ((!dx && !dy) || (dir.x == dx && dir.y == dy));
+}
+
+/* Sets dx,dy to the direction that the trap knocks mdef in: away from the trap. If mdef is on the trap's square,
+ * it is knocked back the way it came, or else away from what it last attacked, or else at random. */
+STATIC_OVL void
+trap_knockback_dir(struct monst *mdef, struct trap *trap, int *dx, int *dy)
+{
+	coord dir;
+
+	*dx = sgn(x(mdef) - trap->tx);
+	*dy = sgn(y(mdef) - trap->ty);
+	if (*dx || *dy)
+		return;
+
+	if (!latest_move_dir(mdef, &dir)) {
+		if (mdef != &youmonst && mdef != u.usteed)
+			dir = mdef->mprev_attk;
+		else if (u.uattked)
+			dir = u.prev_dir;
+		else
+			dir.x = dir.y = 0;
+	}
+	*dx = -sgn(dir.x);
+	*dy = -sgn(dir.y);
+	while (!*dx && !*dy) {
+		*dx = rn2(3) - 1;
+		*dy = rn2(3) - 1;
+	}
+}
+
 // magr;			/* attacker */
 // mdef;			/* defender */
 // attk;			/* attack structure to use */
@@ -16964,11 +17024,11 @@ hmoncore(struct monst *magr, struct monst *mdef, struct attack *attk, struct att
 #endif
 	// Knockback expert weapon trait
 	if(!recursed && weapon && valid_weapon_attack && weapon->o_e_trait == ETRAIT_KNOCK_BACK &&
-		 magr && CHECK_ETRAIT(weapon, magr, ETRAIT_KNOCK_BACK)
+		 CHECK_ATTACK_ETRAIT(weapon, magr, wtrap, ETRAIT_KNOCK_BACK)
 	){
 		if((youagr && ZFOCUS(weapon)) 
-		? ROLL_ETRAIT(weapon, magr, !rn2(3), !rn2(10))
-		: ROLL_ETRAIT(weapon, magr, !rn2(5), !rn2(20))
+		? ROLL_ATTACK_ETRAIT(weapon, magr, wtrap, !rn2(3), !rn2(10))
+		: ROLL_ATTACK_ETRAIT(weapon, magr, wtrap, !rn2(5), !rn2(20))
 		)
 			staggering_strike = TRUE;
 	}
@@ -18601,7 +18661,7 @@ hmoncore(struct monst *magr, struct monst *mdef, struct attack *attk, struct att
 				/* some traps deal increased damage */
 				if (trap->ttyp == ROLLING_BOULDER_TRAP)
 					bonsdmg += d(2, level_difficulty()/3+1) - 5;	/* can be negative at early depths */
-				if (trap->ttyp == ARROW_TRAP || trap->ttyp == WEAPON_TRAP)
+				if (trap->ttyp == ARROW_TRAP || (trap->ttyp == WEAPON_TRAP && flatbasedmg <= 0))
 					bonsdmg += d(2, level_difficulty()/4+1);
 				if (trap->ttyp == DART_TRAP)
 					bonsdmg += d(1, level_difficulty()/8+1);
@@ -18816,19 +18876,24 @@ hmoncore(struct monst *magr, struct monst *mdef, struct attack *attk, struct att
 					u.uencouraged += min((bleeddmg+6)/7, 5);
 				}
 			}
-			if(CHECK_ETRAIT(weapon, magr, ETRAIT_STOP_THRUST)
-				&& ROLL_ETRAIT(weapon, magr, TRUE, rn2(4))
-				&& magr != mdef
-				&& !((youdef || youagr) && (u.ustuck == magr || u.ustuck == mdef))
-				&& ((!youdef && mdef->mprev_dir.x == sgn(x(magr) - x(mdef)) && mdef->mprev_dir.y == sgn(y(magr) - y(mdef)))
-					|| (youdef && u.umoved && u.prev_dir.x == sgn(x(magr) - x(mdef)) && u.prev_dir.y == sgn(y(magr) - y(mdef)))
-					)
+			if(CHECK_ATTACK_ETRAIT(weapon, magr, wtrap, ETRAIT_STOP_THRUST)
+				&& ROLL_ATTACK_ETRAIT(weapon, magr, wtrap, TRUE, rn2(4))
+				&& (magr ? (magr != mdef
+					&& !((youdef || youagr) && (u.ustuck == magr || u.ustuck == mdef))
+					&& ((!youdef && mdef->mprev_dir.x == sgn(x(magr) - x(mdef)) && mdef->mprev_dir.y == sgn(y(magr) - y(mdef)))
+						|| (youdef && u.umoved && u.prev_dir.x == sgn(x(magr) - x(mdef)) && u.prev_dir.y == sgn(y(magr) - y(mdef)))
+						))
+					: moved_toward_trap(mdef, wtrap))
 			){
 				struct weapon_dice wdice;
 				if (wizard && (iflags.wizcombatdebug & WIZCOMBATDEBUG_DMG) && WIZCOMBATDEBUG_APPLIES(magr, mdef))
 					pline("Stop thrust!");
 				if(youagr)
 					You("use %s momentum to your advantage!", s_suffix(mon_nam(mdef)));
+				else if(youdef && magr)
+					pline("%s uses your momentum against you!", Monnam(magr));
+				else if(youdef)
+					Your("momentum works against you!");
 				/* grab the weapon dice from dmgval_core */
 				dmgval_core(&wdice, bigmonst(pd), weapon, weapon->otyp, magr);
 				/* add to the tratdmg counter */
@@ -19816,7 +19881,7 @@ hmoncore(struct monst *magr, struct monst *mdef, struct attack *attk, struct att
 		else if(youdef){
 			You("%s from %s powerful %s%s!",
 				makeplural(stagger(mdef, "stagger")),
-				s_suffix(mon_nam(magr)),
+				magr ? s_suffix(mon_nam(magr)) : "the",
 				((weapon && weapon->oartifact == ART_GREEN_DRAGON_CRESCENT_BLAD) ? "blow" : "strike"),
 				(snekdmg && (sneak_attack & SNEAK_JUYO) ? "s" : "")
 				);
@@ -20718,6 +20783,9 @@ hmoncore(struct monst *magr, struct monst *mdef, struct attack *attk, struct att
 			dx = sgn(x(mdef)-x(magr));
 			dy = sgn(y(mdef)-y(magr));
 		}
+		else if (wtrap && staggering_strike) {
+			trap_knockback_dir(mdef, wtrap, &dx, &dy);
+		}
 		else if (fired && weapon && is_boulder(weapon)) {
 			/* assumes that the boulder's ox/oy are accurate to where it started moving from */
 			dx = sgn(x(mdef)-weapon->ox);
@@ -20752,7 +20820,13 @@ hmoncore(struct monst *magr, struct monst *mdef, struct attack *attk, struct att
 			nomul(0, "being knocked back");
 		}
 		else {
-			mhurtle(mdef, dx, dy, evading ? 4 : 1, TRUE);
+			if (mdef == u.usteed) {
+				/* it can't move without its rider */
+				hurtle(dx, dy, evading ? 4 : 1, FALSE, FALSE);
+				nomul(0, "being knocked back");
+			}
+			else
+				mhurtle(mdef, dx, dy, evading ? 4 : 1, TRUE);
 			if(evading)
 				pline("%s %s away.", Monnam(mdef), (pd->mtyp == PM_KHAAMNUN_TANNIN) ? "jets" : "swings");
 			if (DEADMONSTER(mdef))

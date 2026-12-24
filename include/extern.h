@@ -3918,6 +3918,7 @@ E void FDECL(passive_obj2, (struct monst *, struct monst *, struct obj *, struct
 E void FDECL(breakobj, (struct obj *, XCHAR_P, XCHAR_P, BOOLEAN_P, BOOLEAN_P));
 E int FDECL(hmon_with_unowned_obj, (struct monst *, struct obj **, int));
 E int FDECL(hmon_with_trap, (struct monst *, struct obj **, struct trap *, int, int));
+E int FDECL(graze_damage, (struct obj *, struct monst *, struct monst *));
 E int FDECL(hmon_general, (struct monst *, struct monst *, struct attack *, struct attack *, struct obj **, void *, int, int, int, boolean, int, boolean, int));
 E int FDECL(hmon_general_modifiers, (struct monst *, struct monst *, struct attack *, struct attack *, struct obj **, void *, int, int, int, boolean, int, boolean, int, unsigned long));
 E void FDECL(wakeup2, (struct monst *, boolean));

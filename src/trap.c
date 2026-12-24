@@ -262,7 +262,7 @@ struct monst *victim;
 
 /* default weapons for weapon traps */
 static const int trap_weapons[] = {
-	SPEAR, AXE, BATTLE_AXE, LONG_SWORD, GLAIVE, SCYTHE, MACE, MORNING_STAR, WAR_HAMMER
+	SPEAR, AXE, BATTLE_AXE, LONG_SWORD, GLAIVE, SCYTHE, MACE, GREAT_MACE, MORNING_STAR, WAR_HAMMER
 };
 
 struct trap *
@@ -495,7 +495,7 @@ struct obj *obj;
 	trap->ammo = obj;
 	if (trap->ttyp == WEAPON_TRAP) {
 		obj->o_e_trait = 0L;
-		obj->o_e_trait = pick_etrait(trap_etraits(obj) & TRAP_FFORM_ETRAITS);
+		obj->o_e_trait = pick_etrait(trap_etraits(obj) & FFORM_ETRAITS);
 	}
 	return;
 }
@@ -2341,7 +2341,7 @@ mintrap_core(struct monst *mtmp, boolean forcebungle)
 
 	if (result >= 2)
 		return result;
-	return DEADMONSTER(mtmp) ? 2 : mtmp->mtrapped;
+	return DEADMONSTER(mtmp) ? 2 : MIGRATINGMONSTER(mtmp) ? 3 : mtmp->mtrapped;
 }
 
 /* Applies the own effects of the trap at a monster's location to it, or handles it already being trapped there.

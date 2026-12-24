@@ -475,7 +475,7 @@ trap_weapon_attack(struct trap *swinger, struct obj **weapon, int x, int y)
 {
 	struct monst *mdef = creature_at(x, y);
 	struct attack swing = { AT_WEAP, AD_PHYS, 0, 0, .bodypart = ATKBP(NONE) };
-	boolean youdef;
+	boolean youdef, hit, graze;
 	int vis, accuracy, dieroll, result;
 
 	if (!mdef)
@@ -499,7 +499,10 @@ trap_weapon_attack(struct trap *swinger, struct obj **weapon, int x, int y)
 
 	dieroll = rnd(20);
 	accuracy = tohitval((struct monst *)0, mdef, &swing, *weapon, (genericptr_t)swinger, HMON_WHACK|HMON_TRAP, 0, (int *)0);
-	if (shield_aura_deflects(mdef) || grace_dodges(mdef) || !(accuracy > dieroll || (dieroll == 1 && accuracy > -10))) {
+	hit = !shield_aura_deflects(mdef) && !grace_dodges(mdef) && (accuracy > dieroll || (dieroll == 1 && accuracy > -10));
+	graze = !hit && (trap_etraits(*weapon) & ETRAIT_GRAZE)
+		&& accuracy > (traps_are_expert() ? dieroll - 20 : dieroll + 10 - rnd(20));
+	if (!hit && !graze) {
 		if (vis & VIS_MDEF)
 			miss(xname(*weapon), mdef);
 		if (youdef || (!mdef->msleeping && mdef->mcanmove))
@@ -510,8 +513,9 @@ trap_weapon_attack(struct trap *swinger, struct obj **weapon, int x, int y)
 		return MM_MISS;
 
 	if (vis & VIS_MDEF)
-		pline("%s %s %s!", The(xname(*weapon)), vtense(xname(*weapon), "hit"), youdef ? "you" : mon_nam(mdef));
-	result = hmon_with_trap(mdef, weapon, swinger, HMON_WHACK, dieroll);
+		pline("%s %s %s!", The(xname(*weapon)), vtense(xname(*weapon), hit ? "hit" : "graze"), youdef ? "you" : mon_nam(mdef));
+	result = hmon_general((struct monst *)0, mdef, &swing, &swing, weapon, (genericptr_t)swinger, HMON_TRAP|HMON_WHACK,
+		graze ? graze_damage(*weapon, mdef, (struct monst *)0) : 0, 0, FALSE, dieroll, FALSE, -1);
 	if (!(result & MM_DEF_DIED))
 		wakeup2(mdef, FALSE);
 	if (*weapon)
