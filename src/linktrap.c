@@ -28,11 +28,14 @@ struct trap_swing {
 	struct trap *trap;	/* may be destroyed by the attack */
 	struct trap swinger;	/* a copy, to attack with */
 	struct obj *weapon;
+	int cleave_turn;	/* which side of its target to cleave first, 1 or -1 */
 };
 
+STATIC_DCL boolean FDECL(attack_can_enter, (int, int));
 STATIC_DCL boolean FDECL(faces_open_square, (struct trap *));
 STATIC_DCL struct obj *FDECL(unload_trap, (struct trap *, struct trap *));
 STATIC_DCL int FDECL(trap_weapon_attack, (struct trap *, struct obj **, int, int));
+STATIC_DCL void FDECL(trap_weapon_cleave, (struct trap_swing *, int, int));
 STATIC_DCL void FDECL(return_trap_weapon, (struct trap_swing *, int, int));
 STATIC_DCL int FDECL(swing_trap_weapon, (struct trap_swing *, int, int, boolean));
 STATIC_DCL boolean FDECL(can_strike, (struct trap *));
@@ -365,13 +368,17 @@ set_off_linked_trap(struct linked_trap *set, long when)
 }
 
 STATIC_OVL boolean
+attack_can_enter(int x, int y)
+{
+	return isok(x, y) && ZAP_POS(levl[x][y].typ) && (!closed_door(x, y) || IS_BARS(x, y));
+}
+
+STATIC_OVL boolean
 faces_open_square(struct trap *trap)
 {
-	int x = trap->tx + trap->shotdx, y = trap->ty + trap->shotdy;
-
 	if (!trap->shotdx && !trap->shotdy)
 		return TRUE;
-	return isok(x, y) && ZAP_POS(levl[x][y].typ) && (!closed_door(x, y) || IS_BARS(x, y));
+	return attack_can_enter(trap->tx + trap->shotdx, trap->ty + trap->shotdy);
 }
 
 STATIC_OVL boolean
@@ -523,6 +530,37 @@ trap_weapon_attack(struct trap *swinger, struct obj **weapon, int x, int y)
 	return result;
 }
 
+/* May attack a creature on one of the two squares beside x,y that are also next to the trap. */
+STATIC_OVL void
+trap_weapon_cleave(struct trap_swing *swing, int x, int y)
+{
+	struct trap *swinger = &swing->swinger;
+	int dx = sgn(x - swinger->tx), dy = sgn(y - swinger->ty);
+	int turn = swing->cleave_turn;
+	int i, nx, ny;
+	struct monst *mdef;
+
+	if (!swing->weapon || (!dx && !dy))
+		return;
+	if (!(trap_etraits(swing->weapon) & ETRAIT_CLEAVE) || swing->weapon->o_e_trait == ETRAIT_HEW)
+		return;
+	if (!traps_are_expert() && !rn2(4))
+		return;
+
+	for (i = 0; i < 2; i++, turn = -turn) {
+		/* 45 degrees around the trap */
+		nx = swinger->tx + sgn(dx - turn * dy);
+		ny = swinger->ty + sgn(dy + turn * dx);
+		if (!attack_can_enter(nx, ny))
+			continue;
+		mdef = creature_at(nx, ny);
+		if (mdef) {
+			(void) trap_weapon_attack(swinger, &swing->weapon, nx, ny);
+			return;
+		}
+	}
+}
+
 /* Puts a weapon back into its trap, or drops it at x,y if the trap was destroyed. */
 STATIC_OVL void
 return_trap_weapon(struct trap_swing *swing, int x, int y)
@@ -549,12 +587,14 @@ return_trap_weapon(struct trap_swing *swing, int x, int y)
 	}
 }
 
-/* Attacks x,y with a weapon that is out of its trap, then puts it back. announce controls only the message
- * that it swings out, not whether it hits. Returns MM_* flags. */
+/* Attacks x,y with a weapon that is out of its trap, which may also cleave, then puts it back. announce controls only
+ * the message that it swings out, not whether it hits. Returns MM_* flags for the attack on x,y. */
 STATIC_OVL int
 swing_trap_weapon(struct trap_swing *swing, int x, int y, boolean announce)
 {
 	boolean at_you = (x == u.ux && y == u.uy);
+	struct monst *mdef = creature_at(x, y);
+	boolean empty = !mdef;
 	int result;
 
 	if (announce && (cansee(swing->swinger.tx, swing->swinger.ty) || cansee(x, y) || at_you)) {
@@ -564,6 +604,8 @@ swing_trap_weapon(struct trap_swing *swing, int x, int y, boolean announce)
 			at_you ? " at you" : "");
 	}
 	result = trap_weapon_attack(&swing->swinger, &swing->weapon, x, y);
+	if (empty || (result & MM_DEF_DIED))
+		trap_weapon_cleave(swing, x, y);
 	return_trap_weapon(swing, x, y);
 	return result;
 }
@@ -578,6 +620,7 @@ spring_weapon_trap(struct trap *trap, int x, int y)
 		seetrap(trap);
 	swing.trap = trap;
 	swing.weapon = unload_trap(trap, &swing.swinger);
+	swing.cleave_turn = (monstermoves & 1) ? 1 : -1;
 	return swing_trap_weapon(&swing, x, y, TRUE);
 }
 
@@ -597,6 +640,8 @@ swing_linked_weapons(struct linked_trap *set)
 	boolean noticed = FALSE, nearby = FALSE;
 	/* repeats on the same turn aren't announced */
 	boolean announce = !set->repeat || set->timing.repeat_delay;
+	/* the turn of the first swing, plus the number of repeats, so that each repeat switches sides */
+	long cleave_order = monstermoves - (long)set->repeat * set->timing.repeat_delay + set->repeat;
 
 	for (link = set->effectors; link; link = link->next_in_set)
 		neffectors++;
@@ -619,6 +664,7 @@ swing_linked_weapons(struct linked_trap *set)
 			noticed = TRUE;
 		swings[nswings].trap = trap;
 		swings[nswings].weapon = unload_trap(trap, &swings[nswings].swinger);
+		swings[nswings].cleave_turn = (cleave_order & 1) ? 1 : -1;
 		nswings++;
 	}
 
