@@ -1383,6 +1383,21 @@ validdescendant(rolenum)
 		));
 }
 
+/* rolepm and racepm are PM_* values, or NON_PM if not yet chosen. */
+boolean
+starting_pet_allowed(int rolepm, int racepm, boolean pauper)
+{
+	if (rolepm == PM_ANACHRONONAUT || rolepm == PM_UNDEAD_HUNTER)
+		return FALSE;
+	/* pauper drow healers rescue a jailed knight instead */
+	if (pauper && rolepm == PM_HEALER
+	    && (racepm == PM_DROW || racepm == PM_DRIDER
+		|| racepm == PM_DARK_FEY_RI || racepm == PM_DOKKIMAR)
+	)
+		return FALSE;
+	return TRUE;
+}
+
 
 int
 randrace(int rolenum)
@@ -1990,9 +2005,12 @@ plnamesuffix()
 #define BG_PAUPER	0x2
 #define BG_NUDIST	0x4
 #define BG_BLIND	0x8
+#define BG_PETLESS	0x10
 
 /* flags.descendant as last chosen, kept while the background is re-chosen */
 STATIC_VAR int plsel_last_desc;
+/* preferred_pet when not petless */
+STATIC_VAR char plsel_pettype;
 
 STATIC_DCL int *plsel_facet_ptr(int);
 STATIC_DCL void plsel_clear_facet(int);
@@ -2143,7 +2161,8 @@ plsel_background(void)
 	return ((DESC > 0) ? BG_DESCEND : 0)
 		| (u.uroleplay.pauper ? BG_PAUPER : 0)
 		| (u.uroleplay.nudist ? BG_NUDIST : 0)
-		| (u.uroleplay.blind ? BG_BLIND : 0);
+		| (u.uroleplay.blind ? BG_BLIND : 0)
+		| ((preferred_pet == 'n') ? BG_PETLESS : 0);
 }
 
 /* Set a facet to value; for the background, value is a mask of BG_* bits. */
@@ -2158,6 +2177,7 @@ plsel_set_value(int facet, int value)
 	u.uroleplay.pauper = (value & BG_PAUPER) ? TRUE : FALSE;
 	u.uroleplay.nudist = (value & BG_NUDIST) ? TRUE : FALSE;
 	u.uroleplay.blind = (value & BG_BLIND) ? TRUE : FALSE;
+	preferred_pet = (value & BG_PETLESS) ? 'n' : plsel_pettype;
 }
 
 /* If the facets chosen so far that come before facet in the order role, race,
@@ -2215,6 +2235,7 @@ plsel_startmenu(void)
 		{ BG_BLIND, "blind" },
 		{ BG_NUDIST, "nudist" },
 		{ BG_PAUPER, "pauper" },
+		{ BG_PETLESS, "petless" },
 		{ BG_DESCEND, "descendant" },
 	};
 	char qbuf[BUFSZ], bgbuf[BUFSZ];
@@ -2386,6 +2407,7 @@ plsel_choose_background(void)
 		{ BG_BLIND, 'b', "blind: start blind; regaining sight breaks the conduct" },
 		{ BG_NUDIST, 'n', "nudist: start without armor; wearing any breaks the conduct" },
 		{ BG_PAUPER, 'p', "pauper: start with no items (implies nudist)" },
+		{ BG_PETLESS, 't', "petless: start without a pet" },
 		{ BG_DESCEND, 'd', "descendant: start with an heirloom artifact, but low stats and dangerous foes" },
 	};
 	/* menu identifier for Done; must differ from every BG_* bit */
@@ -2394,6 +2416,8 @@ plsel_choose_background(void)
 	anything any;
 	winid win;
 	int i, choice, bg = plsel_background();
+	int rolepm = (ROLE >= 0) ? roles[ROLE].malenum : NON_PM;
+	int racepm = (RACE >= 0) ? races[RACE].malenum : NON_PM;
 	boolean can_inherit = FALSE;
 
 	/* default to the descendant choice made the last time through */
@@ -2417,6 +2441,15 @@ plsel_choose_background(void)
 				any.a_void = 0;
 				add_menu(win, NO_GLYPH, &any, 0, 0, ATR_NONE,
 					"    role prevents inheritance", MENU_UNSELECTED);
+				continue;
+			}
+			if (bgopts[i].bit == BG_PETLESS
+			    && !starting_pet_allowed(rolepm, racepm, (bg & BG_PAUPER) != 0)
+			) {
+				Sprintf(buf, "    %s prevents a starting pet",
+					starting_pet_allowed(rolepm, racepm, FALSE) ? "pauper" : "role");
+				any.a_void = 0;
+				add_menu(win, NO_GLYPH, &any, 0, 0, ATR_NONE, buf, MENU_UNSELECTED);
 				continue;
 			}
 			Sprintf(buf, "[%c] %s", (bg & bgopts[i].bit) ? 'X' : ' ', bgopts[i].desc);
@@ -2475,9 +2508,10 @@ plsel_choose(int facet, boolean random_mode)
 
 /* Let the player choose the character's role, race, gender, alignment, and
  * background, setting flags.initrole, initrace, initgend, initalign, and
- * descendant, and u.uroleplay's pauper, nudist, and blind.  Values already set
- * (by options or the name suffix) are kept if valid; the background counts as
- * set if descendant is.  Returns FALSE if the player chose to quit. */
+ * descendant, u.uroleplay's pauper, nudist, and blind, and preferred_pet.
+ * Values already set (by options or the name suffix) are kept if valid; the
+ * background counts as set if descendant is.  Returns FALSE if the player chose
+ * to quit. */
 boolean
 genl_player_setup(void)
 {
@@ -2490,6 +2524,7 @@ genl_player_setup(void)
 	/*Hackish solution to mysterious crashes*/
 	youmonst.data = &mons[PM_HUMAN];
 	plsel_last_desc = ROLE_NONE;
+	plsel_pettype = (preferred_pet == 'n') ? '\0' : preferred_pet;
 
 	/* skip the final confirmation if everything was specified in advance;
 	 * facets forced by plsel_fill_forced() below still count as picked */
@@ -2583,6 +2618,7 @@ genl_player_setup(void)
 #undef BG_PAUPER
 #undef BG_NUDIST
 #undef BG_BLIND
+#undef BG_PETLESS
 #undef NUM_RS
 #undef RS_menu_arg
 

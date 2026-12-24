@@ -1917,6 +1917,7 @@ u_init()
 	u.uroleplay = tmpuroleplay; /* restore options set via rcfile */
 	u.uroleplay.blind_start = u.uroleplay.blind;
 	u.uroleplay.nudist_start = u.uroleplay.nudist;
+	u.uroleplay.petless = (preferred_pet == 'n');
 	in_u_init = TRUE;
 
 	u.uavoid_passives = 0;		// by default, allow passive-triggering attacks

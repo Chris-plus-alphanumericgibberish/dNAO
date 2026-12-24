@@ -251,8 +251,8 @@ makedog()
 	int   pettype;
 	static int petname_used = 0;
 
-	if (preferred_pet == 'n' || Role_if(PM_ANACHRONONAUT) || Role_if(PM_UNDEAD_HUNTER) || u.silverknight_mire) return((struct monst *) 0);
-	if (u.uroleplay.pauper && Role_if(PM_HEALER) && RACE_IF_DROW) return((struct monst *) 0);
+	if (u.uroleplay.petless || u.silverknight_mire) return((struct monst *) 0);
+	if (!starting_pet_allowed(urole.malenum, urace.malenum, u.uroleplay.pauper)) return((struct monst *) 0);
 
 	pettype = pet_type();
 	if (pettype == PM_LITTLE_DOG)

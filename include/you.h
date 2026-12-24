@@ -109,7 +109,7 @@ struct u_roleplay {
 	boolean	nudist_start;	/* nudist was set when the game started */
 	boolean	deaf;		/* reserved: permanently deaf (not yet supported) */
 	boolean	pauper;		/* no starting inventory */
-	boolean	reserved1;
+	boolean	petless;	/* chose to start without a pet */
 	boolean	reserved2;
 	boolean	reserved3;
 	boolean	reserved4;
