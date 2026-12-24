@@ -488,8 +488,8 @@ trap_weapon_attack(struct trap *swinger, struct obj **weapon, int x, int y)
 
 	if (!mdef)
 		return MM_MISS;
-	if (mdef == &youmonst && u.usteed && !rn2(2))
-		mdef = u.usteed;
+	if (mdef == &youmonst && (u.usteed || u.urider) && !rn2(2))
+		mdef = u.usteed ? u.usteed : u.urider;
 	youdef = (mdef == &youmonst);
 	if (youdef && Invulnerable) {
 		You("are unharmed!");

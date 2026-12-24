@@ -474,14 +474,14 @@ step_projectile_flight(struct projectile_flight * pf)
 	if ((!pf->firstmove || pf->initrange == 0) &&
 		(pf->mdef = creature_at(bhitpos.x, bhitpos.y)))
 	{
-		/* dart/arrow traps hit your steed some of the time */
+		/* dart/arrow traps hit your steed or rider some of the time */
 		if (trap
 			&& (pf->mdef == &youmonst)
-			&& (u.usteed)
+			&& (u.usteed || u.urider)
 			&& (trap->ttyp == DART_TRAP || trap->ttyp == ARROW_TRAP)
 			&& !rn2(2)
 			) {
-			pf->mdef = u.usteed;
+			pf->mdef = u.usteed ? u.usteed : u.urider;
 		}
 
 		pf->result = projectile_attack(pf);

@@ -16298,7 +16298,7 @@ graze_damage(struct obj *weapon, struct monst *mdef, struct monst *magr)
 STATIC_OVL boolean
 latest_move_dir(struct monst *mon, coord *dir)
 {
-	if (mon == &youmonst || mon == u.usteed) {
+	if (mon == &youmonst || mon == u.usteed || mon == u.urider) {
 		/* u.umoved stays set while the hero is helpless */
 		if (!u.umoved || u.lastmoved + 1 < monstermoves || distmin(u.ux0, u.uy0, u.ux, u.uy) > 1)
 			return FALSE;
@@ -16333,7 +16333,7 @@ trap_knockback_dir(struct monst *mdef, struct trap *trap, int *dx, int *dy)
 		return;
 
 	if (!latest_move_dir(mdef, &dir)) {
-		if (mdef != &youmonst && mdef != u.usteed)
+		if (mdef != &youmonst && mdef != u.usteed && mdef != u.urider)
 			dir = mdef->mprev_attk;
 		else if (u.uattked)
 			dir = u.prev_dir;
@@ -20833,8 +20833,8 @@ hmoncore(struct monst *magr, struct monst *mdef, struct attack *attk, struct att
 			nomul(0, "being knocked back");
 		}
 		else {
-			if (mdef == u.usteed) {
-				/* it can't move without its rider */
+			if (mdef == u.usteed || mdef == u.urider) {
+				/* it can't move without the hero */
 				hurtle(dx, dy, evading ? 4 : 1, FALSE, FALSE);
 				nomul(0, "being knocked back");
 			}
