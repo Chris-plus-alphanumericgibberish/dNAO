@@ -1451,7 +1451,7 @@ smithing_object(struct obj *obj)
 					tmpwin = create_nhwindow(NHW_MENU);
 					start_menu(tmpwin);
 					for(int i = 0; i < count_energy; i++){
-						any.a_int = i;
+						any.a_int = i+1;
 						add_menu(tmpwin, NO_GLYPH, &any , ch++, 0, ATR_NONE,
 							 energy_str[i], MENU_UNSELECTED);
 					}
@@ -1461,7 +1461,7 @@ smithing_object(struct obj *obj)
 					if(n <= 0){
 						break;
 					}
-					count_energy = selected[0].item.a_int;
+					count_energy = selected[0].item.a_int-1;
 					free(selected);
 				}
 				else {
