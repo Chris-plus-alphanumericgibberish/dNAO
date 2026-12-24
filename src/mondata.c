@@ -210,6 +210,13 @@ mon_enough_legs_to_stand(struct monst *mon)
 boolean
 could_trip(struct monst *magr, struct monst *mdef)
 {
+	return could_trip_at_size(wielder_size(magr), mdef);
+}
+
+/* True if an attacker of the given size (MZ_*) could theoretically trip mdef with a tripping attack. */
+boolean
+could_trip_at_size(int size, struct monst *mdef)
+{
 	// mdef must be trippable at all
 	if (mdef->mprone || !is_trippable(mdef) || !could_stand_in_square(mdef))
 		return FALSE;
@@ -219,8 +226,8 @@ could_trip(struct monst *magr, struct monst *mdef)
 			&& (is_arachnid(mdef->data) || is_insectoid(mdef->data)
 			    || mdef->data->mlet == S_LIZARD))
 		return FALSE;
-	// mdef must not tower too far above magr in size
-	if (wielder_size(mdef) - wielder_size(magr) > 2)
+	// mdef must not tower too far above the attacker in size
+	if (wielder_size(mdef) - size > 2)
 		return FALSE;
 	return TRUE;
 }

@@ -375,6 +375,9 @@ static const struct {
 	{ SCYTHE, ETRAIT_FELL },
 	{ SPEAR, ETRAIT_FOCUS_FIRE },
 	{ LONG_SWORD, ETRAIT_FOCUS_FIRE },
+	{ SCIMITAR, 0L },
+	{ BARDICHE, ETRAIT_HEW },
+	{ BULLWHIP, 0L },
 };
 static const char *const test_weapon_names[SIZE(test_weapons)] = {
 	"random weapon and form",
@@ -386,6 +389,9 @@ static const char *const test_weapon_names[SIZE(test_weapons)] = {
 	"scythe: fell, bleed, cleave",
 	"spear: focus fire, puncture, stop thrust",
 	"long sword: focus fire, graze, stop thrust",
+	"scimitar: striking, long slash",
+	"bardiche: hew, long slash",
+	"bullwhip: whip tricks",
 };
 
 /* Returns an index into test_weapons[], or -1 for no trap. */

@@ -5405,8 +5405,12 @@ int *shield_margin;
 			break;
 		case ARROW_TRAP:
 		case DART_TRAP:
+			bons_acc += level_difficulty()/4 + 4;
+			break;
 		case WEAPON_TRAP:
 			bons_acc += level_difficulty()/4 + 4;
+			if (weapon && (trap_etraits(weapon) & ETRAIT_STRIKING))
+				bons_acc += traps_are_expert() ? 5 : 2;
 			break;
 		case ROLLING_BOULDER_TRAP:
 			bons_acc += level_difficulty()/2;
@@ -17054,11 +17058,11 @@ hmoncore(struct monst *magr, struct monst *mdef, struct attack *attk, struct att
 	}
 	// Whip-tricks expert weapon trait
 	if(!recursed && weapon && valid_weapon_attack && 
-		 magr && CHECK_ETRAIT(weapon, magr, ETRAIT_WHIP_TRICKS)
+		 CHECK_ATTACK_ETRAIT(weapon, magr, wtrap, ETRAIT_WHIP_TRICKS)
 	){
 		if((youagr && ZFOCUS(weapon)) 
-		? ROLL_ETRAIT(weapon, magr, rn2(4), !rn2(3))
-		: ROLL_ETRAIT(weapon, magr, rn2(2), !rn2(5))
+		? ROLL_ATTACK_ETRAIT(weapon, magr, wtrap, rn2(4), !rn2(3))
+		: ROLL_ATTACK_ETRAIT(weapon, magr, wtrap, rn2(2), !rn2(5))
 		)
 			whip_tricks = TRUE;
 	}
@@ -20740,8 +20744,17 @@ hmoncore(struct monst *magr, struct monst *mdef, struct attack *attk, struct att
 			 * if any; NULL is fine. */
 			struct obj *defwep = (mdef == &youmonst) ? uwep
 					: (rn2(3) ? MON_WEP(mdef) : MON_SWEP(mdef));
-			mon_whip_tricks(magr, mdef, defwep);
+			if(magr)
+				mon_whip_tricks(magr, mdef, defwep);
+			else
+				trap_whip_tricks(wtrap, weapon, mdef, defwep);
 		}
+		/* falling can set off a trap */
+		if(DEADMONSTER(mdef))
+			return MM_DEF_DIED;
+		if(MIGRATINGMONSTER(mdef))
+			return MM_AGR_STOP;
+		pd = youdef ? youracedata : mdef->data;
 	}
 	/* apply confuse monster (player only) */
 	if (youagr && u.umconf && !mdef->mconf) {

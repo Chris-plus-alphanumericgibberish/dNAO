@@ -3,6 +3,7 @@
 /* NetHack may be freely redistributed.  See license for details. */
 
 #include "hack.h"
+#include "xhity.h"
 #include "artifact.h"
 
 /* KMH -- Differences between the three weapon slots.
@@ -1001,6 +1002,15 @@ register struct obj *obj;
 int
 whip_disarm(struct monst *magr, struct monst *mdef, struct obj *otmp, int where_to)
 {
+	return whip_disarm_to(magr, mdef, otmp, where_to, x(magr), y(magr));
+}
+
+/* Strips otmp from mdef, who is wielding it, unless something like a weld prevents it. where_to is a WHIPDISARM_
+ * constant for where it goes; ATTACKERFEET is x,y, unless magr is the hero. magr can be null, except for
+ * ATTACKERINV. Returns the outcome, which may differ from where_to. */
+int
+whip_disarm_to(struct monst *magr, struct monst *mdef, struct obj *otmp, int where_to, int x, int y)
+{
 	int result;
 
 	if (mdef == &youmonst ? welded(otmp)
@@ -1041,8 +1051,9 @@ whip_disarm(struct monst *magr, struct monst *mdef, struct obj *otmp, int where_
 			if (magr == &youmonst) {
 				dropy(otmp);
 			} else {
-				place_object(otmp, magr->mx, magr->my);
+				place_object(otmp, x, y);
 				stackobj(otmp);
+				newsym(x, y);
 			}
 			break;
 		case WHIPDISARM_DEFENDERFEET:
@@ -1086,7 +1097,15 @@ whip_disarm(struct monst *magr, struct monst *mdef, struct obj *otmp, int where_
 int
 trip_attempt(struct monst *magr, struct monst *mdef, int proficient)
 {
-	int size_diff = wielder_size(mdef) - wielder_size(magr);
+	return trip_attempt_at_size(wielder_size(magr), mdef, proficient, TRUE);
+}
+
+/* Attempts to knock mdef prone on behalf of an attacker of the given size (MZ_*), using proficient.
+ * trigger_traps is whether falling can set off a trap at mdef's location. Returns a TRIP_ constant. */
+int
+trip_attempt_at_size(int size, struct monst *mdef, int proficient, boolean trigger_traps)
+{
+	int size_diff = wielder_size(mdef) - size;
 
 	if (size_diff > 0) {
 		proficient -= size_diff;
@@ -1096,9 +1115,9 @@ trip_attempt(struct monst *magr, struct monst *mdef, int proficient)
 	}
 
 	if (mdef == &youmonst)
-		make_prone(TRUE);
+		make_prone(trigger_traps);
 	else
-		make_mon_prone(mdef, TRUE);
+		make_mon_prone(mdef, trigger_traps);
 	return TRIP_SUCCESS;
 }
 

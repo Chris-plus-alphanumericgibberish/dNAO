@@ -483,7 +483,8 @@ trap_weapon_attack(struct trap *swinger, struct obj **weapon, int x, int y)
 	struct monst *mdef = creature_at(x, y);
 	struct attack swing = { AT_WEAP, AD_PHYS, 0, 0, .bodypart = ATKBP(NONE) };
 	boolean youdef, hit, graze;
-	int vis, accuracy, dieroll, result;
+	int vis, accuracy, dieroll, longdie, result;
+	unsigned long longslash = 0L;
 
 	if (!mdef)
 		return MM_MISS;
@@ -509,6 +510,13 @@ trap_weapon_attack(struct trap *swinger, struct obj **weapon, int x, int y)
 	hit = !shield_aura_deflects(mdef) && !grace_dodges(mdef) && (accuracy > dieroll || (dieroll == 1 && accuracy > -10));
 	graze = !hit && (trap_etraits(*weapon) & ETRAIT_GRAZE)
 		&& accuracy > (traps_are_expert() ? dieroll - 20 : dieroll + 10 - rnd(20));
+	if (hit && (trap_etraits(*weapon) & ETRAIT_LONG_SLASH)) {
+		longdie = dieroll;
+		while (longslash < 4 && accuracy > (traps_are_expert() ? longdie + 20 : longdie + 40 - rnd(20))) {
+			longdie += 20;
+			longslash++;
+		}
+	}
 	if (!hit && !graze) {
 		if (vis & VIS_MDEF)
 			miss(xname(*weapon), mdef);
@@ -521,13 +529,83 @@ trap_weapon_attack(struct trap *swinger, struct obj **weapon, int x, int y)
 
 	if (vis & VIS_MDEF)
 		pline("%s %s %s!", The(xname(*weapon)), vtense(xname(*weapon), hit ? "hit" : "graze"), youdef ? "you" : mon_nam(mdef));
-	result = hmon_general((struct monst *)0, mdef, &swing, &swing, weapon, (genericptr_t)swinger, HMON_TRAP|HMON_WHACK,
-		graze ? graze_damage(*weapon, mdef, (struct monst *)0) : 0, 0, FALSE, dieroll, FALSE, -1);
+	result = hmon_general_modifiers((struct monst *)0, mdef, &swing, &swing, weapon, (genericptr_t)swinger, HMON_TRAP|HMON_WHACK,
+		graze ? graze_damage(*weapon, mdef, (struct monst *)0) : 0, 0, FALSE, dieroll, FALSE, -1, longslash);
 	if (!(result & MM_DEF_DIED))
 		wakeup2(mdef, FALSE);
 	if (*weapon)
 		passive_obj2((struct monst *)0, mdef, *weapon, (struct attack *)0, (struct attack *)0);
 	return result;
+}
+
+/* A weapon trap's whip tries to trip or disarm mdef. defwep is a weapon that mdef is wielding, or null. */
+void
+trap_whip_tricks(struct trap *trap, struct obj *whip, struct monst *mdef, struct obj *defwep)
+{
+	boolean youdef = (mdef == &youmonst);
+	boolean vis = youdef || canseemon(mdef);
+	boolean own_square = (trap->tx == x(mdef) && trap->ty == y(mdef));
+	int size = whip->objsize + (traps_are_expert() ? 2 : 0);
+	boolean trip = could_trip_at_size(size, mdef);
+	boolean disarm = defwep && !rn2(5);
+	const char *whose = youdef ? "your" : s_suffix(mon_nam(mdef));
+	const char *hand;
+	char the_weapon[BUFSZ], target[BUFSZ];
+	int where_to;
+
+	if (trip && disarm)
+		trip = rn2(2);
+
+	if (trip) {
+		if (vis)
+			pline("%s wraps around %s %s!", The(xname(whip)), whose, mbodypart(mdef, LEG));
+		if (trip_attempt_at_size(size, mdef, (traps_are_expert() ? P_EXPERT : P_SKILLED) - P_UNSKILLED, !own_square) == TRIP_FAIL
+			&& vis)
+			pline("But %s slips free!", the(xname(whip)));
+		return;
+	}
+	if (!disarm)
+		return;
+
+	Strcpy(the_weapon, the(xname(defwep)));
+	hand = mbodypart(mdef, HAND);
+	if (bimanual_mon(defwep, mdef))
+		hand = makeplural(hand);
+	Sprintf(target, "%s %s", whose, hand);
+	if (defwep->otyp == BALL) {
+		if (vis)
+			pline("%s fails to wrap around %s.", The(xname(whip)), the_weapon);
+		return;
+	}
+	if (vis)
+		pline("%s wraps around %s in %s!", The(xname(whip)), the_weapon, target);
+	if (!rn2(4)) {
+		if (vis)
+			pline("But %s slips free!", the(xname(whip)));
+		return;
+	}
+
+	where_to = (!own_square && attack_can_enter(trap->tx, trap->ty) && rn2(2)) ? WHIPDISARM_ATTACKERFEET : WHIPDISARM_DEFENDERFEET;
+	where_to = whip_disarm_to((struct monst *)0, mdef, defwep, where_to, trap->tx, trap->ty);
+	if (!vis)
+		return;
+	switch (where_to) {
+	case WHIPDISARM_WELD:
+		pline("But %s is welded to %s!", the_weapon, target);
+		break;
+	case WHIPDISARM_GLAMDRING:
+		pline("But Glamdring resists being ripped out of %s!", target);
+		break;
+	case WHIPDISARM_DIRGE:
+		pline("But Dirge holds onto your hands!");
+		break;
+	case WHIPDISARM_ATTACKERFEET:
+		pline("%s is yanked out of %s!", upstart(the_weapon), target);
+		break;
+	case WHIPDISARM_DEFENDERFEET:
+		pline("%s is yanked to the %s!", upstart(the_weapon), surface(x(mdef), y(mdef)));
+		break;
+	}
 }
 
 /* May attack a creature on one of the two squares beside x,y that are also next to the trap. */
