@@ -15,7 +15,7 @@
  *
  * Light sources are "things" that have a physical position and range.
  * They have a type, which gives us information about them.  Currently
- * they are only attached to objects and monsters.  Note well:  the
+ * they are only attached to objects, monsters and traps.  Note well:  the
  * polymorphed-player handling assumes that both youmonst.m_id and
  * youmonst.mx will always remain 0.
  *
@@ -60,6 +60,7 @@ extern int circle_start[];
 #define owner_ls(lstype, owner) (\
 	(lstype) == LS_OBJECT  ? &(((struct obj *)(owner))->light) : \
 	(lstype) == LS_MONSTER ? &(((struct monst *)(owner))->light) : \
+	(lstype) == LS_TRAP ? &(((struct trap *)(owner))->light) : \
 	(struct ls_t **)0)
 
 /* adds an existing light source to the processing chain */
@@ -110,7 +111,7 @@ new_light_source(lstype, owner, range)
     struct ls_t *ls;
 	boolean duplicate = FALSE;
 
-    if (range > MAX_RADIUS || range < 0) {
+    if (range > MAX_RADIUS || (range < 0 && !(range == LS_OWN_SQUARE && lstype == LS_TRAP))) {
 	impossible("new_light_source:  illegal range %d", range);
 	return;
     }
@@ -121,7 +122,7 @@ new_light_source(lstype, owner, range)
 
 	if (duplicate) {
 		impossible("duplicate lightsource attempting to be created on %s",
-			lstype == LS_OBJECT ? xname(owner) : m_monnam(owner));
+			lstype == LS_OBJECT ? xname(owner) : lstype == LS_TRAP ? "a trap" : m_monnam(owner));
 	}
 	else {
 		ls = (struct ls_t *)alloc(sizeof(struct ls_t));
@@ -138,6 +139,10 @@ new_light_source(lstype, owner, range)
 		break;
 	case LS_MONSTER:
 		get_mon_location((struct monst *) ls->owner, &ls->x, &ls->y, 0);
+		break;
+	case LS_TRAP:
+		ls->x = ((struct trap *) ls->owner)->tx;
+		ls->y = ((struct trap *) ls->owner)->ty;
 		break;
 	}
 	/* add to owner */
@@ -195,6 +200,10 @@ do_light_sources(cs_rows)
 	} else if (ls->lstype == LS_MONSTER) {
 	    if (get_mon_location((struct monst *) ls->owner, &ls->x, &ls->y, 0))
 		ls->flags |= LSF_SHOW;
+	} else if (ls->lstype == LS_TRAP) {
+		ls->x = ((struct trap *) ls->owner)->tx;
+		ls->y = ((struct trap *) ls->owner)->ty;
+		ls->flags |= LSF_SHOW;
 	}
 
 	/* occluded lightsources should not be shown */
@@ -232,7 +241,10 @@ do_light_sources(cs_rows)
 		}
     }
 
-	if ((ls->flags & LSF_SHOW) && ls->range > 0) {
+	if ((ls->flags & LSF_SHOW) && ls->range == LS_OWN_SQUARE) {
+		cs_rows[ls->y][ls->x] |= TEMP_LITMASK;
+	}
+	else if ((ls->flags & LSF_SHOW) && ls->range > 0) {
 		if((ls->lstype == LS_OBJECT && Is_darklight_source(((struct obj *)(ls->owner)))) ||
 			(ls->lstype == LS_MONSTER && Is_darklight_monster(((struct monst *)(ls->owner))->data))
 		){
@@ -771,6 +783,7 @@ wiz_light_sources()
 	    Sprintf(buf, "  %2d,%2d   %2d   0x%04x  %s  %s",
 		ls->x, ls->y, ls->range, ls->flags,
 		(ls->lstype == LS_OBJECT ? "obj" :
+		 ls->lstype == LS_TRAP ? "trap" :
 		 ls->lstype == LS_MONSTER ?
 		    (mon_is_local((struct monst *)ls->owner) ? "mon" :
 		     ((struct monst *)ls->owner == &youmonst) ? "you" :

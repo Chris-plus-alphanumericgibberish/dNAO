@@ -3247,6 +3247,7 @@ static unsigned long timer_id = 1;
 	(tmtype) == TIMER_OBJECT  ? &(((struct obj *)(owner))->timed) : \
 	(tmtype) == TIMER_MONSTER ? &(((struct monst *)(owner))->timed) : \
 	(tmtype) == TIMER_LINKED_TRAP ? &(((struct linked_trap *)(owner))->timed) : \
+	(tmtype) == TIMER_TRAP ? &(((struct trap *)(owner))->timed) : \
 	(struct timer **)0)
 
 /* If defined, then include names when printing out the timer queue */
@@ -3294,6 +3295,7 @@ static const ttable timeout_funcs[NUM_TIME_FUNCS] = {
 	TTAB(revert_six_element,	(timeout_proc)0,	"revert_six_element"),
 	TTAB(revert_bleeding_void,	(timeout_proc)0,	"revert_bleeding_void"),
 	TTAB(linked_trap_timeout,	(timeout_proc)0,	"linked_trap_timeout"),
+	TTAB(light_beam_check,	(timeout_proc)0,	"light_beam_check"),
 };
 #undef TTAB
 
@@ -3309,7 +3311,8 @@ short kind;
 	//case TIMER_GLOBAL: return "global";
 	case TIMER_OBJECT: return "object";
 	case TIMER_MONSTER: return "monster";
-	case TIMER_LINKED_TRAP: return "trap";
+	case TIMER_LINKED_TRAP: return "linked";
+	case TIMER_TRAP: return "trap";
     }
     return "unknown";
 }

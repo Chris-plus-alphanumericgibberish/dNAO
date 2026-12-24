@@ -997,6 +997,10 @@ register struct trap *trap;
 		bwrite(fd, (genericptr_t) trap, sizeof(struct trap));
 		if (trap->ammo)
 			saveobjchn(fd, trap->ammo, mode);
+		if (trap->timed)
+			save_timers(trap->timed, fd, mode);
+		if (trap->light)
+			save_lightsource(trap->light, fd, mode);
 	    if (release_data(mode))
 		dealloc_trap(trap);
 	    trap = trap2;

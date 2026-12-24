@@ -278,6 +278,8 @@ register int x, y, typ;
 	    if (ttmp->ttyp == MAGIC_PORTAL) return (struct trap *)0;
 	    oldplace = TRUE;
 	    unlink_trap(ttmp);
+	    stop_all_timers(ttmp->timed);
+	    del_light_source(ttmp->light);
 	    if (u.utrap && (x == u.ux) && (y == u.uy) &&
 	      ((u.utraptype == TT_BEARTRAP && typ != BEAR_TRAP) ||
 	      (u.utraptype == TT_WEB && typ != WEB) ||
@@ -406,6 +408,11 @@ register int x, y, typ;
 			break;
 	    case GAS_TRAP:
 		ttmp->fuse = rn1(3, 4);
+		break;
+	    case LIGHT_BEAM:
+		ttmp->blocked = FALSE;
+		new_light_source(LS_TRAP, (genericptr_t)ttmp, LS_OWN_SQUARE);
+		(void) start_timer(1L, TIMER_TRAP, LIGHT_BEAM_CHECK, (genericptr_t)ttmp);
 		break;
 	    case RUST_TRAP:
 		if (!rn2(4)) {
@@ -945,6 +952,9 @@ encounter_trap(struct trap *trap, unsigned trflags)
 	boolean webmsgok = (!(trflags & NOWEBMSG));
 	boolean forcebungle = (trflags & FORCEBUNGLE);
 
+	if (ttype == LIGHT_BEAM && passes_light_beam(&youmonst, trap))
+		return TRAP_NOT_SET_OFF;
+
 	if(
 		uwep && is_lightsaber(uwep) && litsaber(uwep) && 
 			((activeFightingForm(FFORM_SHIEN) && rnd(3) < FightingFormSkillLevel(FFORM_SHIEN)) || 
@@ -1084,7 +1094,15 @@ encounter_trap(struct trap *trap, unsigned trflags)
 			}
 			seetrap(trap);
 			pline("A pressure plate clicks beneath you%s",
-				plate_click_suffix(trap->tx, trap->ty));
+				trigger_message_suffix(trap->tx, trap->ty));
+			nomul(0, NULL);
+		break;
+
+		case LIGHT_BEAM:
+			if (!Blind) {
+				seetrap(trap);
+				You("block a beam of light%s", trigger_message_suffix(trap->tx, trap->ty));
+			}
 			nomul(0, NULL);
 		break;
 
@@ -2140,7 +2158,7 @@ int style;
 			    break;
 			}
 			if (used_up || dist == -1) break;
-			boulder_presses_plates(singleobj, bhitpos.x, bhitpos.y);
+			boulder_sets_off_trap(singleobj, bhitpos.x, bhitpos.y);
 		    }
 		    if (flooreffects(singleobj, bhitpos.x, bhitpos.y, "fall")) {
 			used_up = TRUE;
@@ -2407,6 +2425,9 @@ mon_encounter_trap(struct monst *mtmp, boolean forcebungle, int *outcome)
 				   In_sokoban(&u.uz) && !trap->madeby_u) || tt == STATUE_TRAP);
 	    const char *fallverb;
 
+	    if (tt == LIGHT_BEAM && passes_light_beam(mtmp, trap))
+		return 0;
+
 	    /* true when called from dotrap, inescapable is not an option */
 	    /* steed trap evasion is handled by the PC */
 	    if (mtmp == u.usteed) inescapable = TRUE;
@@ -2505,7 +2526,14 @@ mon_encounter_trap(struct monst *mtmp, boolean forcebungle, int *outcome)
 			}
 			if (in_sight) {
 				pline("A pressure plate clicks beneath %s%s", mon_nam(mtmp),
-					plate_click_suffix(trap->tx, trap->ty));
+					trigger_message_suffix(trap->tx, trap->ty));
+				seetrap(trap);
+			}
+			break;
+
+		case LIGHT_BEAM:
+			if (in_sight && see_it) {
+				pline("%s blocks a beam of light%s", Monnam(mtmp), trigger_message_suffix(trap->tx, trap->ty));
 				seetrap(trap);
 			}
 			break;
@@ -5978,6 +6006,8 @@ register struct trap *trap;
 		ttmp->ntrap = trap->ntrap;
 	}
 	unlink_trap(trap);
+	stop_all_timers(trap->timed);
+	del_light_source(trap->light);
 	while (trap->ammo) {
 		struct obj* otmp = trap->ammo;
 		extract_nobj(otmp, &trap->ammo);
@@ -5996,6 +6026,7 @@ register struct trap *ttmp;
 	/* some of these are arbitrary -dlc */
 	if (ttmp && ((ttmp->ttyp == SQKY_BOARD) ||
 		     (ttmp->ttyp == PRESSURE_PLATE) ||
+		     (ttmp->ttyp == LIGHT_BEAM) ||
 		     (ttmp->ttyp == GAS_TRAP) ||
 		     (ttmp->ttyp == BEAR_TRAP) ||
 		     (ttmp->ttyp == FLESH_HOOK) ||

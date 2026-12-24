@@ -7,13 +7,15 @@
 #ifndef TRAP_H
 #define TRAP_H
 struct trap_link;
+struct ls_t;
+struct timer;
 
 struct trap {
 	struct trap *ntrap;
 	xchar tx,ty;
 	d_level dst;	/* destination for portals */
 	coord launch;
-	Bitfield(ttyp,5);
+	Bitfield(ttyp,6);
 	Bitfield(tseen,1);
 	Bitfield(once,1);
 	Bitfield(madeby_u,1); /* So monsters may take offence when you trap
@@ -25,6 +27,7 @@ struct trap {
 				 set a trap for it and then untrap it. */
 	Bitfield(special,1);
 	Bitfield(pure_effector,1);	/* not set off by being stepped on */
+	Bitfield(blocked,1);	/* light beam whose square was filled at its last check */
 	
 	union { /* extra data for specific traps */
 		/* rolling boulder */
@@ -38,6 +41,8 @@ struct trap {
 	struct obj* ammo;	/* stored ammo */
 	schar shotdx, shotdy;	/* direction it fires or releases gas in; 0,0 is its own square */
 	struct trap_link *links;
+	struct ls_t *light;
+	struct timer *timed;
 };
 
 /* one trap's membership in one linked trap */
@@ -70,6 +75,7 @@ struct linked_trap {
 	struct trap_link *effectors;
 	struct trap_timing timing;
 	int repeat;		/* repeats so far of the current activation */
+	long last_fired;	/* turn that its effectors last went off */
 	struct timer *timed;	/* running if it is waiting to go off */
 	int primed;		/* number of traps that may be about to set this off */
 	Bitfield(firing,1);
@@ -155,7 +161,8 @@ extern struct trap *ftrap;
 #define PRESSURE_PLATE 27
 #define GAS_TRAP 28
 #define WEAPON_TRAP 29
-#define TRAPNUM 30
+#define LIGHT_BEAM 30
+#define TRAPNUM 31
 
 //Flags for the water damage function.
 #define WD_LETHE 0x1

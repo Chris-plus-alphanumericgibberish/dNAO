@@ -12,7 +12,7 @@ STATIC_DCL void FDECL(free_link, (struct trap_link *));
 STATIC_DCL void FDECL(free_linked_trap, (struct linked_trap *));
 STATIC_DCL void FDECL(free_if_spent, (struct linked_trap *));
 STATIC_DCL void FDECL(prime_triggered_by, (struct primed_links *, struct trap *, int));
-STATIC_DCL boolean FDECL(linked_trap_in_progress, (struct linked_trap *));
+STATIC_DCL boolean FDECL(linked_trap_busy, (struct linked_trap *));
 STATIC_DCL void FDECL(activate_linked_trap, (struct linked_trap *));
 STATIC_DCL void FDECL(set_off_linked_trap, (struct linked_trap *, long));
 STATIC_DCL boolean FDECL(can_shoot, (struct trap *));
@@ -160,13 +160,13 @@ unlink_trap(struct trap *trap)
 	}
 }
 
-/* Is the linked trap waiting to go off, going off, or still affecting the level? */
+/* Is the linked trap waiting to go off, going off, done going off this turn, or still affecting the level? */
 STATIC_OVL boolean
-linked_trap_in_progress(struct linked_trap *set)
+linked_trap_busy(struct linked_trap *set)
 {
 	struct trap_link *link;
 
-	if (set->timed || set->firing)
+	if (set->timed || set->firing || set->last_fired == monstermoves)
 		return TRUE;
 	if (set->type == LINK_GAS) {
 		for (link = set->effectors; link; link = link->next_in_set)
@@ -176,9 +176,9 @@ linked_trap_in_progress(struct linked_trap *set)
 	return FALSE;
 }
 
-/* Returns the end of a message about a pressure plate at x,y clicking, which hints at what it does. */
+/* Returns the end of a message about a trigger at x,y being set off, which hints at what it does. */
 const char *
-plate_click_suffix(int x, int y)
+trigger_message_suffix(int x, int y)
 {
 	struct trap *trap;
 	struct trap_link *link;
@@ -192,7 +192,7 @@ plate_click_suffix(int x, int y)
 			if (!link->is_trigger)
 				continue;
 			linked = TRUE;
-			if (linked_trap_in_progress(link->set))
+			if (linked_trap_busy(link->set))
 				continue;
 			if (!link->set->timing.initial_delay)
 				return "!";
@@ -282,12 +282,12 @@ resolve_linked_traps(struct primed_links *primed, int reasons)
 	primed->nsets = 0;
 }
 
-/* Sets off a linked trap, after its initial delay if it has one. Does nothing if it is already in progress. */
+/* Sets off a linked trap, after its initial delay if it has one. Does nothing if it is busy. */
 STATIC_OVL void
 activate_linked_trap(struct linked_trap *set)
 {
 	/* its own effects can set off its triggers */
-	if (linked_trap_in_progress(set))
+	if (linked_trap_busy(set))
 		return;
 
 	set->repeat = 0;
@@ -339,6 +339,7 @@ set_off_linked_trap(struct linked_trap *set, long when)
 
 	save_bhitpos = bhitpos;
 	set->firing = 1;
+	set->last_fired = when;
 	for (;;) {
 		switch (set->type) {
 		case LINK_VOLLEY:
@@ -827,14 +828,82 @@ set_off_aimed_trap(struct trap *trap)
 	resolve_linked_traps(&primed, PRIMED_BY_TRAP);
 }
 
-/* Sets off any pressure plates at x,y, where the boulder now is. */
+STATIC_OVL boolean
+blocks_light(struct monst *mon)
+{
+	/* Not exactly transparent, but also don't block light. Not the same as being a light source generally. */
+	if (mon->data->mlet == S_LIGHT || mon->data->mtyp == PM_LIGHT_ARCHON || mon->data->mtyp == PM_ANCIENT_OF_BLESSINGS)
+		return FALSE;
+	return !transparent_mon(mon);
+}
+
+/* True if mon doesn't block light or the beam is already dark. The hero's steed and rider count as part of the hero. */
+boolean
+passes_light_beam(struct monst *mon, struct trap *beam)
+{
+	if (dimness(beam->tx, beam->ty) > 0)
+		return TRUE;
+	if (mon == &youmonst && ((u.usteed && blocks_light(u.usteed)) || (u.urider && blocks_light(u.urider))))
+		return FALSE;
+	return !blocks_light(mon);
+}
+
+STATIC_OVL boolean
+fills_light_beam(struct monst *mon)
+{
+	return mon && opaque(mon->data) && blocks_light(mon);
+}
+
+/* Is the light beam's square filled by a boulder or a creature that is large enough to block line of sight? */
+STATIC_OVL boolean
+light_beam_blocked(struct trap *beam)
+{
+	if (boulder_at(beam->tx, beam->ty) || fills_light_beam(m_at(beam->tx, beam->ty)))
+		return TRUE;
+	if (u.uswallow || beam->tx != u.ux || beam->ty != u.uy)
+		return FALSE;
+	return fills_light_beam(&youmonst) || fills_light_beam(u.usteed) || fills_light_beam(u.urider);
+}
+
+/* Timer callback: sets off a light beam if darkness is putting it out or something is still blocking it, and checks
+ * again next turn. */
 void
-boulder_presses_plates(struct obj *boulder, int x, int y)
+light_beam_check(genericptr_t arg, long timeout)
+{
+	struct trap *beam = (struct trap *) arg;
+	struct primed_links primed;
+	int x = beam->tx, y = beam->ty;
+	boolean dark, was_blocked = beam->blocked;
+
+	/* must come first, since setting it off can destroy it */
+	(void) start_timer(1L, TIMER_TRAP, LIGHT_BEAM_CHECK, (genericptr_t)beam);
+
+	/* when the hero arrives on the level, vision hasn't been recalculated for it yet */
+	if (timeout < monstermoves || !(viz_array[y][x] & TEMP_LITMASK))
+		return;
+	if (beam->pure_effector)
+		return;
+
+	dark = dimness(x, y) > 0;
+	beam->blocked = light_beam_blocked(beam);
+	/* whatever has just entered the beam has already set it off */
+	if (!dark && !(beam->blocked && was_blocked))
+		return;
+
+	prime_linked_traps(&primed, beam, FALSE);
+	resolve_linked_traps(&primed, PRIMED_BY_TRAP);
+}
+
+/* Sets off a pressure plate or light beam at x,y, where the boulder now is. */
+void
+boulder_sets_off_trap(struct obj *boulder, int x, int y)
 {
 	struct trap *trap;
 
 	for (trap = ftrap; trap; trap = trap->ntrap)
-		if (trap->tx == x && trap->ty == y && trap->ttyp == PRESSURE_PLATE && !trap->pure_effector)
+		if (trap->tx == x && trap->ty == y && !trap->pure_effector
+			&& (trap->ttyp == PRESSURE_PLATE || (trap->ttyp == LIGHT_BEAM && dimness(x, y) <= 0))
+		)
 			break;
 	if (!trap)
 		return;
@@ -844,9 +913,12 @@ boulder_presses_plates(struct obj *boulder, int x, int y)
 	prime_linked_traps(&primed, trap, TRUE);
 	if (cansee(x, y)) {
 		seetrap(trap);
-		pline("A pressure plate clicks beneath %s%s", the(xname(boulder)), plate_click_suffix(x, y));
+		if (trap->ttyp == LIGHT_BEAM)
+			pline("%s blocks a beam of light%s", The(xname(boulder)), trigger_message_suffix(x, y));
+		else
+			pline("A pressure plate clicks beneath %s%s", the(xname(boulder)), trigger_message_suffix(x, y));
 	}
-	else if (distu(x, y) <= 8)
+	else if (trap->ttyp == PRESSURE_PLATE && distu(x, y) <= 8)
 		You_hear("a click.");
 	resolve_linked_traps(&primed, PRIMED_BY_TRAP|PRIMED_BY_SQUARE);
 }
@@ -888,6 +960,7 @@ save_linked_traps(int fd, int mode)
 			bwrite(fd, (genericptr_t)&set->type, sizeof(set->type));
 			bwrite(fd, (genericptr_t)&set->timing, sizeof(set->timing));
 			bwrite(fd, (genericptr_t)&set->repeat, sizeof(set->repeat));
+			bwrite(fd, (genericptr_t)&set->last_fired, sizeof(set->last_fired));
 			bwrite(fd, (genericptr_t)&set->timed, sizeof(set->timed));
 			save_timers(set->timed, fd, mode);
 			save_links(fd, set->triggers);
@@ -929,6 +1002,9 @@ rest_linked_traps(int fd, boolean ghostly, long elapsed)
 		mread(fd, (genericptr_t)&set->type, sizeof(set->type));
 		mread(fd, (genericptr_t)&set->timing, sizeof(set->timing));
 		mread(fd, (genericptr_t)&set->repeat, sizeof(set->repeat));
+		mread(fd, (genericptr_t)&set->last_fired, sizeof(set->last_fired));
+		if (ghostly)
+			set->last_fired = 0L;
 		/* only says whether there are timers to restore */
 		mread(fd, (genericptr_t)&set->timed, sizeof(set->timed));
 		if (set->timed)

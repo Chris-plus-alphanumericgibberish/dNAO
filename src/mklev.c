@@ -62,13 +62,15 @@ struct fb_endpoint {
 #define HALL_SECTION_ELBOW	2
 #define NUM_HALL_SECTIONS	3
 
-/* a hallway to be trapped, with its legs as given by hallway_legs() */
+/* a hallway to be trapped or given harmless lights, with its legs as given by
+   hallway_legs() */
 struct trapped_hallway {
 	int nlegs;
 	xchar lo[2], hi[2], fixed[2];
 	boolean horiz[2];
 	coord entry;             /* the square just inside one of its doors */
 	int pattern;
+	boolean harmless;        /* light the pattern's squares instead of trapping them */
 };
 
 STATIC_DCL void NDECL(makevtele);
@@ -129,12 +131,14 @@ STATIC_DCL void FDECL(statue_lined,(int,int,int,boolean));
 STATIC_DCL boolean FDECL(plate_in_pattern,(int,int,int));
 STATIC_DCL boolean FDECL(vent_in_pattern,(int,int,int));
 STATIC_DCL int FDECL(hallway_section,(struct trapped_hallway *,int,int));
-STATIC_DCL void FDECL(place_hallway_plates,(struct linked_trap **,struct trapped_hallway *));
+STATIC_DCL int FDECL(pick_trigger_type,(boolean));
+STATIC_DCL void FDECL(place_hallway_triggers,(struct linked_trap **,struct trapped_hallway *));
 STATIC_DCL boolean FDECL(place_wall_shooting_trap,(struct linked_trap *,int,int,int,int,int));
 STATIC_DCL void FDECL(roll_trap_timing,(struct trap_timing *));
 STATIC_DCL int FDECL(place_line_shooting_traps,(struct linked_trap *,int,int,int,int,int,int));
 STATIC_DCL void FDECL(place_elbow_shooting_trap,(struct linked_trap *,struct trapped_hallway *,int));
 STATIC_DCL void FDECL(place_hallway_shooting_traps,(struct linked_trap **,struct trapped_hallway *));
+STATIC_DCL void FDECL(light_hallway_pattern,(struct trapped_hallway *));
 STATIC_DCL void FDECL(install_hallway_traps,(struct trapped_hallway *));
 STATIC_DCL boolean FDECL(plate_pattern_fits,(int,int,int));
 STATIC_DCL int FDECL(pick_room_plate_pattern,(int,int,const int *,int));
@@ -142,7 +146,7 @@ STATIC_DCL void FDECL(scatter_trap_hints,(struct mkroom *,int));
 STATIC_DCL struct obj *FDECL(mk_uncommon_item,(int));
 STATIC_DCL boolean FDECL(central_untrapped_square,(struct mkroom *,coord *));
 STATIC_DCL void FDECL(place_traproom_treasure,(struct mkroom *,boolean));
-STATIC_DCL void FDECL(place_traproom_plates,(struct mkroom *,int,struct linked_trap **,struct linked_trap **));
+STATIC_DCL void FDECL(place_traproom_triggers,(struct mkroom *,int,struct linked_trap **,struct linked_trap **));
 STATIC_DCL void FDECL(place_gas_vent,(struct linked_trap *,int,int));
 STATIC_DCL void FDECL(set_gas_fuses,(struct linked_trap *,struct mkroom *));
 STATIC_DCL void FDECL(install_room_gas_traps,(struct mkroom *));
@@ -2059,11 +2063,20 @@ hallway_section(struct trapped_hallway *hall, int leg, int p)
 	return leg;
 }
 
-/* put pressure plates on the hallway's floor in its pattern, and add each to
-   its section's entry in sets as a trigger. */
-STATIC_OVL void
-place_hallway_plates(struct linked_trap **sets, struct trapped_hallway *hall)
+/* usually pressure plates, but sometimes light beams where they'd be visible */
+STATIC_OVL int
+pick_trigger_type(boolean lit)
 {
+	return (!lit && !rn2(20)) ? LIGHT_BEAM : PRESSURE_PLATE;
+}
+
+/* put pressure plates or light beams on the hallway's floor in its pattern,
+   and add each to its section's entry in sets as a trigger. */
+STATIC_OVL void
+place_hallway_triggers(struct linked_trap **sets, struct trapped_hallway *hall)
+{
+	int mid = (hall->lo[0] + hall->hi[0]) / 2;
+	int ttyp = pick_trigger_type(hall->horiz[0] ? levl[mid][hall->fixed[0]].lit : levl[hall->fixed[0]][mid].lit);
 	int i, p, w, x, y;
 	struct trap *trap;
 
@@ -2072,12 +2085,12 @@ place_hallway_plates(struct linked_trap **sets, struct trapped_hallway *hall)
 			for (w = -1; w <= 1; w++) {
 				x = hall->horiz[i] ? p : hall->fixed[i] + w;
 				y = hall->horiz[i] ? hall->fixed[i] + w : p;
-				/* doors can't be entered diagonally, so a plate next to one could be unavoidable */
+				/* doors can't be entered diagonally, so a trigger next to one could be unavoidable */
 				if (!isok(x, y) || levl[x][y].typ != ROOM || t_at(x, y) || bydoor(x, y))
 					continue;
 				if (!plate_in_pattern(hall->pattern, x - hall->entry.x, y - hall->entry.y))
 					continue;
-				if (!(trap = maketrap(x, y, PRESSURE_PLATE)))
+				if (!(trap = maketrap(x, y, ttyp)))
 					continue;
 				add_trigger(sets[hallway_section(hall, i, p)], trap);
 			}
@@ -2195,6 +2208,26 @@ place_hallway_shooting_traps(struct linked_trap **sets, struct trapped_hallway *
 		}
 }
 
+/* permanently light the squares of the hallway's floor that are in its pattern,
+   which looks like a hallway trapped with light beams */
+STATIC_OVL void
+light_hallway_pattern(struct trapped_hallway *hall)
+{
+	int i, p, w, x, y;
+
+	for (i = 0; i < hall->nlegs; i++)
+		for (p = hall->lo[i]; p <= hall->hi[i]; p++)
+			for (w = -1; w <= 1; w++) {
+				x = hall->horiz[i] ? p : hall->fixed[i] + w;
+				y = hall->horiz[i] ? hall->fixed[i] + w : p;
+				/* light beams are never next to doors */
+				if (!isok(x, y) || levl[x][y].typ != ROOM || bydoor(x, y))
+					continue;
+				if (plate_in_pattern(hall->pattern, x - hall->entry.x, y - hall->entry.y))
+					levl[x][y].lit = TRUE;
+			}
+}
+
 /* turn a hallway into one big linked trap, or sometimes one for each leg and
    one for the elbow.  The hallway must already have walls. */
 STATIC_OVL void
@@ -2209,7 +2242,7 @@ install_hallway_traps(struct trapped_hallway *hall)
 	for (i = 0; i < NUM_HALL_SECTIONS; i++)
 		sets[i] = (!i || split) ? make_linked_trap(LINK_VOLLEY, &timing) : sets[0];
 
-	place_hallway_plates(sets, hall);
+	place_hallway_triggers(sets, hall);
 	place_hallway_shooting_traps(sets, hall);
 
 	for (i = 0; i < (split ? NUM_HALL_SECTIONS : 1); i++)
@@ -2325,7 +2358,7 @@ central_untrapped_square(struct mkroom *croom, coord *cc)
 }
 
 /* put treasure in the middle of a trap room, and maybe some bait, which can be
-   burnt, on its pressure plates */
+   burnt, on its pressure plates or light beams */
 STATIC_OVL void
 place_traproom_treasure(struct mkroom *croom, boolean burn_bait)
 {
@@ -2362,7 +2395,9 @@ place_traproom_treasure(struct mkroom *croom, boolean burn_bait)
 
 	for (i = rn2(3); i > 0; i--)
 		for (tryct = 0; tryct < 50; tryct++)
-			if (somexy(croom, &cc) && (trap = t_at(cc.x, cc.y)) && trap->ttyp == PRESSURE_PLATE) {
+			if (somexy(croom, &cc) && (trap = t_at(cc.x, cc.y))
+				&& (trap->ttyp == PRESSURE_PLATE || trap->ttyp == LIGHT_BEAM)
+			) {
 				otmp = mkobj_at(RANDOM_CLASS, cc.x, cc.y, MKOBJ_ARTIF);
 				if (burn_bait && otmp && (otmp->oclass == WEAPON_CLASS || otmp->oclass == ARMOR_CLASS)
 					&& is_flammable(otmp) && !otmp->oerodeproof && !otmp->oartifact
@@ -2372,25 +2407,26 @@ place_traproom_treasure(struct mkroom *croom, boolean burn_bait)
 			}
 }
 
-/* put pressure plates on the room's floor in this pattern, and add each to the
-   linked traps for its row and column as a trigger.  Either can be null, and
-   they can be the same. */
+/* put pressure plates or light beams on the room's floor in this pattern, and
+   add each to the linked traps for its row and column as a trigger.  Either
+   can be null, and they can be the same. */
 STATIC_OVL void
-place_traproom_plates(struct mkroom *croom, int pattern, struct linked_trap **rows, struct linked_trap **cols)
+place_traproom_triggers(struct mkroom *croom, int pattern, struct linked_trap **rows, struct linked_trap **cols)
 {
+	int ttyp = pick_trigger_type(croom->rlit);
 	int x, y;
 	struct trap *trap;
 
 	for (x = croom->lx; x <= croom->hx; x++)
 		for (y = croom->ly; y <= croom->hy; y++) {
-			/* doors can't be entered diagonally, so a plate next to one could be unavoidable */
+			/* doors can't be entered diagonally, so a trigger next to one could be unavoidable */
 			if (levl[x][y].typ != ROOM || t_at(x, y) || bydoor(x, y))
 				continue;
 			if (!plate_in_pattern(pattern, x - croom->lx, y - croom->ly))
 				continue;
 			if (!rows[y] && !cols[x])
 				continue;
-			if (!(trap = maketrap(x, y, PRESSURE_PLATE)))
+			if (!(trap = maketrap(x, y, ttyp)))
 				continue;
 			if (rows[y])
 				add_trigger(rows[y], trap);
@@ -2434,7 +2470,7 @@ set_gas_fuses(struct linked_trap *set, struct mkroom *croom)
 		link->trap->fuse = fuse;
 }
 
-/* put gas vents in the room's floor, set off by pressure plates */
+/* put gas vents in the room's floor, set off by pressure plates or light beams */
 STATIC_OVL void
 install_room_gas_traps(struct mkroom *croom)
 {
@@ -2467,13 +2503,13 @@ install_room_gas_traps(struct mkroom *croom)
 		rows[y] = set;
 	for (x = croom->lx; x <= croom->hx; x++)
 		cols[x] = set;
-	place_traproom_plates(croom, pattern, rows, cols);
+	place_traproom_triggers(croom, pattern, rows, cols);
 
 	if (!set->triggers || !set->effectors)
 		delete_linked_trap(set);
 }
 
-/* put shooting traps in the room's walls, set off by pressure plates */
+/* put shooting traps in the room's walls, set off by pressure plates or light beams */
 STATIC_OVL void
 install_room_shooting_traps(struct mkroom *croom)
 {
@@ -2511,7 +2547,7 @@ install_room_shooting_traps(struct mkroom *croom)
 		}
 	}
 
-	place_traproom_plates(croom, pattern, rows, cols);
+	place_traproom_triggers(croom, pattern, rows, cols);
 
 	/* remove any linked traps that ended up incomplete */
 	if (whole) {
@@ -2530,8 +2566,8 @@ install_room_shooting_traps(struct mkroom *croom)
 	scatter_trap_hints(croom, ttyp);
 }
 
-/* fill a room with pressure plates, the traps that they set off, and some
-   treasure.  The room must be rectangular and already have walls. */
+/* fill a room with pressure plates or light beams, the traps that they set off,
+   and some treasure.  The room must be rectangular and already have walls. */
 void
 fill_traproom(struct mkroom *croom)
 {
@@ -2554,11 +2590,12 @@ fill_traproom(struct mkroom *croom)
    corridor for any room pair pass 1/2 couldn't connect.  Pass three
    classifies each carved hallway's traits (straight/elbow, odd length,
    padded walls, long run); pass four uses those traits to dress some
-   hallways with greenway/tree/statue terrain, and picks which to trap.
-   Wallifying the carved corridors into a built-hallway look and
-   installing the traps happen separately, in the caller.  Fills in
-   trapped (room for MAXNROFROOMS entries) with the hallways to trap, and
-   returns how many there are. */
+   hallways with greenway/tree/statue terrain, and picks which to trap or
+   give harmless lights.  Wallifying the carved corridors into a
+   built-hallway look and installing the traps and lights happen
+   separately, in the caller.  Fills in trapped (room for MAXNROFROOMS
+   entries) with the hallways to trap or light, and returns how many there
+   are. */
 STATIC_OVL int
 makehallways(struct trapped_hallway *trapped)
 {
@@ -2750,7 +2787,7 @@ makehallways(struct trapped_hallway *trapped)
 			boolean horiz[2];
 			int nlegs, traits, ca, cb, length;
 			int pattern = PLATES_CHECKERBOARD;
-			boolean trappable = FALSE;
+			boolean trappable = FALSE, harmless = FALSE;
 
 			ex = corridor_traits[k][0];
 			ey = corridor_traits[k][1];
@@ -2792,7 +2829,12 @@ makehallways(struct trapped_hallway *trapped)
 			if (length < (pattern == PLATES_STATUES_SAFE ? 5 : 3))
 				trappable = FALSE;
 
-			if (trappable && !rn2(3)) {
+			if (trappable && rn2(3)) {
+				trappable = FALSE;
+				harmless = (pattern == PLATES_CHECKERBOARD && !rn2(6));
+			}
+
+			if (trappable || harmless) {
 				struct trapped_hallway *hall = &trapped[ntrapped++];
 				int i;
 
@@ -2806,6 +2848,7 @@ makehallways(struct trapped_hallway *trapped)
 				hall->entry.x = horiz[0] ? start[0] : fixed[0];
 				hall->entry.y = horiz[0] ? fixed[0] : start[0];
 				hall->pattern = pattern;
+				hall->harmless = harmless;
 			}
 		}
 	}
@@ -3792,8 +3835,14 @@ mithardir_end:
 	}
 	else if(hallways){
 		wallify_hallway_corridors();
-		while (ntrapped > 0)
-			install_hallway_traps(&trapped[--ntrapped]);
+		while (ntrapped > 0) {
+			struct trapped_hallway *hall = &trapped[--ntrapped];
+
+			if (hall->harmless)
+				light_hallway_pattern(hall);
+			else
+				install_hallway_traps(hall);
+		}
 	}
 	/* waits until now because rivers can replace room walls */
 	for (croom = rooms; croom->hx > 0; croom++)
@@ -4336,6 +4385,7 @@ coord *tm;
 		    case PRESSURE_PLATE:
 		    case GAS_TRAP:
 		    case WEAPON_TRAP:
+		    case LIGHT_BEAM:
 			kind = NO_TRAP; break;
 			case MUMMY_TRAP:
 			if (!(Is_qlocate(&u.uz) && Role_if(PM_ARCHEOLOGIST))) kind = NO_TRAP; 

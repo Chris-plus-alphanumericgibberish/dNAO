@@ -307,7 +307,7 @@ moverock()
 	    } else {
 		newsym(sx, sy);
 	    }
-	    boulder_presses_plates(otmp, rx, ry);
+	    boulder_sets_off_trap(otmp, rx, ry);
 	} else {
 	nopushmsg:
 #ifdef STEED

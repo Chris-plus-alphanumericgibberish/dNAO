@@ -206,6 +206,21 @@ mon_enough_legs_to_stand(struct monst *mon)
 	return full > 0 && 2 * (full - mon_injured_leg_count(mon)) > full;
 }
 
+/* Does light pass through mon? */
+boolean
+transparent_mon(struct monst *mon)
+{
+	if (mon == &youmonst ? Invis : mon->minvis)
+		return TRUE;
+	switch (mon->data->mtyp) {
+	case PM_GELATINOUS_CUBE:
+	case PM_CRYSTAL_OOZE:
+	case PM_GLASS_GOLEM:
+		return TRUE;
+	}
+	return FALSE;
+}
+
 /* True if magr could theoretically trip mdef with a tripping attack. */
 boolean
 could_trip(struct monst *magr, struct monst *mdef)

@@ -129,6 +129,7 @@ static struct {
 	{ "sleep gas",	SLP_GAS_TRAP },
 	{ "gas",	GAS_TRAP },
 	{ "weapon",	WEAPON_TRAP },
+	{ "light beam",	LIGHT_BEAM },
 	{ "rust",	RUST_TRAP },
 	{ "fire",	FIRE_TRAP },
 	{ "pit",	PIT },

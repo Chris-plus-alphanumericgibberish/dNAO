@@ -999,6 +999,10 @@ boolean ghostly;
 			for (obj = trap->ammo; obj; obj = obj->nobj)
 				obj->otrap = trap;
 		}
+		if (trap->timed)
+			rest_timers(TIMER_TRAP, (genericptr_t)trap, trap->timed, fd, ghostly, monstermoves - omoves);
+		if (trap->light)
+			rest_lightsource(LS_TRAP, (genericptr_t)trap, trap->light, fd, ghostly);
 		trap->links = (struct trap_link *)0;
 		trap->ntrap = ftrap;
 		ftrap = trap;

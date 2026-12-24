@@ -35,6 +35,9 @@ extern char *viz_rmax;			/* max could see indices */
  */
 #define LS_OBJECT 0
 #define LS_MONSTER 1
+#define LS_TRAP 2
+
+#define LS_OWN_SQUARE (-1)	/* range of a trap's light that only reaches its own square */
 
 /*
  *  cansee()	- Returns true if the hero can see the location.
