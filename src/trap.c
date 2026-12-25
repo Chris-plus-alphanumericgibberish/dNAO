@@ -994,6 +994,7 @@ is_inert_magic_trap(struct trap *trap)
 	case LEVEL_TELEP:
 	case MAGIC_TRAP:
 	case POLY_TRAP:
+	case DETECTION_FIELD:
 		return TRUE;
 	default:
 		return FALSE;
@@ -1195,6 +1196,13 @@ encounter_trap(struct trap *trap, unsigned trflags)
 			You("run into a web of tripwires%s", trigger_message_suffix(trap->tx, trap->ty));
 			if (!break_tripwires(trap, &youmonst) && !(u.usteed && break_tripwires(trap, u.usteed)) && u.urider)
 				(void) break_tripwires(trap, u.urider);
+			nomul(0, NULL);
+		break;
+
+		case DETECTION_FIELD:
+			seetrap(trap);
+			You_feel("%s%s", u.uwizard ? "the tingle of a magical detection field" : "a tingling sensation",
+				trigger_message_suffix(trap->tx, trap->ty));
 			nomul(0, NULL);
 		break;
 
@@ -2656,6 +2664,14 @@ mon_encounter_trap(struct monst *mtmp, boolean forcebungle, int *outcome)
 				seetrap(trap);
 			}
 			(void) break_tripwires(trap, mtmp);
+			break;
+
+		case DETECTION_FIELD:
+			if (in_sight && see_it) {
+				pline("%s %s%s", u.uwizard ? "A magical detection field locks on to" : "The air shimmers around",
+					mon_nam(mtmp), trigger_message_suffix(trap->tx, trap->ty));
+				seetrap(trap);
+			}
 			break;
 
 		case BEAR_TRAP:
@@ -5715,6 +5731,7 @@ struct obj * tool;
 			case TELEP_TRAP:
 			case LEVEL_TELEP:
 			case MAGIC_TRAP:
+			case DETECTION_FIELD:
 			case POLY_TRAP:
 				return disarm_magic_trap(ttmp);
 			case FIRE_TRAP:
@@ -6164,6 +6181,7 @@ register struct trap *ttmp;
 		     (ttmp->ttyp == LEVEL_TELEP) ||
 		     (ttmp->ttyp == WEB) ||
 		     (ttmp->ttyp == MAGIC_TRAP) ||
+		     (ttmp->ttyp == DETECTION_FIELD) ||
 		     (ttmp->ttyp == ANTI_MAGIC))) {
 	    register struct monst *mtmp;
 

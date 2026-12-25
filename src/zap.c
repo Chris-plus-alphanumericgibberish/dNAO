@@ -3476,6 +3476,7 @@ struct obj *obj;	/* wand or spell */
 				/* from an idea posted to rgrn by Haakon Studebaker */
 				/* code by Malcolm Ryan */
 				if (ttmp->ttyp == MAGIC_TRAP || 
+				ttmp->ttyp == DETECTION_FIELD ||
 				ttmp->ttyp == TELEP_TRAP ||
 				ttmp->ttyp == LEVEL_TELEP || 
 				ttmp->ttyp == POLY_TRAP) {

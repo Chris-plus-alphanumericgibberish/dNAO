@@ -21,6 +21,7 @@ STATIC_DCL void NDECL(test_linked_weapons);
 STATIC_DCL void FDECL(place_trigger_columns, (int));
 STATIC_DCL void NDECL(test_light_beams);
 STATIC_DCL void NDECL(test_tripwire_webs);
+STATIC_DCL void NDECL(test_detection_fields);
 
 #define TEST_READOBJNAM 1
 #define TEST_LEVELGEN 2
@@ -131,8 +132,10 @@ pick_test_option(const char *prompt, const char *const *names, int nnames)
 STATIC_OVL void
 linked_trap_testmenu(void)
 {
-	static const char *const names[] = { "Arrow and dart traps", "Gas traps", "Weapon traps", "Light beams", "Tripwire webs" };
-	static void (*const place[])(void) = { test_linked_volleys, test_linked_gas, test_linked_weapons, test_light_beams, test_tripwire_webs };
+	static const char *const names[] = { "Arrow and dart traps", "Gas traps", "Weapon traps", "Light beams", "Tripwire webs",
+		"Magical detection fields" };
+	static void (*const place[])(void) = { test_linked_volleys, test_linked_gas, test_linked_weapons, test_light_beams, test_tripwire_webs,
+		test_detection_fields };
 	int i = pick_test_option("Place which linked traps around you?", names, SIZE(names));
 
 	if (i >= 0)
@@ -543,6 +546,12 @@ STATIC_OVL void
 test_tripwire_webs(void)
 {
 	place_trigger_columns(TRIPWIRE_WEB);
+}
+
+STATIC_OVL void
+test_detection_fields(void)
+{
+	place_trigger_columns(DETECTION_FIELD);
 }
 
 /* Surrounds you with pressure plates linked to shooting traps in the walls to either side. Plates on each

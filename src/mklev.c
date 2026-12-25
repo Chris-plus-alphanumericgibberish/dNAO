@@ -2063,13 +2063,14 @@ hallway_section(struct trapped_hallway *hall, int leg, int p)
 	return leg;
 }
 
-/* usually pressure plates, but sometimes light beams where they'd be visible, or
-   tripwire webs on deeper levels */
+/* usually pressure plates; the alternatives depend on light and depth */
 STATIC_OVL int
 pick_trigger_type(boolean lit)
 {
 	if (!lit && !rn2(20))
 		return LIGHT_BEAM;
+	if (rn2(2) && rn2(20) < min(depth(&u.uz) - 14, 10))
+		return DETECTION_FIELD;
 	if (rn2(2) && rn2(20) < depth(&u.uz) - 4)
 		return TRIPWIRE_WEB;
 	return PRESSURE_PLATE;
@@ -2401,7 +2402,8 @@ place_traproom_treasure(struct mkroom *croom, boolean burn_bait)
 	for (i = rn2(3); i > 0; i--)
 		for (tryct = 0; tryct < 50; tryct++)
 			if (somexy(croom, &cc) && (trap = t_at(cc.x, cc.y))
-				&& (trap->ttyp == PRESSURE_PLATE || trap->ttyp == LIGHT_BEAM || trap->ttyp == TRIPWIRE_WEB)
+				&& (trap->ttyp == PRESSURE_PLATE || trap->ttyp == LIGHT_BEAM || trap->ttyp == TRIPWIRE_WEB
+					|| trap->ttyp == DETECTION_FIELD)
 			) {
 				otmp = mkobj_at(RANDOM_CLASS, cc.x, cc.y, MKOBJ_ARTIF);
 				if (burn_bait && otmp && (otmp->oclass == WEAPON_CLASS || otmp->oclass == ARMOR_CLASS)
@@ -4408,6 +4410,7 @@ coord *tm;
 		    case WEAPON_TRAP:
 		    case LIGHT_BEAM:
 		    case TRIPWIRE_WEB:
+		    case DETECTION_FIELD:
 			kind = NO_TRAP; break;
 			case MUMMY_TRAP:
 			if (!(Is_qlocate(&u.uz) && Role_if(PM_ARCHEOLOGIST))) kind = NO_TRAP; 

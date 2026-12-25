@@ -1725,7 +1725,7 @@ do_look_letter(sym, from_screen, quick, force_defsyms, cc, out_str, firstmatch)
 	    }
 	}
 
-#define is_cmap_trap(i) ((i) >= S_arrow_trap && (i) <= S_tripwire_web)
+#define is_cmap_trap(i) ((i) >= S_arrow_trap && (i) <= S_detection_field)
 #define is_cmap_drawbridge(i) ((i) >= S_vodbridge && (i) <= S_hcdbridge)
 
 	/* Now check for graphics symbols */
