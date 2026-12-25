@@ -325,9 +325,9 @@ const struct symdef defsyms[MAXPCHARS] = {
 	{'^', "flesh hook",	C(CLR_GREEN)},	/* trap */
 	{'^', "pressure plate",	C(CLR_GRAY)},	/* trap */
 	{'^', "gas trap",	C(CLR_BROWN)},	/* trap */
-	{'^', "weapon trap",	C(CLR_WHITE)},	/* trap */
+	{'^', "weapon trap",	C(HI_METAL)},	/* trap */
 	{'^', "light beam",	C(CLR_YELLOW)},	/* trap */
-	{'^', "tripwire web",	C(HI_METAL)},	/* trap */
+	{'^', "tripwire web",	C(CLR_WHITE)},	/* trap */
 	{'^', "magical detection field",	C(CLR_BRIGHT_CYAN)},	/* trap */
 	{'|', "wall",		C(CLR_GRAY)},	/* vbeam */
 	{'-', "wall",		C(CLR_GRAY)},	/* hbeam */
