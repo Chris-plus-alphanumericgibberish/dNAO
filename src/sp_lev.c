@@ -89,6 +89,7 @@ STATIC_DCL void FDECL(load_one_engraving, (dlb *,engraving *));
 STATIC_DCL boolean FDECL(load_rooms, (dlb *));
 STATIC_DCL void FDECL(maze1xy, (coord *,int));
 STATIC_DCL boolean FDECL(load_maze, (dlb *));
+STATIC_DCL boolean FDECL(load_generated, (dlb *));
 STATIC_DCL void FDECL(create_door, (room_door *, struct mkroom *));
 STATIC_DCL void FDECL(free_rooms,(room **, int));
 STATIC_DCL void FDECL(build_room, (room *, room*));
@@ -4619,6 +4620,19 @@ dlb *fd;
 }
 
 /*
+ * The file for a generated level only names the style of level to make.
+ */
+STATIC_OVL boolean
+load_generated(dlb *fd)
+{
+	xchar style;
+
+	load_common_data(fd, SP_LEV_GENERATED);
+	Fread((genericptr_t) &style, 1, sizeof(style), fd);
+	return make_generated_level(style);
+}
+
+/*
  * General loader
  */
 
@@ -4645,6 +4659,9 @@ const char *name;
 		    break;
 		case SP_LEV_MAZE:
 		    result = load_maze(fd);
+		    break;
+		case SP_LEV_GENERATED:
+		    result = load_generated(fd);
 		    break;
 		default:	/* ??? */
 		    result = FALSE;

@@ -33,6 +33,10 @@
     /* special level types */
 #define SP_LEV_ROOMS	1
 #define SP_LEV_MAZE	2
+#define SP_LEV_GENERATED	3
+
+    /* styles of generated level */
+#define GENLEV_TOMB	1
 
 /*
  * Structures manipulated by the special levels loader & compiler

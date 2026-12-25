@@ -3,6 +3,7 @@
 /* NetHack may be freely redistributed.  See license for details. */
 
 #include "hack.h"
+#include "sp_lev.h"
 /* #define DEBUG */	/* uncomment to enable code debugging */
 extern const int monstr[];
 
@@ -73,6 +74,20 @@ struct trapped_hallway {
 	boolean harmless;        /* light the pattern's squares instead of trapping them */
 };
 
+/* a 3-wide cross-section of a hallway: its position along the direction of
+   travel, and the coordinate of its center lane */
+struct hall_section {
+	xchar pos, fixed;
+	boolean horiz;
+};
+
+/* styles of hallway dressing */
+#define HALLWAYS_ORDINARY	0
+#define HALLWAYS_TOMB		1
+
+/* for each pair of rooms: elbow x (-1 if no valid hallway), elbow y, carved */
+typedef schar hallway_table[MAXNROFROOMS + 1][MAXNROFROOMS + 1][3];
+
 STATIC_DCL void NDECL(makevtele);
 STATIC_DCL void NDECL(clear_level_structures);
 STATIC_DCL void NDECL(makelevel);
@@ -104,6 +119,10 @@ STATIC_DCL boolean FDECL(find_hallway,(int,int,xchar *,xchar *));
 STATIC_DCL boolean FDECL(dohalldoor,(XCHAR_P,XCHAR_P,struct mkroom *));
 STATIC_DCL boolean NDECL(hallways_no_secret_doors);
 STATIC_DCL int NDECL(hallway_fb_door_type);
+STATIC_DCL void FDECL(mark_connected_corridor,(int,int,boolean [COLNO][ROWNO]));
+STATIC_DCL void FDECL(mark_from_hallway_end,(struct hall_section *,boolean,boolean [COLNO][ROWNO]));
+STATIC_DCL boolean FDECL(section_marked,(struct hall_section *,boolean [COLNO][ROWNO]));
+STATIC_DCL void FDECL(bridge_hallway_gap,(struct hall_section *,int,boolean,boolean,int));
 STATIC_DCL void FDECL(carve_hallway,(int,int,XCHAR_P,XCHAR_P));
 STATIC_DCL void NDECL(wallify_mithardir_corridors);
 STATIC_DCL void NDECL(wallify_hallway_corridors);
@@ -151,7 +170,18 @@ STATIC_DCL void FDECL(place_gas_vent,(struct linked_trap *,int,int));
 STATIC_DCL void FDECL(set_gas_fuses,(struct linked_trap *,struct mkroom *));
 STATIC_DCL int FDECL(install_room_gas_traps,(struct mkroom *));
 STATIC_DCL void FDECL(install_room_shooting_traps,(struct mkroom *));
+STATIC_DCL void FDECL(join_by_hallways,(hallway_table,const boolean *));
+STATIC_DCL void NDECL(connect_by_fallback);
+STATIC_DCL void NDECL(clear_greenery_by_doors);
+STATIC_DCL int FDECL(dress_hallways,(hallway_table,struct trapped_hallway *,int));
 STATIC_DCL int FDECL(makehallways,(struct trapped_hallway *));
+STATIC_DCL void FDECL(finish_hallways,(struct trapped_hallway *,int));
+STATIC_DCL void NDECL(place_random_stairs);
+STATIC_DCL void FDECL(split_rooms,(boolean *,boolean *));
+STATIC_DCL void FDECL(join_all_by_corridors,(const boolean *));
+STATIC_DCL void NDECL(join_unconnected_rooms);
+STATIC_DCL void FDECL(fill_tomb_room,(struct mkroom *));
+STATIC_DCL void NDECL(make_tomb_level);
 STATIC_DCL void NDECL(mk_healer_pet_level);
 STATIC_DCL void FDECL(mkinvpos, (XCHAR_P,XCHAR_P,int));
 STATIC_DCL void FDECL(mk_knox_portal, (XCHAR_P,XCHAR_P));
@@ -1054,7 +1084,7 @@ dohalldoor(int cx, int cy, struct mkroom *aroom)
 STATIC_OVL boolean
 hallways_no_secret_doors(void)
 {
-	return dunlev(&u.uz) < dunlev(&oracle_level);
+	return depth(&u.uz) < depth(&oracle_level);
 }
 
 /* door type for a fallback corridor's doors */
@@ -1062,6 +1092,94 @@ STATIC_OVL int
 hallway_fb_door_type(void)
 {
 	return hallways_no_secret_doors() ? DOOR : SDOOR;
+}
+
+/* mark the corridor floor that can be reached from (x,y) in seen */
+STATIC_OVL void
+mark_connected_corridor(int x, int y, boolean seen[COLNO][ROWNO])
+{
+	static xchar qx[COLNO * ROWNO], qy[COLNO * ROWNO];
+	schar ftyp = level.flags.arboreal ? ROOM : CORR;
+	int head = 0, tail = 0, i, j;
+
+	if (seen[x][y] || (levl[x][y].typ != ftyp && levl[x][y].typ != SCORR))
+		return;
+	qx[tail] = x; qy[tail] = y; tail++;
+	seen[x][y] = TRUE;
+	while (head < tail) {
+		x = qx[head]; y = qy[head]; head++;
+		for (i = x - 1; i <= x + 1; i++)
+			for (j = y - 1; j <= y + 1; j++) {
+				if (!isok(i, j) || seen[i][j]) continue;
+				if (levl[i][j].typ != ftyp && levl[i][j].typ != SCORR) continue;
+				seen[i][j] = TRUE;
+				qx[tail] = i; qy[tail] = j; tail++;
+			}
+	}
+}
+
+/* mark the corridor floor that can be reached from the end of a hallway.  With
+   no door of its own, the hallway relies on one beside it, so any square of the
+   end section will do. */
+STATIC_OVL void
+mark_from_hallway_end(struct hall_section *end, boolean doored, boolean seen[COLNO][ROWNO])
+{
+	int w, x, y;
+
+	for (w = -1; w <= 1; w++) {
+		if (doored && w) continue;
+		x = end->horiz ? end->pos : end->fixed + w;
+		y = end->horiz ? end->fixed + w : end->pos;
+		if (isok(x, y))
+			mark_connected_corridor(x, y, seen);
+	}
+}
+
+/* is any square of a hallway section marked in seen? */
+STATIC_OVL boolean
+section_marked(struct hall_section *section, boolean seen[COLNO][ROWNO])
+{
+	int w, x, y;
+
+	for (w = -1; w <= 1; w++) {
+		x = section->horiz ? section->pos : section->fixed + w;
+		y = section->horiz ? section->fixed + w : section->pos;
+		if (isok(x, y) && seen[x][y])
+			return TRUE;
+	}
+	return FALSE;
+}
+
+/* if the two ends of a hallway aren't connected by corridor floor, dig the
+   shortest part of it that connects them.  path has the hallway's n sections in
+   order from end a to end b; doored_a and doored_b are whether the hallway has
+   its own door at each end. */
+STATIC_OVL void
+bridge_hallway_gap(struct hall_section *path, int n, boolean doored_a, boolean doored_b, int ftyp)
+{
+	boolean from_a[COLNO][ROWNO] = { { FALSE } };
+	boolean from_b[COLNO][ROWNO] = { { FALSE } };
+	int i, j, x, y, besti = 0, bestj = n - 1;
+
+	mark_from_hallway_end(&path[0], doored_a, from_a);
+	mark_from_hallway_end(&path[n - 1], doored_b, from_b);
+	for (x = 0; x < COLNO; x++)
+		for (y = 0; y < ROWNO; y++)
+			if (from_a[x][y] && from_b[x][y])
+				return;
+
+	for (i = 0; i < n; i++) {
+		if (i != 0 && !section_marked(&path[i], from_a)) continue;
+		for (j = 0; j < n; j++) {
+			if (j != n - 1 && !section_marked(&path[j], from_b)) continue;
+			if (abs(i - j) < abs(besti - bestj)) {
+				besti = i;
+				bestj = j;
+			}
+		}
+	}
+	for (i = min(besti, bestj); i <= max(besti, bestj); i++)
+		hallway_cross_carve(path[i].pos, path[i].fixed, path[i].horiz, ftyp);
 }
 
 /* pass 2: carve one pass-1-approved hallway and merge the two rooms'
@@ -1103,6 +1221,35 @@ carve_hallway(int a, int b, int ex, int ey)
 					horiz_a, TRUE, !doored_a, ftyp);
 		hallway_swath_carve(pbx + dxb, pby + dyb, ex + dxb, ey + dyb,
 					horiz_b, TRUE, !doored_b, ftyp);
+	}
+
+	/* coasting can stop short of a door or the elbow */
+	{
+		struct hall_section path[2 * COLNO];
+		int n = 0, p, start, end, step;
+
+		start = horiz_a ? pax + dxa : pay + dya;
+		if (horiz_a == horiz_b)
+			end = horiz_a ? pbx + dxb : pby + dyb;
+		else
+			end = horiz_a ? ex + dxa : ey + dya;
+		step = (end >= start) ? 1 : -1;
+		for (p = start; p != end + step; p += step) {
+			path[n].pos = p;
+			path[n].fixed = horiz_a ? pay : pax;
+			path[n++].horiz = horiz_a;
+		}
+		if (horiz_a != horiz_b) {
+			start = horiz_b ? ex + dxb : ey + dyb;
+			end = horiz_b ? pbx + dxb : pby + dyb;
+			step = (end >= start) ? 1 : -1;
+			for (p = start; p != end + step; p += step) {
+				path[n].pos = p;
+				path[n].fixed = horiz_b ? pby : pbx;
+				path[n++].horiz = horiz_b;
+			}
+		}
+		bridge_hallway_gap(path, n, doored_a, doored_b, ftyp);
 	}
 
 	smeq_union(a, b);
@@ -2599,31 +2746,16 @@ fill_traproom(struct mkroom *croom)
 	place_traproom_treasure(croom, explosive);
 }
 
-/* alternate to makecorridors(): 3-tile-wide hallways, at most one turn.
-   Pass zero unions any room pair already touching or overlapping, so
-   smeq[] accounts for them before any hallway is placed.  Pass 1
-   records a valid path (if any) for every room pair; pass 2 joins rooms
-   using only those pre-cleared pairs, picking one random cross-
-   component partner per room per sweep, until a full sweep makes no
-   more merges.  Pass two and a half falls back to a secret, 1-wide
-   corridor for any room pair pass 1/2 couldn't connect.  Pass three
-   classifies each carved hallway's traits (straight/elbow, odd length,
-   padded walls, long run); pass four uses those traits to dress some
-   hallways with greenway/tree/statue terrain, and picks which to trap or
-   give harmless lights.  Wallifying the carved corridors into a
-   built-hallway look and installing the traps and lights happen
-   separately, in the caller.  Fills in trapped (room for MAXNROFROOMS
-   entries) with the hallways to trap or light, and returns how many there
-   are. */
-STATIC_OVL int
-makehallways(struct trapped_hallway *trapped)
+/* join rooms with 3-tile-wide hallways, at most one turn, until no more can be
+   connected.  Only joins rooms allowed by the per-room array allowed, if
+   non-null.  Records the hallways in hallelbow, which must start zeroed.  Some
+   rooms may be left unconnected. */
+STATIC_OVL void
+join_by_hallways(hallway_table hallelbow, const boolean *allowed)
 {
 	int a, b;
-	schar hallelbow[MAXNROFROOMS + 1][MAXNROFROOMS + 1][3] = { { { 0, 0, 0 } } }; /* x, y, placed */
 	xchar ex, ey;
 	boolean any;
-	int corridor_count = 0;
-	int ntrapped = 0;
 
 	/* Pass zero: rooms placed already touching or overlapping (e.g. via
 	   flags.makelev_closerooms, true for most levels -- see mklev.c's
@@ -2640,10 +2772,12 @@ makehallways(struct trapped_hallway *trapped)
 				smeq_union(a, b);
 		}
 
-	/* Pass 1: find a valid hallway for every room pair, if any */
+	/* Pass 1: find a valid hallway for every allowed room pair, if any */
 	for (a = 0; a < nroom; a++)
 		for (b = a + 1; b < nroom; b++) {
-			if (find_hallway(a, b, &ex, &ey)) {
+			if ((!allowed || (allowed[a] && allowed[b]))
+					&& find_hallway(a, b, &ex, &ey)
+			) {
 				hallelbow[a][b][0] = hallelbow[b][a][0] = ex;
 				hallelbow[a][b][1] = hallelbow[b][a][1] = ey;
 			} else {
@@ -2666,12 +2800,18 @@ makehallways(struct trapped_hallway *trapped)
 			if (bestb != -1) {
 				carve_hallway(a, bestb, hallelbow[a][bestb][0], hallelbow[a][bestb][1]);
 				any = TRUE;
-				corridor_count++;
 				hallelbow[a][bestb][2] = hallelbow[bestb][a][2] = TRUE;
 			}
 		}
 	} while (any);
-	/* Pass two and a half: fall back to a secret straight corridor for any rooms still disconnected */
+}
+
+/* connect any rooms still disconnected with secret, 1-wide corridors */
+STATIC_OVL void
+connect_by_fallback(void)
+{
+	int a;
+
 	while (!all_rooms_connected()) {
 		boolean fb_any = FALSE;
 
@@ -2681,12 +2821,56 @@ makehallways(struct trapped_hallway *trapped)
 				fb_any = TRUE;
 		}
 		if (!fb_any && !all_rooms_connected()){
-			impossible("makehallways: could not connect all rooms");
+			impossible("connect_by_fallback: could not connect all rooms");
 			iflags.cut_level_gen_test = TRUE;
 			break;
 		}
 	}
+}
+
+/* replace trees and pools directly in front of doors and secret corridors with
+   grass and shallow water.  Covers the whole level, so it must run before rooms
+   are filled. */
+STATIC_OVL void
+clear_greenery_by_doors(void)
+{
+	int x, y, i, ix, jy, typ;
+
+	for (x = 0; x < COLNO; x++)
+		for (y = 0; y < ROWNO; y++) {
+			if (levl[x][y].typ != TREE && levl[x][y].typ != POOL)
+				continue;
+			for (i = 0; i < 4; i++) {
+				ix = x + halldx[i];
+				jy = y + halldy[i];
+				if (!isok(ix, jy))
+					continue;
+				typ = levl[ix][jy].typ;
+				if (typ == SCORR || typ == SDOOR || IS_DOOR(typ)) {
+					levl[x][y].typ = (levl[x][y].typ == TREE) ? GRASS : PUDDLE;
+					break;
+				}
+			}
+		}
+}
+
+/* dress the hallways in hallelbow to suit style (HALLWAYS_*).  Returns the
+   number of hallways put in trapped, for finish_hallways(). */
+STATIC_OVL int
+dress_hallways(hallway_table hallelbow, struct trapped_hallway *trapped, int style)
+{
+	int a, b;
+	xchar ex, ey;
+	int corridor_count = 0;
+	int ntrapped = 0;
+
 	/* Pass three: pick out some special hallways */
+	for (a = 0; a < nroom; a++)
+		for (b = a + 1; b < nroom; b++)
+			if (hallelbow[a][b][2])
+				corridor_count++;
+	if (!corridor_count)
+		return 0;
 	int corridor_traits[corridor_count][6]; /* [x, y, traits, a, b, length] */
 	int ncorridor_traits = 0;
 	(void) memset((genericptr_t) corridor_traits, 0, sizeof(corridor_traits));
@@ -2816,7 +3000,14 @@ makehallways(struct trapped_hallway *trapped)
 			length = corridor_traits[k][5];
 			nlegs = hallway_legs(ca, cb, ex, ey, lo, hi, fixed, horiz, start);
 
-			if ((traits & (STRAIGHT | ODD)) == (STRAIGHT | ODD)){
+			if (style == HALLWAYS_TOMB) {
+				if ((traits & (STRAIGHT | ODD)) == (STRAIGHT | ODD) && rn2(2)) {
+					statue_lined(lo[0], hi[0], fixed[0], horiz[0]);
+					pattern = PLATES_STATUES_SAFE;
+				}
+				trappable = TRUE;
+			}
+			else if ((traits & (STRAIGHT | ODD)) == (STRAIGHT | ODD)){
 				if(!rn2(4)){
 					statue_lined(lo[0], hi[0], fixed[0], horiz[0]);
 					pattern = PLATES_STATUES_SAFE;
@@ -2871,9 +3062,39 @@ makehallways(struct trapped_hallway *trapped)
 			}
 		}
 	}
+	clear_greenery_by_doors();
 	return ntrapped;
 }
 
+/* alternate to makecorridors(): connect every room, using 3-tile-wide
+   hallways where possible.  Fills in trapped (room for MAXNROFROOMS entries)
+   with the hallways to trap or light, and returns how many there are; the
+   caller must install them with finish_hallways(). */
+STATIC_OVL int
+makehallways(struct trapped_hallway *trapped)
+{
+	hallway_table hallelbow = { { { 0, 0, 0 } } };
+
+	join_by_hallways(hallelbow, (const boolean *)0);
+	connect_by_fallback();
+	return dress_hallways(hallelbow, trapped, HALLWAYS_ORDINARY);
+}
+
+/* turn corridors into walled hallways, then install the traps and lights in
+   trapped */
+STATIC_OVL void
+finish_hallways(struct trapped_hallway *trapped, int ntrapped)
+{
+	wallify_hallway_corridors();
+	while (ntrapped > 0) {
+		struct trapped_hallway *hall = &trapped[--ntrapped];
+
+		if (hall->harmless)
+			light_hallway_pattern(hall);
+		else
+			install_hallway_traps(hall);
+	}
+}
 
 /*
 ALI - Artifact doors: Track doors in maze levels as well.  From Slash'em
@@ -3188,6 +3409,12 @@ random_special_room()
 		case PM_ANACHRONONAUT:
 			add_rspec_room(0			, 50, TRUE);
 			break;
+		case PM_ARCHEOLOGIST:
+			add_rspec_room(TRAPROOM		, 20, TRUE);
+			add_rspec_room(MORGUE		,  5, TRUE);
+			add_rspec_room(STATUEGRDN	,  5, TRUE);
+			add_rspec_room(0			, 50, TRUE);
+			break;
 		default:
 			goto random_special_room_default_room_and_corridors;	/* <insert sad face> */
 		}
@@ -3399,6 +3626,31 @@ mk_healer_pet_level(void)
 	}
 }
 
+/* construct stairs (up and down in different rooms if possible) */
+STATIC_OVL void
+place_random_stairs(void)
+{
+	struct mkroom *croom, *troom;
+
+	croom = &rooms[rn2(nroom)];
+	if (!Is_botlevel(&u.uz))
+		mkstairs(somex(croom), somey(croom), 0, croom);	/* down */
+	if (nroom > 1) {
+		troom = croom;
+		croom = &rooms[rn2(nroom-1)];
+		if (croom == troom) croom++;
+	}
+
+	if (u.uz.dlevel != 1) {
+		xchar sx, sy;
+		do {
+			sx = somex(croom);
+			sy = somey(croom);
+		} while(occupied(sx, sy));
+		mkstairs(sx, sy, 1, croom);	/* up */
+	}
+}
+
 STATIC_OVL void
 makelevel()
 {
@@ -3532,24 +3784,7 @@ makelevel()
 	}
 	sort_rooms();
 
-	/* construct stairs (up and down in different rooms if possible) */
-	croom = &rooms[rn2(nroom)];
-	if (!Is_botlevel(&u.uz))
-	     mkstairs(somex(croom), somey(croom), 0, croom);	/* down */
-	if (nroom > 1) {
-	    troom = croom;
-	    croom = &rooms[rn2(nroom-1)];
-	    if (croom == troom) croom++;
-	}
-
-	if (u.uz.dlevel != 1) {
-	    xchar sx, sy;
-	    do {
-			sx = somex(croom);
-			sy = somey(croom);
-	    } while(occupied(sx, sy));
-	    mkstairs(sx, sy, 1, croom);	/* up */
-	}
+	place_random_stairs();
 
 	branchp = Is_branchlev(&u.uz);	/* possible dungeon branch */
 	room_threshold = branchp ? 4 : 3; /* minimum number of rooms needed
@@ -3852,23 +4087,133 @@ mithardir_end:
 					makemon(&mons[PM_SHRIEKING_SHADOW], 0, 0, NO_MM_FLAGS);
 		}
 	}
-	else if(hallways){
-		wallify_hallway_corridors();
-		while (ntrapped > 0) {
-			struct trapped_hallway *hall = &trapped[--ntrapped];
-
-			if (hall->harmless)
-				light_hallway_pattern(hall);
-			else
-				install_hallway_traps(hall);
-		}
-	}
+	else if(hallways)
+		finish_hallways(trapped, ntrapped);
 	/* waits until now because rivers can replace room walls */
 	for (croom = rooms; croom->hx > 0; croom++)
 		if (croom->rtype == TRAPROOM)
 			fill_traproom(croom);
 	if (flags.makelev_closerooms)			
 		flags.makelev_closerooms = FALSE;
+}
+
+/* divide the level into a left and a right half, with about the same number of
+   rooms in each.  Fills in an entry of left and right for each room; a room on
+   the dividing line is in both.  Rooms must already be sorted. */
+STATIC_OVL void
+split_rooms(boolean *left, boolean *right)
+{
+	int i, mid = (nroom - 1) / 2, line = COLNO / 2;
+
+	/* midway between the centers of the middle two rooms */
+	if (nroom > 1)
+		line = (rooms[mid].lx + rooms[mid].hx + rooms[mid + 1].lx + rooms[mid + 1].hx) / 4;
+
+	for (i = 0; i < nroom; i++) {
+		left[i] = (rooms[i].lx <= line);
+		right[i] = (rooms[i].hx >= line);
+	}
+}
+
+/* join every pair of rooms allowed by the per-room array allowed with a 1-wide
+   corridor */
+STATIC_OVL void
+join_all_by_corridors(const boolean *allowed)
+{
+	int a, gap;
+
+	for (gap = 1; gap < nroom; gap++)
+		for (a = 0; a + gap < nroom; a++)
+			if (allowed[a] && allowed[a + gap])
+				join(a, a + gap, FALSE);
+}
+
+/* try to join any rooms still disconnected with 1-wide corridors */
+STATIC_OVL void
+join_unconnected_rooms(void)
+{
+	int a, gap;
+
+	for (gap = 1; gap < nroom; gap++)
+		for (a = 0; a + gap < nroom; a++)
+			if (smeq_root(a) != smeq_root(a + gap))
+				join(a, a + gap, FALSE);
+}
+
+STATIC_OVL void
+fill_tomb_room(struct mkroom *croom)
+{
+	int i;
+
+	for (i = rnd(2); i > 0; i--)
+		(void) mkobj_at(0, somex(croom), somey(croom), MKOBJ_ARTIF);
+	if (rn2(3))
+		mktrap(0, 0, croom, (coord *)0);
+	for (i = rn2(3); i > 0; i--)
+		mktrap(MUMMY_TRAP, 0, croom, (coord *)0);
+	if (rn2(3))
+		(void) makemon(mkclass(S_SNAKE, G_NOHELL), somex(croom), somey(croom), NO_MM_FLAGS);
+	if (!rn2(nroom))
+		(void) makemon(mkclass(S_MUMMY, G_NOHELL), somex(croom), somey(croom), NO_MM_FLAGS);
+}
+
+/* a few rooms, with one half of the level connected by hallways and the other
+   by narrow walled corridors */
+STATIC_OVL void
+make_tomb_level(void)
+{
+	boolean left[MAXNROFROOMS], right[MAXNROFROOMS];
+	boolean hallways_left = rn2(2);
+	hallway_table hallelbow = { { { 0, 0, 0 } } };
+	struct trapped_hallway trapped[MAXNROFROOMS];
+	int ntrapped, x, y, i;
+	int target = 5 + rn2(2) + rn2(2);
+	int special;
+
+	while (nroom < target && create_room(-1, -1, -1, -1, -1, -1, OROOM, -1))
+		;
+	sort_rooms();
+	place_random_stairs();
+
+	split_rooms(left, right);
+	/* hallways need clear stone, so they go first */
+	join_by_hallways(hallelbow, hallways_left ? left : right);
+	join_all_by_corridors(hallways_left ? right : left);
+	join_unconnected_rooms();
+	/* wallify_hallway_corridors() would make doors out of these */
+	for (x = 0; x < COLNO; x++)
+		for (y = 0; y < ROWNO; y++)
+			if (levl[x][y].typ == SCORR)
+				levl[x][y].typ = CORR;
+	connect_by_fallback();
+	ntrapped = dress_hallways(hallelbow, trapped, HALLWAYS_TOMB);
+
+	if ((special = random_special_room()))
+		mkroom(special);
+	for (i = 0; i < nroom; i++)
+		if (rooms[i].rtype == OROOM)
+			fill_tomb_room(&rooms[i]);
+
+	finish_hallways(trapped, ntrapped);
+	/* shooting traps need the finished walls */
+	for (i = 0; i < nroom; i++)
+		if (rooms[i].rtype == TRAPROOM)
+			fill_traproom(&rooms[i]);
+}
+
+/* make a random level of the given style (GENLEV_*).  Returns FALSE if there is
+   no such style. */
+boolean
+make_generated_level(int style)
+{
+	switch (style) {
+	case GENLEV_TOMB:
+		make_tomb_level();
+		break;
+	default:
+		return FALSE;
+	}
+	return TRUE;
 }
 
 /*

@@ -1703,6 +1703,7 @@ E void FDECL(add_room, (int,int,int,int,BOOLEAN_P,SCHAR_P,BOOLEAN_P));
 E void FDECL(add_subroom, (struct mkroom *,int,int,int,int,
 			   BOOLEAN_P,SCHAR_P,BOOLEAN_P));
 E void NDECL(makecorridors);
+E boolean FDECL(make_generated_level, (int));
 E int FDECL(add_door, (int,int,struct mkroom *));
 E void FDECL(dosdoor, (XCHAR_P,XCHAR_P,struct mkroom *,int));
 E void FDECL(add_altar, (int, int, aligntyp, boolean, int));

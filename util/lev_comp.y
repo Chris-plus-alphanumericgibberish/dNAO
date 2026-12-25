@@ -45,6 +45,7 @@ int NDECL(yyparse);
 extern int FDECL(get_floor_type, (CHAR_P));
 extern int FDECL(get_room_type, (char *));
 extern int FDECL(get_trap_type, (char *));
+extern int FDECL(get_genlev_style, (char *));
 extern int FDECL(get_monster_id, (char *,CHAR_P));
 extern int FDECL(get_object_id, (char *,CHAR_P));
 extern int FDECL(get_god_id, (char *));
@@ -57,7 +58,7 @@ extern boolean NDECL(check_subrooms);
 extern void FDECL(check_coord, (int,int,const char *));
 extern void NDECL(store_part);
 extern void NDECL(store_room);
-extern boolean FDECL(write_level_file, (char *,splev *,specialmaze *));
+extern boolean FDECL(write_level_file, (char *,splev *,specialmaze *,int));
 extern void FDECL(free_rooms, (splev *));
 
 static struct reg {
@@ -143,7 +144,7 @@ extern const char *fname;
 
 
 %token	<i> CHAR INTEGER BOOLEAN PERCENT
-%token	<i> MESSAGE_ID MAZE_ID LEVEL_ID LEV_INIT_ID GEOMETRY_ID NOMAP_ID
+%token	<i> MESSAGE_ID MAZE_ID LEVEL_ID GENERATE_ID LEV_INIT_ID GEOMETRY_ID NOMAP_ID
 %token	<i> OBJECT_ID COBJECT_ID MONSTER_ID TRAP_ID DOOR_ID DRAWBRIDGE_ID BARRED_ID
 %token	<i> MAZEWALK_ID WALLIFY_ID REGION_ID FILLING
 %token	<i> RANDOM_OBJECTS_ID RANDOM_MONSTERS_ID RANDOM_PLACES_ID
@@ -181,6 +182,31 @@ levels		: level
 
 level		: maze_level
 		| room_level
+		| generated_level
+		;
+
+generated_level	: GENERATE_ID ':' string ',' string
+		  {
+			int style = get_genlev_style($5);
+
+			if (index($3, '.'))
+			    yyerror("Invalid dot ('.') in level name.");
+			if ((int) strlen($3) > 8)
+			    yyerror("Level names limited to 8 characters.");
+			if (style == ERR)
+			    yyerror("Unknown generated level style!");
+			if (fatal_error > 0) {
+				(void) fprintf(stderr,
+				"%s : %d errors detected. No output created!\n",
+					fname, fatal_error);
+			} else if (!write_level_file($3, (splev *)0,
+						     (specialmaze *)0, style)) {
+				yyerror("Can't write output file!!");
+				exit(EXIT_FAILURE);
+			}
+			Free($3);
+			Free($5);
+		  }
 		;
 
 maze_level	: maze_def flags lev_init messages regions
@@ -200,7 +226,7 @@ maze_level	: maze_def flags lev_init messages regions
 				maze.parts = NewTab(mazepart, npart);
 				for(i=0;i<npart;i++)
 				    maze.parts[i] = tmppart[i];
-				if (!write_level_file($1, (splev *)0, &maze)) {
+				if (!write_level_file($1, (splev *)0, &maze, 0)) {
 					yyerror("Can't write output file!!");
 					exit(EXIT_FAILURE);
 				}
@@ -234,7 +260,7 @@ room_level	: level_def flags lev_init messages rreg_init rooms corridors_def
 				    special_lev.corrs[i] = tmpcor[i];
 				if (check_subrooms()) {
 				    if (!write_level_file($1, &special_lev,
-							  (specialmaze *)0)) {
+							  (specialmaze *)0, 0)) {
 					yyerror("Can't write output file!!");
 					exit(EXIT_FAILURE);
 				    }

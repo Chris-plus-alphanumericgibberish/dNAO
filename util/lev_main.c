@@ -83,6 +83,7 @@ int  NDECL (yywrap);
 int FDECL(get_artifact_id, (char *));
 int FDECL(get_floor_type, (CHAR_P));
 int FDECL(get_room_type, (char *));
+int FDECL(get_genlev_style, (char *));
 int FDECL(get_trap_type, (char *));
 int FDECL(get_monster_id, (char *,CHAR_P));
 int FDECL(get_object_id, (char *,CHAR_P));
@@ -96,7 +97,7 @@ boolean NDECL(check_subrooms);
 void FDECL(check_coord, (int,int,const char *));
 void NDECL(store_part);
 void NDECL(store_room);
-boolean FDECL(write_level_file, (char *,splev *,specialmaze *));
+boolean FDECL(write_level_file, (char *,splev *,specialmaze *,int));
 void FDECL(free_rooms, (splev *));
 
 extern void NDECL(monst_init);
@@ -109,6 +110,7 @@ static boolean FDECL(write_objects, (int,char *,object ***));
 static boolean FDECL(write_engravings, (int,char *,engraving ***));
 static boolean FDECL(write_maze, (int,specialmaze *));
 static boolean FDECL(write_rooms, (int,splev *));
+static boolean FDECL(write_generated, (int,int));
 static void NDECL(init_obj_classes);
 
 static struct {
@@ -190,6 +192,14 @@ static struct {
 	{ "fish shop", SEAFOOD },
 	{ "explorer shop", SANDWALKER },
 	{ "naiad shop", NAIADSHOP },
+	{ 0, 0 }
+};
+
+static struct {
+	const char *name;
+	int style;
+} genlev_styles[] = {
+	{ "tomb",	 GENLEV_TOMB },
 	{ 0, 0 }
 };
 
@@ -409,6 +419,20 @@ char *s;
 	for(i=0; room_types[i].name; i++)
 	    if (!strcmp(s, room_types[i].name))
 		return ((int) room_types[i].type);
+	return ERR;
+}
+
+/*
+ * Find a style of generated level in the table, knowing its name.
+ */
+int
+get_genlev_style(char *s)
+{
+	int i;
+
+	for (i = 0; genlev_styles[i].name; i++)
+		if (!strcmp(s, genlev_styles[i].name))
+			return genlev_styles[i].style;
 	return ERR;
 }
 
@@ -1196,14 +1220,12 @@ engraving ***engravings_p;
 }
 
 /*
- * Open and write maze or rooms file, based on which pointer is non-null.
+ * Open and write maze or rooms file, based on which pointer is non-null,
+ * or a generated level file if both are null.
  * Return TRUE on success, FALSE on failure.
  */
 boolean
-write_level_file(filename, room_level, maze_level)
-char *filename;
-splev *room_level;
-specialmaze *maze_level;
+write_level_file(char *filename, splev *room_level, specialmaze *maze_level, int genlev_style)
 {
 	int fout;
 	char lbuf[60];
@@ -1227,6 +1249,9 @@ specialmaze *maze_level;
 		return FALSE;
 	} else if (maze_level) {
 	    if (!write_maze(fout, maze_level))
+		return FALSE;
+	} else if (genlev_style) {
+	    if (!write_generated(fout, genlev_style))
 		return FALSE;
 	} else
 	    panic("write_level_file");
@@ -1452,6 +1477,22 @@ specialmaze *maze;
 	Free(maze->parts);
 	maze->parts = (mazepart **)0;
 	maze->numpart = 0;
+	return TRUE;
+}
+
+/*
+ * Here we write a generated level's style in the specified file (fd).
+ */
+static boolean
+write_generated(int fd, int genlev_style)
+{
+	lev_init init;
+	xchar style = genlev_style;
+
+	(void) memset((genericptr_t) &init, 0, sizeof init);
+	if (!write_common_data(fd, SP_LEV_GENERATED, &init, 0L))
+		return FALSE;
+	Write(fd, &style, sizeof style);
 	return TRUE;
 }
 
