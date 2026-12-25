@@ -983,6 +983,23 @@ passes_tripwires(struct monst *mon)
 	return flows_through_webs(mon) && !web_breaking_verb(mon);
 }
 
+/* Is this a magical trap that a dead magic zone has shut down? */
+boolean
+is_inert_magic_trap(struct trap *trap)
+{
+	if (!Deadmagic)
+		return FALSE;
+	switch (trap->ttyp) {
+	case TELEP_TRAP:
+	case LEVEL_TELEP:
+	case MAGIC_TRAP:
+	case POLY_TRAP:
+		return TRUE;
+	default:
+		return FALSE;
+	}
+}
+
 /* Destroys a tripwire web if mon, which has run into it, is able to. Returns whether it did. */
 STATIC_OVL boolean
 break_tripwires(struct trap *trap, struct monst *mon)
@@ -1013,6 +1030,8 @@ encounter_trap(struct trap *trap, unsigned trflags)
 	boolean forcebungle = (trflags & FORCEBUNGLE);
 
 	if (ttype == LIGHT_BEAM && passes_light_beam(&youmonst, trap))
+		return TRAP_NOT_SET_OFF;
+	if (is_inert_magic_trap(trap))
 		return TRAP_NOT_SET_OFF;
 	if (ttype == TRIPWIRE_WEB && passes_tripwires(&youmonst)) {
 		seetrap(trap);
@@ -2194,6 +2213,8 @@ int style;
 			    break;		
 			case LEVEL_TELEP:
 			case TELEP_TRAP:
+			    if (is_inert_magic_trap(t))
+				break;
 			    if (cansee(bhitpos.x, bhitpos.y))
 			    	pline("Suddenly the rolling boulder disappears!");
 			    else
@@ -2510,6 +2531,8 @@ mon_encounter_trap(struct monst *mtmp, boolean forcebungle, int *outcome)
 	    const char *fallverb;
 
 	    if (tt == LIGHT_BEAM && passes_light_beam(mtmp, trap))
+		return 0;
+	    if (is_inert_magic_trap(trap))
 		return 0;
 	    if (tt == TRIPWIRE_WEB && passes_tripwires(mtmp)) {
 		if (trap->tseen && canseemon(mtmp))

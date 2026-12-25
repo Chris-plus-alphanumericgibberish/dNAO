@@ -489,7 +489,7 @@ struct monst *mtmp;
 				trapx = xx;
 				trapy = yy;
 				m.has_defense = MUSE_TRAPDOOR;
-			} else if (t->ttyp == TELEP_TRAP && m.has_defense != MUSE_TRAPDOOR && !resists_magm(mtmp)) {
+			} else if (t->ttyp == TELEP_TRAP && !is_inert_magic_trap(t) && m.has_defense != MUSE_TRAPDOOR && !resists_magm(mtmp)) {
 				trapx = xx;
 				trapy = yy;
 				m.has_defense = MUSE_TELEPORT_TRAP;
@@ -2272,7 +2272,7 @@ struct monst *mtmp;
 			    if ((t = t_at(xx, yy)) != 0 &&
 			      (ignore_boulders || !boulder_at(xx, yy))
 			      && !onscary(xx, yy, mtmp)) {
-				if (t->ttyp == POLY_TRAP) {
+				if (t->ttyp == POLY_TRAP && !is_inert_magic_trap(t)) {
 				    trapx = xx;
 				    trapy = yy;
 				    m.has_misc = MUSE_POLY_TRAP;

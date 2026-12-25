@@ -793,7 +793,7 @@ dotele()
 	struct trap *trap;
 
 	trap = t_at(u.ux, u.uy);
-	if (trap && (!trap->tseen || (trap->ttyp != TELEP_TRAP && trap->ttyp != LEVEL_TELEP)))
+	if (trap && (!trap->tseen || (trap->ttyp != TELEP_TRAP && trap->ttyp != LEVEL_TELEP) || is_inert_magic_trap(trap)))
 		trap = 0;
 
 	if (trap) {

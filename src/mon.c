@@ -3809,6 +3809,7 @@ nexttry:
 				    (!mon_resistance(mon,FLYING) && !mon_resistance(mon,LEVITATION)))
 				&& (ttmp->ttyp != LIGHT_BEAM || !passes_light_beam(mon, ttmp))
 				&& (ttmp->ttyp != TRIPWIRE_WEB || !passes_tripwires(mon))
+				&& !is_inert_magic_trap(ttmp)
 				&& (ttmp->ttyp != WEB || (!amorphous_mon(mon) &&
 				    !(webmaker(mdat) || (Is_lolth_level(&u.uz) && !mon->mpeaceful)) && !(
 						species_tears_webs(mdat) ||

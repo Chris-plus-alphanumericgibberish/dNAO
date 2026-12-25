@@ -3441,6 +3441,7 @@ E struct monst *FDECL(activate_statue_trap,
 			(struct trap *,XCHAR_P,XCHAR_P,BOOLEAN_P));
 E void FDECL(dotrap, (struct trap *, unsigned));
 E boolean FDECL(passes_tripwires, (struct monst *));
+E boolean FDECL(is_inert_magic_trap, (struct trap *));
 E void FDECL(seetrap, (struct trap *));
 E int FDECL(mintrap_core, (struct monst *, boolean));
 E boolean FDECL(grace_escapes_trap, (struct monst *, struct trap *));
