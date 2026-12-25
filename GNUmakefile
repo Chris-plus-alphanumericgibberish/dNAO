@@ -147,6 +147,12 @@ ALL_O = $(GAME_O) $(RECOVER_O) $(MAKEDEFS_O) $(ATTKBPDEFS_O) $(DLB_O) $(DGN_COMP
 ##### BASIC RULES AND AUTOMATIC DEPENDENCY GENERATION #####
 
 MAKEFLAGS += --no-builtin-rules
+
+# compile in parallel, unless told how many jobs to use, e.g. make -j1
+ifeq ($(filter -j%,$(MAKEFLAGS)),)
+MAKEFLAGS += -j$(shell nproc 2>/dev/null || echo 1)
+endif
+
 .SUFFIXES:
 
 %.o: %.c
