@@ -50,6 +50,18 @@ struct fb_endpoint {
 	boolean need_door;       /* does W need a new dosdoor() at commit, or does one already exist? */
 };
 
+/* what the end of a group link opens into */
+#define GROUP_LINK_NONE		0
+#define GROUP_LINK_HALLWAY	1 /* hallway floor, so that the link's end will become a door */
+#define GROUP_LINK_CORRIDOR	2 /* a secret corridor */
+#define GROUP_LINK_ROOM		3 /* a room's wall, which needs a door */
+
+struct group_link_end {
+	int contact;		/* GROUP_LINK_* */
+	int room;		/* a room in the group that it connects to */
+	xchar doorx, doory;	/* for GROUP_LINK_ROOM, where to put the door */
+};
+
 /* pressure plate patterns */
 #define PLATES_CHECKERBOARD	0 /* safe just inside the first door */
 #define PLATES_STATUES_SAFE	1 /* the reverse, so statue_lined()'s statues are on safe squares */
@@ -172,6 +184,8 @@ STATIC_DCL void FDECL(set_gas_fuses,(struct linked_trap *,struct mkroom *));
 STATIC_DCL int FDECL(install_room_gas_traps,(struct mkroom *));
 STATIC_DCL void FDECL(install_room_shooting_traps,(struct mkroom *));
 STATIC_DCL void FDECL(join_by_hallways,(hallway_table,const boolean *));
+STATIC_DCL int FDECL(group_link_contact,(int,int,int,boolean,schar [COLNO][ROWNO],struct group_link_end *));
+STATIC_DCL boolean NDECL(link_room_groups);
 STATIC_DCL void NDECL(connect_by_fallback);
 STATIC_DCL void NDECL(clear_greenery_by_doors);
 STATIC_DCL int FDECL(dress_hallways,(hallway_table,struct trapped_hallway *,int));
@@ -2845,6 +2859,156 @@ join_by_hallways(hallway_table hallelbow, const boolean *allowed)
 	} while (any);
 }
 
+/* what could a group link ending at (x,y) open into?  Only looks for things in
+   the connected group of rooms with the given smeq_root(), or if !same, in any
+   other group.  owner has the root plus 1 of each corridor square's group.  Fills
+   in end, and returns its contact. */
+STATIC_OVL int
+group_link_contact(int x, int y, int root, boolean same, schar owner[COLNO][ROWNO], struct group_link_end *end)
+{
+	int i, k, wx, wy, rx, ry;
+
+	end->contact = GROUP_LINK_NONE;
+	for (i = 0; i < 4; i++) {
+		wx = x + halldx[i];
+		wy = y + halldy[i];
+		if (!isok(wx, wy))
+			continue;
+		if (owner[wx][wy]) {
+			if ((owner[wx][wy] - 1 == root) != same)
+				continue;
+			if (levl[wx][wy].typ != SCORR) {
+				end->contact = GROUP_LINK_HALLWAY;
+				end->room = owner[wx][wy] - 1;
+				return end->contact;
+			}
+			/* those beside a hallway will become doors */
+			if (!hallway_corr_adjacent(wx, wy)) {
+				end->contact = GROUP_LINK_CORRIDOR;
+				end->room = owner[wx][wy] - 1;
+			}
+		}
+		else if (end->contact == GROUP_LINK_NONE && okdoor(wx, wy)) {
+			rx = wx + halldx[i];
+			ry = wy + halldy[i];
+			for (k = 0; k < nroom; k++)
+				if (rx >= rooms[k].lx && rx <= rooms[k].hx
+					&& ry >= rooms[k].ly && ry <= rooms[k].hy
+					&& (smeq_root(k) == root) == same
+				) {
+					end->contact = GROUP_LINK_ROOM;
+					end->room = k;
+					end->doorx = wx;
+					end->doory = wy;
+					break;
+				}
+		}
+	}
+	return end->contact;
+}
+
+/* connect two disconnected groups of rooms with the shortest possible secret
+   corridor, which can start and end at any of their hallways, corridors or
+   rooms.  Returns FALSE if no two groups can be connected. */
+STATIC_OVL boolean
+link_room_groups(void)
+{
+	static xchar qx[COLNO * ROWNO], qy[COLNO * ROWNO];
+	schar owner[COLNO][ROWNO] = { { 0 } };
+	/* direction back towards the start, plus 1; 5 is the start itself */
+	schar from[COLNO][ROWNO];
+	struct group_link_end start, end;
+	int root, k, i, x, y, nx, ny, head, tail;
+	boolean beside_hallway;
+
+	for (root = 0; root < nroom; root++) {
+		boolean seen[COLNO][ROWNO] = { { FALSE } };
+
+		if (smeq_root(root) != root)
+			continue;
+		for (k = 0; k < nroom; k++) {
+			if (smeq_root(k) != root)
+				continue;
+			for (i = 0; i < rooms[k].doorct; i++) {
+				struct door *door = &doors[rooms[k].fdoor + i];
+
+				for (x = 0; x < 4; x++)
+					if (isok(door->x + halldx[x], door->y + halldy[x]))
+						mark_connected_corridor(door->x + halldx[x], door->y + halldy[x], seen);
+			}
+		}
+		for (x = 0; x < COLNO; x++)
+			for (y = 0; y < ROWNO; y++)
+				if (seen[x][y]) {
+					/* they were connected after all */
+					if (owner[x][y]) {
+						smeq_union(owner[x][y] - 1, root);
+						return TRUE;
+					}
+					owner[x][y] = root + 1;
+				}
+	}
+
+	for (root = 0; root < nroom; root++) {
+		if (smeq_root(root) != root)
+			continue;
+		(void) memset((genericptr_t) from, 0, sizeof from);
+		head = tail = 0;
+		for (x = 2; x < COLNO - 1; x++)
+			for (y = 1; y < ROWNO - 1; y++) {
+				if (levl[x][y].typ != STONE || !group_link_contact(x, y, root, TRUE, owner, &start))
+					continue;
+				if (hallway_corr_adjacent(x, y) && start.contact != GROUP_LINK_HALLWAY
+					&& group_link_contact(x, y, root, FALSE, owner, &end) != GROUP_LINK_HALLWAY
+				)
+					continue;
+				from[x][y] = 5;
+				qx[tail] = x; qy[tail] = y; tail++;
+			}
+		while (head < tail) {
+			x = qx[head]; y = qy[head]; head++;
+			beside_hallway = hallway_corr_adjacent(x, y);
+			if (group_link_contact(x, y, root, FALSE, owner, &end)
+				&& (!beside_hallway || from[x][y] == 5 || end.contact == GROUP_LINK_HALLWAY)
+			) {
+				if (end.contact == GROUP_LINK_ROOM)
+					dosdoor(end.doorx, end.doory, &rooms[end.room], hallway_fb_door_type());
+				while (from[x][y] != 5) {
+					levl[x][y].typ = SCORR;
+					i = from[x][y] - 1;
+					x += halldx[i];
+					y += halldy[i];
+				}
+				(void) group_link_contact(x, y, root, TRUE, owner, &start);
+				levl[x][y].typ = SCORR;
+				if (start.contact == GROUP_LINK_ROOM)
+					dosdoor(start.doorx, start.doory, &rooms[start.room], hallway_fb_door_type());
+				smeq_union(start.room, end.room);
+				return TRUE;
+			}
+			/* a square beside a hallway will become a door, so only the
+			   ends of the link can be there */
+			if (beside_hallway && from[x][y] != 5)
+				continue;
+			for (i = 0; i < 4; i++) {
+				nx = x + halldx[i];
+				ny = y + halldy[i];
+				if (nx < 2 || nx >= COLNO - 1 || ny < 1 || ny >= ROWNO - 1)
+					continue;
+				if (from[nx][ny] || levl[nx][ny].typ != STONE)
+					continue;
+				if (hallway_corr_adjacent(nx, ny)
+					&& group_link_contact(nx, ny, root, FALSE, owner, &end) != GROUP_LINK_HALLWAY
+				)
+					continue;
+				from[nx][ny] = (i ^ 1) + 1;
+				qx[tail] = nx; qy[tail] = ny; tail++;
+			}
+		}
+	}
+	return FALSE;
+}
+
 /* connect any rooms still disconnected with secret, 1-wide corridors */
 STATIC_OVL void
 connect_by_fallback(void)
@@ -2859,7 +3023,7 @@ connect_by_fallback(void)
 			if (hallway_fallback(a))
 				fb_any = TRUE;
 		}
-		if (!fb_any && !all_rooms_connected()){
+		if (!fb_any && !all_rooms_connected() && !link_room_groups()) {
 			impossible("connect_by_fallback: could not connect all rooms");
 			iflags.cut_level_gen_test = TRUE;
 			break;
