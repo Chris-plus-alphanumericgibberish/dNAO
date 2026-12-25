@@ -143,6 +143,7 @@ STATIC_DCL int FDECL(fb_level3_step,(struct fb_endpoint *,struct fb_endpoint *))
 STATIC_DCL void FDECL(fb_commit_endpoint,(struct fb_endpoint *));
 STATIC_DCL int FDECL(fb_try_direct_hit,(struct fb_endpoint *,int));
 STATIC_DCL boolean FDECL(hallway_fallback_attempt,(int,int,int,int,int,int));
+STATIC_DCL boolean FDECL(make_shared_wall_door,(int,int));
 STATIC_DCL boolean FDECL(hallway_fallback,(int));
 STATIC_DCL void FDECL(greenway,(int,xchar *,xchar *,xchar *,boolean *,xchar *,xchar,xchar));
 STATIC_DCL void FDECL(tree_lined,(int,int,int,boolean));
@@ -602,7 +603,7 @@ merge_adj_rooms()
 			}
 			if (yadj){
 				dp = (t->hy < u->ly) ? 1 : -1;
-				p = (t->hx < u->lx) ? &(t->hy) : &(t->ly);
+				p = (t->hy < u->ly) ? &(t->hy) : &(t->ly);
 			}
 
 			// check that it is okay to expand in that direction
@@ -1895,6 +1896,41 @@ hallway_fallback_attempt(int a, int b, int wall_a, int wall_b, int pa, int pb)
 	return TRUE;
 }
 
+/* if rooms a and b have a single wall between them, connect them with a door in
+   it.  Returns FALSE if they don't, or if there's nowhere to put a door. */
+STATIC_OVL boolean
+make_shared_wall_door(int a, int b)
+{
+	struct mkroom *ra = &rooms[a], *rb = &rooms[b];
+	int minx = max(ra->lx, rb->lx), maxx = min(ra->hx, rb->hx);
+	int miny = max(ra->ly, rb->ly), maxy = min(ra->hy, rb->hy);
+	int x, y, doorx = 0, doory = 0, chcnt = 0;
+
+	if (minx - maxx == 2 && miny <= maxy) {
+		x = maxx + 1;
+		for (y = miny; y <= maxy; y++)
+			if (okdoor(x, y) && !rn2(++chcnt)) {
+				doorx = x;
+				doory = y;
+			}
+	}
+	else if (miny - maxy == 2 && minx <= maxx) {
+		y = maxy + 1;
+		for (x = minx; x <= maxx; x++)
+			if (okdoor(x, y) && !rn2(++chcnt)) {
+				doorx = x;
+				doory = y;
+			}
+	}
+	if (!chcnt)
+		return FALSE;
+
+	dosdoor(doorx, doory, ra, hallway_fb_door_type());
+	add_door(doorx, doory, rb);
+	smeq_union(a, b);
+	return TRUE;
+}
+
 /* fallback for a room find_hallway()/carve_hallway() couldn't reach:
    try, nearest-to-farthest, every other room in a different connected
    component; for each, every axis that actually separates the two rooms
@@ -1936,6 +1972,9 @@ hallway_fallback(int a)
 		int b2 = candidates[i][0];
 		int wall_from[4], wall_to[4], gap[4], npairs, wp;
 		boolean success = FALSE;
+
+		if (make_shared_wall_door(a, b2))
+			return TRUE;
 
 		npairs = room_wall_pairs(&rooms[a], &rooms[b2], wall_from, wall_to, gap);
 
