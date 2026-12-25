@@ -162,7 +162,9 @@ extern struct trap *ftrap;
 #define GAS_TRAP 28
 #define WEAPON_TRAP 29
 #define LIGHT_BEAM 30
-#define TRAPNUM 31
+#define TRIPWIRE_WEB 31
+#define TRAPNUM 32
+
 
 //Flags for the water damage function.
 #define WD_LETHE 0x1

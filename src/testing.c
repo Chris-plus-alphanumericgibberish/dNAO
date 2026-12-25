@@ -18,7 +18,9 @@ STATIC_DCL int FDECL(pick_test_weapon, (const char *));
 STATIC_DCL const struct trap_timing *FDECL(pick_test_timing, (const char *));
 STATIC_DCL void FDECL(arm_test_weapon_trap, (struct trap *, int));
 STATIC_DCL void NDECL(test_linked_weapons);
+STATIC_DCL void FDECL(place_trigger_columns, (int));
 STATIC_DCL void NDECL(test_light_beams);
+STATIC_DCL void NDECL(test_tripwire_webs);
 
 #define TEST_READOBJNAM 1
 #define TEST_LEVELGEN 2
@@ -129,8 +131,8 @@ pick_test_option(const char *prompt, const char *const *names, int nnames)
 STATIC_OVL void
 linked_trap_testmenu(void)
 {
-	static const char *const names[] = { "Arrow and dart traps", "Gas traps", "Weapon traps", "Light beams" };
-	static void (*const place[])(void) = { test_linked_volleys, test_linked_gas, test_linked_weapons, test_light_beams };
+	static const char *const names[] = { "Arrow and dart traps", "Gas traps", "Weapon traps", "Light beams", "Tripwire webs" };
+	static void (*const place[])(void) = { test_linked_volleys, test_linked_gas, test_linked_weapons, test_light_beams, test_tripwire_webs };
 	int i = pick_test_option("Place which linked traps around you?", names, SIZE(names));
 
 	if (i >= 0)
@@ -495,14 +497,15 @@ test_linked_weapons(void)
 	pline("Placed %d weapon traps.", nplaced);
 }
 
-/* Puts a column of hidden light beams two squares to either side of you, linked to arrow traps in that side's wall. */
+/* Puts a column of hidden triggers of the given type two squares to either side of you, linked to arrow traps in that
+ * side's wall. */
 STATIC_OVL void
-test_light_beams(void)
+place_trigger_columns(int ttyp)
 {
 	static const struct trap_timing slow = { 2, 0, 0 };
 	struct linked_trap *set;
 	struct trap *trap;
-	int dx, dy, x, y, nbeams = 0, nshooters = 0;
+	int dx, dy, x, y, ntriggers = 0, nshooters = 0;
 
 	for (dx = -1; dx <= 1; dx += 2) {
 		set = make_linked_trap(LINK_VOLLEY, dx < 0 ? (struct trap_timing *)0 : &slow);
@@ -515,12 +518,25 @@ test_light_beams(void)
 			}
 			if (!free_test_square(x, y))
 				continue;
-			add_trigger(set, maketrap(x, y, LIGHT_BEAM));
-			nbeams++;
+			add_trigger(set, maketrap(x, y, ttyp));
+			ntriggers++;
 		}
 	}
-	pline("Placed %d light beams and %d arrow traps, in %s.", nbeams, nshooters, levl[u.ux][u.uy].lit ? "a lit area" : "an unlit area");
+	pline("Placed %d %ss and %d arrow traps, in %s.", ntriggers, defsyms[trap_to_defsym(ttyp)].explanation, nshooters,
+		levl[u.ux][u.uy].lit ? "a lit area" : "an unlit area");
 	pline("West: fires at once. East: fires after %d turns.", slow.initial_delay);
+}
+
+STATIC_OVL void
+test_light_beams(void)
+{
+	place_trigger_columns(LIGHT_BEAM);
+}
+
+STATIC_OVL void
+test_tripwire_webs(void)
+{
+	place_trigger_columns(TRIPWIRE_WEB);
 }
 
 /* Surrounds you with pressure plates linked to shooting traps in the walls to either side. Plates on each

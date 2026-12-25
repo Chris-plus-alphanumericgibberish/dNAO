@@ -5670,6 +5670,13 @@ boolean *shopdamage;
 	    if (t && t->ttyp == WEB && !Is_lolth_level(&u.uz) && !(u.specialSealsActive&SEAL_BLACK_WEB)) {
 		/* a burning web is too flimsy to notice if you can't see it */
 		if (cansee(x,y)) Norep("A web bursts into flames!");
+		schedule_linked_traps(t);
+		(void) delfloortrap(t);
+		if (cansee(x,y)) newsym(x,y);
+	    }
+	    else if (t && t->ttyp == TRIPWIRE_WEB) {
+		if (cansee(x,y)) Norep("A tripwire web bursts into flames!");
+		schedule_linked_traps(t);
 		(void) delfloortrap(t);
 		if (cansee(x,y)) newsym(x,y);
 	    }

@@ -894,15 +894,30 @@ light_beam_check(genericptr_t arg, long timeout)
 	resolve_linked_traps(&primed, PRIMED_BY_TRAP);
 }
 
-/* Sets off a pressure plate or light beam at x,y, where the boulder now is. */
+/* Makes the linked traps that the trap triggers go off after their initial delay, or next turn if they have none. */
+void
+schedule_linked_traps(struct trap *trap)
+{
+	struct trap_link *link;
+
+	for (link = trap->links; link; link = link->next_for_trap) {
+		if (!link->is_trigger || linked_trap_busy(link->set))
+			continue;
+		link->set->repeat = 0;
+		(void) start_timer(max(link->set->timing.initial_delay, 1), TIMER_LINKED_TRAP, LINKED_TRAP_FIRE, (genericptr_t)link->set);
+	}
+}
+
+/* Sets off a pressure plate, light beam, or web at x,y, where the boulder now is. May destroy the trap. */
 void
 boulder_sets_off_trap(struct obj *boulder, int x, int y)
 {
 	struct trap *trap;
+	boolean tears;
 
 	for (trap = ftrap; trap; trap = trap->ntrap)
 		if (trap->tx == x && trap->ty == y && !trap->pure_effector
-			&& (trap->ttyp == PRESSURE_PLATE || (trap->ttyp == LIGHT_BEAM && dimness(x, y) <= 0))
+			&& (trap->ttyp == PRESSURE_PLATE || trap->ttyp == TRIPWIRE_WEB || trap->ttyp == WEB || (trap->ttyp == LIGHT_BEAM && dimness(x, y) <= 0))
 		)
 			break;
 	if (!trap)
@@ -910,16 +925,27 @@ boulder_sets_off_trap(struct obj *boulder, int x, int y)
 
 	struct primed_links primed;
 
+	tears = trap->ttyp == TRIPWIRE_WEB
+		|| (trap->ttyp == WEB && !Is_lolth_level(&u.uz) && !(u.specialSealsActive&SEAL_BLACK_WEB));
 	prime_linked_traps(&primed, trap, TRUE);
 	if (cansee(x, y)) {
 		seetrap(trap);
 		if (trap->ttyp == LIGHT_BEAM)
 			pline("%s blocks a beam of light%s", The(xname(boulder)), trigger_message_suffix(x, y));
+		else if (trap->ttyp == TRIPWIRE_WEB)
+			pline("%s tears through a web of tripwires%s", The(xname(boulder)), trigger_message_suffix(x, y));
+		else if (trap->ttyp == WEB)
+			pline("%s %s a spider web%s", The(xname(boulder)), tears ? "tears through" : "rolls over",
+				trap->links ? trigger_message_suffix(x, y) : ".");
 		else
 			pline("A pressure plate clicks beneath %s%s", the(xname(boulder)), trigger_message_suffix(x, y));
 	}
 	else if (trap->ttyp == PRESSURE_PLATE && distu(x, y) <= 8)
 		You_hear("a click.");
+	if (tears) {
+		(void) delfloortrap(trap);
+		newsym(x, y);
+	}
 	resolve_linked_traps(&primed, PRIMED_BY_TRAP|PRIMED_BY_SQUARE);
 }
 

@@ -2168,7 +2168,15 @@ struct obj *obj;
 			/* ACCESSIBLE or POOL */
 			struct trap *trap = t_at(rx, ry);
 
-			if (trap && trap->ttyp == WEB) {
+			if (trap && trap->ttyp == TRIPWIRE_WEB && digtyp == SABER_TYP) {
+				struct primed_links primed;
+
+				Your("%s through a web of tripwires%s", aobjnam(obj, "burn"), trigger_message_suffix(rx, ry));
+				prime_linked_traps(&primed, trap, FALSE);
+				deltrap(trap);
+				newsym(rx, ry);
+				resolve_linked_traps(&primed, PRIMED_BY_TRAP);
+			} else if (trap && trap->ttyp == WEB) {
 			    if (!trap->tseen) {
 					seetrap(trap);
 					There("is a spider web there!");

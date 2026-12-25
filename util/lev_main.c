@@ -130,6 +130,7 @@ static struct {
 	{ "gas",	GAS_TRAP },
 	{ "weapon",	WEAPON_TRAP },
 	{ "light beam",	LIGHT_BEAM },
+	{ "tripwire web",	TRIPWIRE_WEB },
 	{ "rust",	RUST_TRAP },
 	{ "fire",	FIRE_TRAP },
 	{ "pit",	PIT },

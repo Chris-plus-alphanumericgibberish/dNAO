@@ -146,6 +146,7 @@ rndtrap()
 	     case GAS_TRAP:	/* no random generation */
 	     case WEAPON_TRAP:	/* no random generation */
 	     case LIGHT_BEAM:	/* no random generation */
+	     case TRIPWIRE_WEB:	/* no random generation */
 	     case MAGIC_PORTAL:	rtrap = NO_TRAP;
 				break;
 	     case TRAPDOOR:	if (!Can_dig_down(&u.uz)) rtrap = NO_TRAP;

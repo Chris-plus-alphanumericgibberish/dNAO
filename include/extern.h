@@ -1489,6 +1489,7 @@ E void FDECL(trap_whip_tricks, (struct trap *, struct obj *, struct monst *, str
 E int FDECL(spring_weapon_trap, (struct trap *, int, int));
 E void FDECL(set_off_aimed_trap, (struct trap *));
 E boolean FDECL(passes_light_beam, (struct monst *, struct trap *));
+E void FDECL(schedule_linked_traps, (struct trap *));
 E void FDECL(boulder_sets_off_trap, (struct obj *, int, int));
 E void FDECL(save_linked_traps, (int, int));
 E void FDECL(linked_trap_timeout, (genericptr_t, long));
@@ -3437,6 +3438,7 @@ E void FDECL(tomb_herd_stow, (struct monst *));
 E struct monst *FDECL(activate_statue_trap,
 			(struct trap *,XCHAR_P,XCHAR_P,BOOLEAN_P));
 E void FDECL(dotrap, (struct trap *, unsigned));
+E boolean FDECL(passes_tripwires, (struct monst *));
 E void FDECL(seetrap, (struct trap *));
 E int FDECL(mintrap_core, (struct monst *, boolean));
 E boolean FDECL(grace_escapes_trap, (struct monst *, struct trap *));

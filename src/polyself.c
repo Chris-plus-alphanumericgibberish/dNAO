@@ -1281,6 +1281,7 @@ dospinweb()
 		case GAS_TRAP:
 		case WEAPON_TRAP:
 		case LIGHT_BEAM:
+		case TRIPWIRE_WEB:
 		case RUST_TRAP:
 		case MAGIC_TRAP:
 		case ANTI_MAGIC:

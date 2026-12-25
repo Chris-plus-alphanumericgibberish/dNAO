@@ -146,7 +146,7 @@ STATIC_DCL void FDECL(scatter_trap_hints,(struct mkroom *,int));
 STATIC_DCL struct obj *FDECL(mk_uncommon_item,(int));
 STATIC_DCL boolean FDECL(central_untrapped_square,(struct mkroom *,coord *));
 STATIC_DCL void FDECL(place_traproom_treasure,(struct mkroom *,boolean));
-STATIC_DCL void FDECL(place_traproom_triggers,(struct mkroom *,int,struct linked_trap **,struct linked_trap **));
+STATIC_DCL int FDECL(place_traproom_triggers,(struct mkroom *,int,struct linked_trap **,struct linked_trap **));
 STATIC_DCL void FDECL(place_gas_vent,(struct linked_trap *,int,int));
 STATIC_DCL void FDECL(set_gas_fuses,(struct linked_trap *,struct mkroom *));
 STATIC_DCL void FDECL(install_room_gas_traps,(struct mkroom *));
@@ -2063,14 +2063,19 @@ hallway_section(struct trapped_hallway *hall, int leg, int p)
 	return leg;
 }
 
-/* usually pressure plates, but sometimes light beams where they'd be visible */
+/* usually pressure plates, but sometimes light beams where they'd be visible, or
+   tripwire webs on deeper levels */
 STATIC_OVL int
 pick_trigger_type(boolean lit)
 {
-	return (!lit && !rn2(20)) ? LIGHT_BEAM : PRESSURE_PLATE;
+	if (!lit && !rn2(20))
+		return LIGHT_BEAM;
+	if (rn2(2) && rn2(20) < depth(&u.uz) - 4)
+		return TRIPWIRE_WEB;
+	return PRESSURE_PLATE;
 }
 
-/* put pressure plates or light beams on the hallway's floor in its pattern,
+/* put triggers for linked traps on the hallway's floor in its pattern,
    and add each to its section's entry in sets as a trigger. */
 STATIC_OVL void
 place_hallway_triggers(struct linked_trap **sets, struct trapped_hallway *hall)
@@ -2358,7 +2363,7 @@ central_untrapped_square(struct mkroom *croom, coord *cc)
 }
 
 /* put treasure in the middle of a trap room, and maybe some bait, which can be
-   burnt, on its pressure plates or light beams */
+   burnt, on its triggers */
 STATIC_OVL void
 place_traproom_treasure(struct mkroom *croom, boolean burn_bait)
 {
@@ -2396,7 +2401,7 @@ place_traproom_treasure(struct mkroom *croom, boolean burn_bait)
 	for (i = rn2(3); i > 0; i--)
 		for (tryct = 0; tryct < 50; tryct++)
 			if (somexy(croom, &cc) && (trap = t_at(cc.x, cc.y))
-				&& (trap->ttyp == PRESSURE_PLATE || trap->ttyp == LIGHT_BEAM)
+				&& (trap->ttyp == PRESSURE_PLATE || trap->ttyp == LIGHT_BEAM || trap->ttyp == TRIPWIRE_WEB)
 			) {
 				otmp = mkobj_at(RANDOM_CLASS, cc.x, cc.y, MKOBJ_ARTIF);
 				if (burn_bait && otmp && (otmp->oclass == WEAPON_CLASS || otmp->oclass == ARMOR_CLASS)
@@ -2407,10 +2412,10 @@ place_traproom_treasure(struct mkroom *croom, boolean burn_bait)
 			}
 }
 
-/* put pressure plates or light beams on the room's floor in this pattern, and
+/* put triggers for linked traps on the room's floor in this pattern, and
    add each to the linked traps for its row and column as a trigger.  Either
-   can be null, and they can be the same. */
-STATIC_OVL void
+   can be null, and they can be the same.  Returns the type of trap used. */
+STATIC_OVL int
 place_traproom_triggers(struct mkroom *croom, int pattern, struct linked_trap **rows, struct linked_trap **cols)
 {
 	int ttyp = pick_trigger_type(croom->rlit);
@@ -2433,6 +2438,7 @@ place_traproom_triggers(struct mkroom *croom, int pattern, struct linked_trap **
 			if (cols[x] && cols[x] != rows[y])
 				add_trigger(cols[x], trap);
 		}
+	return ttyp;
 }
 
 /* put a gas trap in the floor at x,y, and add it to set as an effector */
@@ -2509,7 +2515,7 @@ install_room_gas_traps(struct mkroom *croom)
 		delete_linked_trap(set);
 }
 
-/* put shooting traps in the room's walls, set off by pressure plates or light beams */
+/* put shooting traps in the room's walls, and the triggers that set them off */
 STATIC_OVL void
 install_room_shooting_traps(struct mkroom *croom)
 {
@@ -2547,7 +2553,7 @@ install_room_shooting_traps(struct mkroom *croom)
 		}
 	}
 
-	place_traproom_triggers(croom, pattern, rows, cols);
+	(void) place_traproom_triggers(croom, pattern, rows, cols);
 
 	/* remove any linked traps that ended up incomplete */
 	if (whole) {
@@ -4386,6 +4392,7 @@ coord *tm;
 		    case GAS_TRAP:
 		    case WEAPON_TRAP:
 		    case LIGHT_BEAM:
+		    case TRIPWIRE_WEB:
 			kind = NO_TRAP; break;
 			case MUMMY_TRAP:
 			if (!(Is_qlocate(&u.uz) && Role_if(PM_ARCHEOLOGIST))) kind = NO_TRAP; 

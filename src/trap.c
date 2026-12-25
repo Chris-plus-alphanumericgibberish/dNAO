@@ -24,7 +24,8 @@ STATIC_DCL int FDECL(disarm_landmine, (struct trap *));
 STATIC_DCL int FDECL(encounter_trap, (struct trap *, unsigned));
 STATIC_DCL int FDECL(mon_encounter_trap, (struct monst *, boolean, int *));
 STATIC_DCL int FDECL(disarm_squeaky_board, (struct trap *));
-STATIC_DCL int FDECL(disarm_pressure_plate, (struct trap *));
+STATIC_DCL int FDECL(disarm_trigger, (struct trap *));
+STATIC_DCL boolean FDECL(break_tripwires, (struct trap *, struct monst *));
 STATIC_DCL int FDECL(disarm_loaded_trap, (struct trap *));
 STATIC_DCL boolean FDECL(try_lift, (struct monst *, struct trap *, int, BOOLEAN_P));
 STATIC_DCL int FDECL(help_monster_out, (struct monst *, struct trap *));
@@ -941,6 +942,64 @@ dotrap(struct trap *trap, unsigned trflags)
 	resolve_linked_traps(&primed, reasons);
 }
 
+STATIC_OVL boolean
+flows_through_webs(struct monst *mon)
+{
+	struct permonst *ptr = (mon == &youmonst) ? youracedata : mon->data;
+
+	return amorphous_mon(mon) || is_whirly(ptr) || unsolid(ptr);
+}
+
+/* Returns a verb for how mon breaks through webs, or null if it can't. */
+STATIC_OVL const char *
+web_breaking_verb(struct monst *mon)
+{
+	struct permonst *ptr = (mon == &youmonst) ? youracedata : mon->data;
+	struct obj *weapon = (mon == &youmonst) ? uwep : MON_WEP(mon);
+
+	if (flows_through_webs(mon)) {
+		if (ptr->mtyp == PM_FIRE_ELEMENTAL)
+			return "burn";
+		return (acidic(ptr) || ptr->mtyp == PM_GELATINOUS_CUBE) ? "dissolve" : (const char *)0;
+	}
+	if (weapon && (weapon->oartifact == ART_STING || weapon->oartifact == ART_LIECLEAVER))
+		return "slice";
+	if (mon == &youmonst && weapon && is_lightsaber(weapon) && litsaber(weapon))
+		return "burn";
+	if (species_tears_webs(ptr) || (mon->wormno && count_wsegs(mon) > 5)
+		|| (mon == &youmonst && ACURR(A_STR) >= STR18(51))
+	)
+		return "tear";
+	return (const char *)0;
+}
+
+/* The hero's steed and rider count as part of the hero. */
+boolean
+passes_tripwires(struct monst *mon)
+{
+	if (mon == &youmonst && ((u.usteed && !passes_tripwires(u.usteed)) || (u.urider && !passes_tripwires(u.urider))))
+		return FALSE;
+	return flows_through_webs(mon) && !web_breaking_verb(mon);
+}
+
+/* Destroys a tripwire web if mon, which has run into it, is able to. Returns whether it did. */
+STATIC_OVL boolean
+break_tripwires(struct trap *trap, struct monst *mon)
+{
+	const char *verb = web_breaking_verb(mon);
+	int x = trap->tx, y = trap->ty;
+
+	if (!verb)
+		return FALSE;
+	if (mon == &youmonst)
+		You("%s through the wires!", verb);
+	else if (mon == u.usteed || mon == u.urider || canseemon(mon))
+		pline("%s %s through the wires!", Monnam(mon), vtense((char *)0, verb));
+	deltrap(trap);
+	newsym(x, y);
+	return TRUE;
+}
+
 /* Applies a trap's own effects to the hero. Returns a TRAP_* outcome. */
 STATIC_OVL int
 encounter_trap(struct trap *trap, unsigned trflags)
@@ -954,6 +1013,11 @@ encounter_trap(struct trap *trap, unsigned trflags)
 
 	if (ttype == LIGHT_BEAM && passes_light_beam(&youmonst, trap))
 		return TRAP_NOT_SET_OFF;
+	if (ttype == TRIPWIRE_WEB && passes_tripwires(&youmonst)) {
+		seetrap(trap);
+		You("flow through a web of tripwires.");
+		return TRAP_NOT_SET_OFF;
+	}
 
 	if(
 		uwep && is_lightsaber(uwep) && litsaber(uwep) && 
@@ -1103,6 +1167,14 @@ encounter_trap(struct trap *trap, unsigned trflags)
 				seetrap(trap);
 				You("block a beam of light%s", trigger_message_suffix(trap->tx, trap->ty));
 			}
+			nomul(0, NULL);
+		break;
+
+		case TRIPWIRE_WEB:
+			seetrap(trap);
+			You("run into a web of tripwires%s", trigger_message_suffix(trap->tx, trap->ty));
+			if (!break_tripwires(trap, &youmonst) && !(u.usteed && break_tripwires(trap, u.usteed)) && u.urider)
+				(void) break_tripwires(trap, u.urider);
 			nomul(0, NULL);
 		break;
 
@@ -2088,6 +2160,8 @@ int style;
 			}
 		}
 		if (style == ROLL) {
+		    /* hitting something may have destroyed the trap */
+		    t = t_at(bhitpos.x, bhitpos.y);
 		    if (down_gate(bhitpos.x, bhitpos.y) != -1) {
 		        if(ship_object(singleobj, bhitpos.x, bhitpos.y, FALSE)){
 				used_up = TRUE;
@@ -2427,13 +2501,18 @@ mon_encounter_trap(struct monst *mtmp, boolean forcebungle, int *outcome)
 
 	    if (tt == LIGHT_BEAM && passes_light_beam(mtmp, trap))
 		return 0;
+	    if (tt == TRIPWIRE_WEB && passes_tripwires(mtmp)) {
+		if (trap->tseen && canseemon(mtmp))
+			pline("%s flows through a web of tripwires.", Monnam(mtmp));
+		return 0;
+	    }
 
 	    /* true when called from dotrap, inescapable is not an option */
 	    /* steed trap evasion is handled by the PC */
 	    if (mtmp == u.usteed) inescapable = TRUE;
 
 	    /* web-rippers always rip webs */
-		if(species_tears_webs(mtmp->data) && tt == WEB)
+		if(species_tears_webs(mtmp->data) && (tt == WEB || tt == TRIPWIRE_WEB))
 			inescapable = TRUE;
 
 	    if (!inescapable &&
@@ -2536,6 +2615,14 @@ mon_encounter_trap(struct monst *mtmp, boolean forcebungle, int *outcome)
 				pline("%s blocks a beam of light%s", Monnam(mtmp), trigger_message_suffix(trap->tx, trap->ty));
 				seetrap(trap);
 			}
+			break;
+
+		case TRIPWIRE_WEB:
+			if (in_sight) {
+				pline("%s runs into a web of tripwires%s", Monnam(mtmp), trigger_message_suffix(trap->tx, trap->ty));
+				seetrap(trap);
+			}
+			(void) break_tripwires(trap, mtmp);
 			break;
 
 		case BEAR_TRAP:
@@ -5183,12 +5270,12 @@ struct trap *ttmp;
 }
 
 STATIC_OVL int
-disarm_pressure_plate(struct trap *ttmp)
+disarm_trigger(struct trap *ttmp)
 {
 	int fails = try_disarm(ttmp, FALSE);
 
 	if (fails < 2) return (fails==0 ? MOVE_CANCELLED : MOVE_STANDARD);
-	You("disarm %s pressure plate.", the_your[ttmp->madeby_u]);
+	You("disarm %s %s.", the_your[ttmp->madeby_u], defsyms[trap_to_defsym(ttmp->ttyp)].explanation);
 	deltrap(ttmp);
 	newsym(u.ux + u.dx, u.uy + u.dy);
 	return MOVE_STANDARD;
@@ -5548,7 +5635,8 @@ struct obj * tool;
 			case SQKY_BOARD:
 				return disarm_squeaky_board(ttmp);
 			case PRESSURE_PLATE:
-				return disarm_pressure_plate(ttmp);
+			case TRIPWIRE_WEB:
+				return disarm_trigger(ttmp);
 			case DART_TRAP:
 				return disarm_loaded_trap(ttmp);
 			case ARROW_TRAP:
@@ -6027,6 +6115,7 @@ register struct trap *ttmp;
 	if (ttmp && ((ttmp->ttyp == SQKY_BOARD) ||
 		     (ttmp->ttyp == PRESSURE_PLATE) ||
 		     (ttmp->ttyp == LIGHT_BEAM) ||
+		     (ttmp->ttyp == TRIPWIRE_WEB) ||
 		     (ttmp->ttyp == GAS_TRAP) ||
 		     (ttmp->ttyp == BEAR_TRAP) ||
 		     (ttmp->ttyp == FLESH_HOOK) ||
