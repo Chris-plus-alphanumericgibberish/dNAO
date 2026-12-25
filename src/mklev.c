@@ -492,10 +492,7 @@ boolean nxcor;
 			add_door(xx, yy, troom);
 		}
 		// note the connection
-		if (smeq[a] < smeq[i])
-			smeq[i] = smeq[a];
-		else
-			smeq[a] = smeq[i];
+		smeq_union(a, i);
 		return;
 	}
 	if (IS_WALL(levl[xx + dx][yy + dy].typ) || IS_ROOM(levl[xx + dx][yy + dy].typ))	// prevent trying to open corridors into adjacent rooms
@@ -515,10 +512,7 @@ boolean nxcor;
 	if (okdoor(tt.x, tt.y))
 	    dodoor(tt.x, tt.y, troom, NO_DD_FLAGS);
 
-	if(smeq[a] < smeq[b])
-		smeq[b] = smeq[a];
-	else
-		smeq[a] = smeq[b];
+	smeq_union(a, b);
 }
 
 /* 
@@ -672,12 +666,14 @@ makecorridors()
 	boolean any = TRUE;
 
 	/* connect rooms to their first neighbour */
+	/* but only if they aren't connected yet */
 	for (a = 0; a < nroom - 1; a++) {
 		/* connect to-and-from multi-rooms at 1/2 the rate */
 		if ((rooms[a].rtype == JOINEDROOM || rooms[a + 1].rtype == JOINEDROOM) && rn2(2))
 			continue;
 		/* join them */
-		join(a, a + 1, FALSE);
+		if (smeq_root(a) != smeq_root(a + 1))
+			join(a, a + 1, FALSE);
 		/* allow some randomness and occasionally just stop connecting rooms in this manner */
 		if (!rn2(50))
 			break;
@@ -686,7 +682,7 @@ makecorridors()
 	/* but only if they aren't connected yet */
 	for (a = 0; a < nroom - 2; a++)
 	{
-		if (smeq[a] != smeq[a + 2])
+		if (smeq_root(a) != smeq_root(a + 2))
 			join(a, a + 2, FALSE);
 	}
 	/* make additional connections between rooms, at random */
@@ -711,7 +707,7 @@ makecorridors()
 		any = FALSE;
 		for (b = 0; b < nroom; b++)
 		{
-			if (smeq[a] != smeq[b]) {
+			if (smeq_root(a) != smeq_root(b)) {
 				join(a, b, FALSE);
 				any = TRUE;
 			}
