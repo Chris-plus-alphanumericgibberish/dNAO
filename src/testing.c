@@ -334,16 +334,22 @@ test_explosive_cloud(void)
 	pline("Gas hisses out, with a fuse of %d.", fuse);
 }
 
-/* Surrounds you with pressure plates linked to gas traps in the walls to either side. */
+/* Surrounds you with pressure plates linked to gas traps in the walls to either side, with a gas that you pick. */
 STATIC_OVL void
 test_linked_gas(void)
 {
-	struct linked_trap *set = make_linked_trap(LINK_GAS, (struct trap_timing *)0);
+	static const char *const gases[] = { "Volatile gas", "Stinking cloud", "Acid gas", "Drying gas" };	/* in order of GAS_ constants */
+	struct linked_trap *set;
 	struct trap *trap;
 	int dx, dy, x, y, nplates = 0, nvents = 0;
+	int gas_type = pick_test_option("Which gas?", gases, SIZE(gases));
 
+	if (gas_type < 0)
+		return;
+	set = make_linked_trap(LINK_GAS, (struct trap_timing *)0);
 	for (dx = -1; dx <= 1; dx += 2) {
 		if ((trap = place_test_wall_trap(u.uy, dx, GAS_TRAP)) != 0) {
+			trap->gas_type = gas_type;
 			add_effector(set, trap);
 			pline("%s vent: fuse of %d.", dx < 0 ? "West" : "East", trap->fuse);
 			nvents++;

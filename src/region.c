@@ -6,6 +6,7 @@
 
 #include "hack.h"
 #include "lev.h"
+#include "xhity.h"
 
 /*
  * This should really go into the level structure, but
@@ -58,7 +59,11 @@ static callback_proc callbacks[] = {
 #define INSIDE_GENERIC_CLOUD 0
     inside_generic_cloud,
 #define EXPIRE_GENERIC_CLOUD 1
-    expire_generic_cloud
+    expire_generic_cloud,
+#define INSIDE_DUST_CLOUD 2
+    inside_dust_cloud,
+#define EXPIRE_DUST_CLOUD 3
+    expire_dust_cloud
 };
 
 /* Should be inlined. */
@@ -657,22 +662,32 @@ run_clouds(int dest)
 void
 run_elapsed_clouds_and_traps(void)
 {
+	int i;
+
 	for (; elapsed_turns > 0; elapsed_turns--) {
 		/* the traps can release more gas */
 		run_elapsed_linked_traps(monstermoves - elapsed_turns + 1);
 		run_clouds(1|2);
+		for (i = n_regions - 1; i >= 0; i--) {
+			if (!regions[i]->spreads || regions[i]->explosive)
+				continue;
+			if (regions[i]->ttl == 0)
+				remove_region(regions[i]);
+			else if (regions[i]->ttl > 0)
+				regions[i]->ttl--;
+		}
 	}
 	run_elapsed_linked_traps(monstermoves);
 }
 
-/* Is there still an explosive cloud that was released at x,y? */
+/* Is there still a spreading cloud that was released at x,y? */
 boolean
-explosive_cloud_from(int x, int y)
+spreading_cloud_from(int x, int y)
 {
 	int i;
 
 	for (i = 0; i < n_regions; i++)
-		if (regions[i]->explosive && regions[i]->rx == x && regions[i]->ry == y)
+		if (regions[i]->spreads && regions[i]->rx == x && regions[i]->ry == y)
 			return TRUE;
 	return FALSE;
 }
@@ -838,7 +853,7 @@ xchar x, y;
 	int i;
     for (i = 0; i < n_regions; i++) {
 		if (inside_region(regions[i], x, y) &&
-			regions[i]->arg.adtyp == AD_DESC
+			regions[i]->inside_f == INSIDE_DUST_CLOUD
 		) {
 			return TRUE;
 		}
@@ -1131,15 +1146,15 @@ boolean ghostly; /* If a bones file restore */
 	mread(fd, (genericptr_t) &regions[i]->explosive, sizeof (boolean));
 	mread(fd, (genericptr_t) &regions[i]->blast_dice, sizeof (int));
 	mread(fd, (genericptr_t) &regions[i]->blast_adtyp, sizeof (uchar));
-	/* check for expired region; explosive clouds are left for run_elapsed_clouds_and_traps() */
-	if (regions[i]->ttl >= 0 && !regions[i]->explosive)
+	/* check for expired region; explosive and spreading clouds are left for run_elapsed_clouds_and_traps() */
+	if (regions[i]->ttl >= 0 && !regions[i]->explosive && !regions[i]->spreads)
 	    regions[i]->ttl =
 		(regions[i]->ttl > tmstamp) ? regions[i]->ttl - (short)tmstamp : 0;
     }
     /* remove expired regions, do not trigger the expire_f callback (yet!);
        also update monster lists if this data is coming from a bones file */
     for (i = n_regions - 1; i >= 0; i--)
-	if (regions[i]->ttl == 0 && !regions[i]->explosive)
+	if (regions[i]->ttl == 0 && !regions[i]->explosive && !regions[i]->spreads)
 	    remove_region(regions[i]);
 	else if (ghostly && regions[i]->n_monst > 0)
 	    reset_region_mids(regions[i]);
@@ -1281,8 +1296,6 @@ genericptr_t p2;
     switch(cloud_data->adtyp){
 	case AD_DRST:
 		return expire_gas_cloud(p1, p2);
-	case AD_DESC:
-		return expire_dust_cloud(p1, p2);
 	case AD_SLOW:
 		return expire_fog_cloud(p1, p2);
     }
@@ -1297,6 +1310,30 @@ genericptr_t p2;
     }
     return TRUE;		/* OK, it's gone, you can free it! */
 }
+
+/* Is x,y in a spreading cloud of the same kind as reg that takes precedence over it, by being stronger or, if equal,
+ * earlier? */
+static boolean
+in_dominant_spreading_cloud(NhRegion *reg, int x, int y)
+{
+	int i;
+	boolean earlier = TRUE;
+
+	for (i = 0; i < n_regions; i++) {
+		if (regions[i] == reg) {
+			earlier = FALSE;
+			continue;
+		}
+		if (!regions[i]->spreads || regions[i]->explosive || regions[i]->arg.adtyp != reg->arg.adtyp)
+			continue;
+		if (regions[i]->arg.damage < reg->arg.damage || (regions[i]->arg.damage == reg->arg.damage && !earlier))
+			continue;
+		if (inside_region(regions[i], x, y))
+			return TRUE;
+	}
+	return FALSE;
+}
+
 boolean
 inside_generic_cloud(p1, p2)
 genericptr_t p1;
@@ -1311,16 +1348,17 @@ genericptr_t p2;
 
     reg = (NhRegion *) p1;
     cloud_data = (struct region_arg *) &reg->arg;
+    mdef = p2 ? (struct monst *) p2: &youmonst;
+    /* gas from several vents is no worse than gas from one */
+    if (reg->spreads && in_dominant_spreading_cloud(reg, x(mdef), y(mdef)))
+	return FALSE;
     switch(cloud_data->adtyp){
 	case AD_DRST:
 		return inside_gas_cloud(p1, p2);
-	case AD_DESC:
-		return inside_dust_cloud(p1, p2);
 	case AD_SLOW:
 		return inside_fog_cloud(p1, p2);
     }
     /* If not a specially handled type, do generic handling */
-    mdef = p2 ? (struct monst *) p2: &youmonst;
     boolean youdef = (mdef == &youmonst);
 	int mndx = monsndx(mdef->data);
 	if (youdef && Invulnerable)
@@ -1753,7 +1791,7 @@ int damage;
     NhRect tmprect;
     struct region_arg cloud_data;
     cloud_data.damage = damage;
-    cloud_data.adtyp = AD_DESC;
+    cloud_data.adtyp = AD_PHYS;
 
     cloud = create_region((NhRect *) 0, 0);
     nrect = radius;
@@ -1772,13 +1810,33 @@ int damage;
 	cloud->rx = x;
 	cloud->ry = y;
 	clear_heros_fault(cloud);/* assumes never the player's fault */
-    cloud->inside_f = INSIDE_GENERIC_CLOUD;
-    cloud->expire_f = EXPIRE_GENERIC_CLOUD;
+    cloud->inside_f = INSIDE_DUST_CLOUD;
+    cloud->expire_f = EXPIRE_DUST_CLOUD;
     cloud->arg = cloud_data;
     cloud->visible = TRUE;
     cloud->glyph = cmap_to_glyph(S_dust);
     add_region(cloud);
     return cloud;
+}
+
+/* Releases a cloud of damage type adtyp at x,y that spreads for the given number of turns and then vanishes. */
+NhRegion *
+create_spreading_cloud(int x, int y, int adtyp, int damage, int turns, boolean yours)
+{
+	NhRegion *cloud;
+	struct region_arg cloud_data;
+
+	if (adtyp == AD_DRST)
+		cloud = create_gas_cloud(x, y, 1, damage, yours);
+	else {
+		cloud_data.adtyp = adtyp;
+		cloud_data.damage = damage;
+		cloud = create_generic_cloud(x, y, 1, &cloud_data, yours);
+	}
+	cloud->ttl = turns;
+	cloud->spreads = TRUE;
+	cloud->expire_f = NO_CALLBACK;	/* otherwise, strong gas would linger */
+	return cloud;
 }
 
 /* Releases gas at x,y that spreads for fuse turns and then explodes for dice d6 of fire damage. */

@@ -170,7 +170,7 @@ linked_trap_busy(struct linked_trap *set)
 		return TRUE;
 	if (set->type == LINK_GAS) {
 		for (link = set->effectors; link; link = link->next_in_set)
-			if (explosive_cloud_from(link->trap->tx + link->trap->shotdx, link->trap->ty + link->trap->shotdy))
+			if (spreading_cloud_from(link->trap->tx + link->trap->shotdx, link->trap->ty + link->trap->shotdy))
 				return TRUE;
 	}
 	return FALSE;
@@ -763,16 +763,35 @@ can_release_gas(struct trap *trap)
 {
 	int x = trap->tx + trap->shotdx, y = trap->ty + trap->shotdy;
 
-	return trap->ttyp == GAS_TRAP && gas_can_enter(x, y) && !explosive_cloud_from(x, y);
+	return trap->ttyp == GAS_TRAP && gas_can_enter(x, y) && !spreading_cloud_from(x, y);
 }
 
 void
 release_trap_gas(struct trap *trap)
 {
-	int dice = 4 + min(depth(&u.uz) / 15, 2);
+	int x = trap->tx + trap->shotdx, y = trap->ty + trap->shotdy;
+	int tier = min(depth(&u.uz) / 15, 2);
+	int turns = trap->fuse + 2;	/* other gases outlast volatile gas by two turns */
 
-	if (can_release_gas(trap))
-		(void) create_explosive_cloud(trap->tx + trap->shotdx, trap->ty + trap->shotdy, dice, trap->fuse, trap->madeby_u);
+	if (!can_release_gas(trap))
+		return;
+	switch (trap->gas_type) {
+	case GAS_VOLATILE:
+		(void) create_explosive_cloud(x, y, 4 + tier, trap->fuse, trap->madeby_u);
+		break;
+	case GAS_STINKING:
+		(void) create_spreading_cloud(x, y, AD_DRST, 4 + 2 * tier, turns, trap->madeby_u);
+		break;
+	case GAS_ACID:
+		(void) create_spreading_cloud(x, y, AD_ACID, 6 + 2 * tier, turns, trap->madeby_u);
+		break;
+	case GAS_DRYING:
+		(void) create_spreading_cloud(x, y, AD_DESC, 6 + 2 * tier, turns, trap->madeby_u);
+		break;
+	default:
+		impossible("gas trap with unknown gas %d", (int) trap->gas_type);
+		break;
+	}
 }
 
 /* Releases the gas from all of the set's gas traps. */

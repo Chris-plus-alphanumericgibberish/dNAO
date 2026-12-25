@@ -12821,7 +12821,7 @@ int vis;
 		/* message, do special effects */
 		if (dmg) {
 			if (youdef) {
-				if (Hallucination) pline("Ouch!  You've been slimed!");
+				if (Hallucination && magr) pline("Ouch!  You've been slimed!");
 				else You("are covered in acid! It burns!");
 				exercise(A_STR, FALSE);
 			}
@@ -12834,11 +12834,15 @@ int vis;
 		}
 		else {
 			if (youdef) {
-				You("are covered in seemingly harmless goo.");
+				if (!magr)
+					You("are surrounded by a cloud of seemingly harmless mist.");
+				else
+					You("are covered in seemingly harmless goo.");
 			}
 			else if (vis&VIS_MDEF) {
-				pline("%s is covered in goo.",
-					Monnam(mdef));
+				if (magr)
+					pline("%s is covered in goo.",
+						Monnam(mdef));
 			}
 		}
 		/* set killer for cloud */
@@ -13112,6 +13116,11 @@ int vis;
 			/* heal from damage dealt*/
 			if(magr)
 				heal(magr, min(*hp(mdef), dmg));
+		}
+		/* set killer for cloud */
+		if (!magr) {
+			killer = "desiccating cloud";
+			killer_format = KILLED_BY_AN;
 		}
 		/* deal damage */
 		result = xdamagey(magr, mdef, attk, dmg);

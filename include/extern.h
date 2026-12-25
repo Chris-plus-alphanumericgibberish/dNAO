@@ -2922,10 +2922,11 @@ E NhRegion* FDECL(create_fog_cloud, (XCHAR_P, XCHAR_P, int, int, boolean));
 E int FDECL(mithardir_dust_inhale, (struct monst *, int, int *));
 E NhRegion* FDECL(create_dust_cloud, (XCHAR_P, XCHAR_P, int, int));
 E NhRegion* FDECL(create_explosive_cloud, (int, int, int, int, boolean));
+E NhRegion* FDECL(create_spreading_cloud, (int, int, int, int, int, boolean));
 E boolean FDECL(ignite_explosive_clouds, (int, int));
 E void NDECL(run_elapsed_clouds_and_traps);
 E boolean FDECL(gas_can_enter, (int, int));
-E boolean FDECL(explosive_cloud_from, (int, int));
+E boolean FDECL(spreading_cloud_from, (int, int));
 E void FDECL(ignite_clouds_with_adtyp, (int, int, int));
 E void NDECL(explode_lit_gas_around_hero);
 

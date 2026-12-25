@@ -36,7 +36,10 @@ struct trap {
 		/* statue */
 		unsigned int statueid;	/* object id of original statue trap on square to activate */
 		/* gas trap */
-		short fuse;		/* turns that the gas spreads for before it explodes */
+		struct {
+			short fuse;		/* turns until volatile gas explodes; other gases last a little longer */
+			unsigned short gas_type;	/* GAS_ constant */
+		};
 	};
 	struct obj* ammo;	/* stored ammo */
 	schar shotdx, shotdy;	/* direction it fires or releases gas in; 0,0 is its own square */
@@ -165,6 +168,11 @@ extern struct trap *ftrap;
 #define TRIPWIRE_WEB 31
 #define TRAPNUM 32
 
+/* what a gas trap releases */
+#define GAS_VOLATILE 0
+#define GAS_STINKING 1
+#define GAS_ACID 2
+#define GAS_DRYING 3
 
 //Flags for the water damage function.
 #define WD_LETHE 0x1

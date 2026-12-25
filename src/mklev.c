@@ -149,7 +149,7 @@ STATIC_DCL void FDECL(place_traproom_treasure,(struct mkroom *,boolean));
 STATIC_DCL int FDECL(place_traproom_triggers,(struct mkroom *,int,struct linked_trap **,struct linked_trap **));
 STATIC_DCL void FDECL(place_gas_vent,(struct linked_trap *,int,int));
 STATIC_DCL void FDECL(set_gas_fuses,(struct linked_trap *,struct mkroom *));
-STATIC_DCL void FDECL(install_room_gas_traps,(struct mkroom *));
+STATIC_DCL int FDECL(install_room_gas_traps,(struct mkroom *));
 STATIC_DCL void FDECL(install_room_shooting_traps,(struct mkroom *));
 STATIC_DCL int FDECL(makehallways,(struct trapped_hallway *));
 STATIC_DCL void NDECL(mk_healer_pet_level);
@@ -2476,14 +2476,17 @@ set_gas_fuses(struct linked_trap *set, struct mkroom *croom)
 		link->trap->fuse = fuse;
 }
 
-/* put gas vents in the room's floor, set off by pressure plates or light beams */
-STATIC_OVL void
+/* put gas vents in the room's floor, and the triggers that set them off.
+   Returns the GAS_ constant for the gas. */
+STATIC_OVL int
 install_room_gas_traps(struct mkroom *croom)
 {
 	static const int spaced[] = { PLATES_RINGS, PLATES_WIDE_RINGS };
 	struct linked_trap *rows[ROWNO] = { 0 }, *cols[COLNO] = { 0 };
 	struct linked_trap *set;
+	struct trap_link *link;
 	struct trap_timing timing = { 0 };
+	int gas_type;
 	int pattern = pick_room_plate_pattern(croom->hx - croom->lx + 1, croom->hy - croom->ly + 1, spaced, SIZE(spaced));
 	int x, y;
 	coord cc;
@@ -2509,10 +2512,22 @@ install_room_gas_traps(struct mkroom *croom)
 		rows[y] = set;
 	for (x = croom->lx; x <= croom->hx; x++)
 		cols[x] = set;
-	place_traproom_triggers(croom, pattern, rows, cols);
+	switch (place_traproom_triggers(croom, pattern, rows, cols)) {
+	case TRIPWIRE_WEB:
+		/* explosions would burn webs */
+		gas_type = rn2(3) ? GAS_STINKING : GAS_ACID;
+		break;
+	case PRESSURE_PLATE:
+	default:
+		gas_type = rn2(6) ? GAS_VOLATILE : GAS_ACID;
+		break;
+	}
+	for (link = set->effectors; link; link = link->next_in_set)
+		link->trap->gas_type = gas_type;
 
 	if (!set->triggers || !set->effectors)
 		delete_linked_trap(set);
+	return gas_type;
 }
 
 /* put shooting traps in the room's walls, and the triggers that set them off */
@@ -2572,18 +2587,18 @@ install_room_shooting_traps(struct mkroom *croom)
 	scatter_trap_hints(croom, ttyp);
 }
 
-/* fill a room with pressure plates or light beams, the traps that they set off,
-   and some treasure.  The room must be rectangular and already have walls. */
+/* fill a room with linked traps, their triggers, and some treasure.  The room
+   must be rectangular and already have walls. */
 void
 fill_traproom(struct mkroom *croom)
 {
-	boolean gas = !rn2(4);
+	boolean explosive = FALSE;
 
-	if (gas)
-		install_room_gas_traps(croom);
+	if (!rn2(4))
+		explosive = install_room_gas_traps(croom) == GAS_VOLATILE;
 	else
 		install_room_shooting_traps(croom);
-	place_traproom_treasure(croom, gas);
+	place_traproom_treasure(croom, explosive);
 }
 
 /* alternate to makecorridors(): 3-tile-wide hallways, at most one turn.

@@ -220,6 +220,8 @@ int adtyp;
 		return CLR_WHITE;
 	case AD_DRLI:
 		return CLR_MAGENTA;
+	case AD_DESC:
+		return CLR_BROWN;
 	default:
 		impossible("unaccounted-for zap type in zap_glyph_color: %d", adtyp);
 		return CLR_WHITE;

@@ -5430,7 +5430,7 @@ printAttacks(buf, ptr)
 		"Mercury blade",		/*119*/
 		"Gold transmutation", 	/*120*/
 		"[[Holy fire]]", 		/*121*/
-		"[[Dessication]]",		/*122*/
+		"[[Desiccation]]",		/*122*/
 		"[[Anger god]]",		/*123*/
 		"[[four seasons]]",		/*124*/
 		"[[pollen]]",			/*125*/

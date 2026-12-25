@@ -409,6 +409,7 @@ register int x, y, typ;
 			break;
 	    case GAS_TRAP:
 		ttmp->fuse = rn1(3, 4);
+		ttmp->gas_type = GAS_VOLATILE;
 		break;
 	    case LIGHT_BEAM:
 		ttmp->blocked = FALSE;
