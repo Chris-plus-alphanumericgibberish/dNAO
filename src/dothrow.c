@@ -826,6 +826,10 @@ mhurtle(mon, dx, dy, range, huge)
 	if (!isok(mon->mx, mon->my))
 	    return;
 
+	/* The hero's steed and rider aren't on the map, and only move with the hero */
+	if (mon == u.usteed || mon == u.urider)
+	    return;
+
 	/* At the very least, debilitate the monster */
 //	mon->movement = 0;
 	mon->movement -= 10;
