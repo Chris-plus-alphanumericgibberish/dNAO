@@ -3426,6 +3426,7 @@ E coord *FDECL(gettrack, (int,int,int));
 
 /* ### trap.c ### */
 
+E void FDECL(learn_all_traps, (struct monst *));
 E boolean FDECL(burnarmor,(struct monst *, BOOLEAN_P));
 E boolean FDECL(rust_dmg, (struct obj *,const char *,int,BOOLEAN_P,struct monst *,BOOLEAN_P));
 E void FDECL(grease_protect, (struct obj *,const char *,struct monst *));

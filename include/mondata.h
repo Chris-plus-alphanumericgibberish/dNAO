@@ -33,6 +33,8 @@
 #define mon_blocked(mon,typ)	(((mon)->mblocked[((typ)-1)/32] & (0x1L << ((typ)-1)%32)) != 0)
 #define mon_vulnerability(mon,typ)	(((mon)->acquired_weaknesses[((typ)-1)/32] & (0x1L << ((typ)-1)%32)) != 0)
 #define mon_acquired_trinsic(mon,typ) (((mon)->acquired_trinsics[((typ)-1)/32] & (0x1L << ((typ)-1)%32)) != 0)
+#define knows_trap(mon,ttyp)	(((mon)->mtrapseen[((ttyp)-1)/32] & (1UL << (((ttyp)-1)%32))) != 0)
+#define learn_trap(mon,ttyp)	((mon)->mtrapseen[((ttyp)-1)/32] |= (1UL << (((ttyp)-1)%32)))
 #define mon_resistance(mon,typ)	(mon_intrinsic(mon,typ) || mon_extrinsic(mon,typ) || (typ == SWIMMING && Is_waterlevel(&u.uz)) || \
 	(typ == TELEPORT && mad_monster_turn(mon, MAD_NON_EUCLID) && !(mon)->mpeaceful) || (typ == TELEPORT_CONTROL && mad_monster_turn(mon, MAD_NON_EUCLID)) || \
 	(typ == TELEPAT && mon != &youmonst && !mindless((mon)->data) && uarmh && uarmh->oartifact == ART_ENFORCED_MIND && distu((mon)->mx, (mon)->my) <= etele_dist))

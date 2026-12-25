@@ -802,7 +802,7 @@ struct mkroom	*sroom;
 	shk->isshk = shk->mpeaceful = 1;
 	set_malign(shk);
 	shk->msleeping = 0;
-	shk->mtrapseen = ~0;	/* we know all the traps already */
+	learn_all_traps(shk);	/* we know all the traps already */
 	ESHK(shk)->shoproom = (sroom - rooms) + ROOMOFFSET;
 	sroom->resident = shk;
 	ESHK(shk)->shoptype = sroom->rtype;

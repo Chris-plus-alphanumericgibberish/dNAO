@@ -1082,7 +1082,7 @@ encounter_trap(struct trap *trap, unsigned trflags)
 	}
 
 #ifdef STEED
-	if (u.usteed) u.usteed->mtrapseen |= (1 << (ttype-1));
+	if (u.usteed) learn_trap(u.usteed, ttype);
 #endif
 
 	switch(ttype) {
@@ -2397,6 +2397,15 @@ schar dx,dy;
 #endif /* OVL3 */
 #ifdef OVL1
 
+void
+learn_all_traps(struct monst *mon)
+{
+	int ttyp;
+
+	for (ttyp = NO_TRAP + 1; ttyp < TRAPNUM; ttyp++)
+		learn_trap(mon, ttyp);
+}
+
 /* Return TRUE if the hero's trap grace guarantees that mtmp, the hero's pet, escapes a known trap when it steps on it. */
 boolean
 grace_escapes_trap(struct monst *mtmp, struct trap *trap)
@@ -2408,7 +2417,7 @@ grace_escapes_trap(struct monst *mtmp, struct trap *trap)
 		return FALSE;
 	if (((tt == HOLE || tt == PIT) && In_sokoban(&u.uz) && !trap->madeby_u) || tt == STATUE_TRAP)
 		return FALSE;
-	return ((mtmp->mtrapseen & (1 << (tt-1))) != 0 || (tt == HOLE && !mindless_mon(mtmp)));
+	return (knows_trap(mtmp, tt) || (tt == HOLE && !mindless_mon(mtmp)));
 }
 
 /* Handles a monster encountering whatever trap is at its location, including anything linked to it.
@@ -2517,7 +2526,7 @@ mon_encounter_trap(struct monst *mtmp, boolean forcebungle, int *outcome)
 			inescapable = TRUE;
 
 	    if (!inescapable &&
-		    ((mtmp->mtrapseen & (1 << (tt-1))) != 0 ||
+		    (knows_trap(mtmp, tt) ||
 			(tt == HOLE && !mindless_mon(mtmp)))) {
 		/* it has been in such a trap - perhaps it escapes */
 		if (!forcebungle && (rn2(4) || grace_active(AAT_GRACE_TRAPS, mtmp, (struct obj *)0, 0, GRACE_STRONG, (int *)0))) {
@@ -2525,7 +2534,7 @@ mon_encounter_trap(struct monst *mtmp, boolean forcebungle, int *outcome)
 			return(0);
 		}
 	    } else {
-		mtmp->mtrapseen |= (1 << (tt-1));
+		learn_trap(mtmp, tt);
 		/* the hero's grace lets pets escape traps they hadn't seen */
 		if (!inescapable && !forcebungle && grace_active(AAT_GRACE_TRAPS, mtmp, (struct obj *)0, 0, GRACE_STRONG, (int *)0) && rn2(3)) {
 			*outcome = TRAP_ESCAPED;

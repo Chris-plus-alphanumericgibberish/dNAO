@@ -3818,7 +3818,7 @@ nexttry:
 						mwep->oartifact == ART_LIECLEAVER))))
 			) {
 			    if (!(flag & ALLOW_TRAPS)) {
-				if (mon->mtrapseen & (1L << (ttmp->ttyp - 1)) || mon_resistance(mon, SEARCHING))
+				if (knows_trap(mon, ttmp->ttyp) || mon_resistance(mon, SEARCHING))
 				    continue;
 			    }
 			    info[cnt] |= ALLOW_TRAPS;

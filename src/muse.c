@@ -559,7 +559,7 @@ struct monst *mtmp;
 		     * about teleport traps.
 		     */
 		    if (!notel_level() ||
-			!(mtmp->mtrapseen & (1 << (TELEP_TRAP-1)))) {
+			!knows_trap(mtmp, TELEP_TRAP)) {
 			m.defensive = obj;
 			m.has_defense = (mon_has_amulet(mtmp))
 				? MUSE_WAN_TELEPORTATION
@@ -574,7 +574,7 @@ struct monst *mtmp;
 			    && !mtmp->isgd && !mtmp->ispriest))) {
 		    /* see WAN_TELEPORTATION case above */
 		    if (!notel_level() ||
-			!(mtmp->mtrapseen & (1 << (TELEP_TRAP-1)))) {
+			!knows_trap(mtmp, TELEP_TRAP)) {
 			m.defensive = obj;
 			m.has_defense = MUSE_SCR_TELEPORTATION;
 		    }
@@ -722,7 +722,7 @@ mon_tele:
 			makeknown(how);
 		    /* monster learns that teleportation isn't useful here */
 		    if (notel_level())
-			mtmp->mtrapseen |= (1 << (TELEP_TRAP-1));
+			learn_trap(mtmp, TELEP_TRAP);
 		    return 2;
 		}
 		if ((
@@ -747,7 +747,7 @@ mon_tele:
 		mbhit(mtmp,rn1(8,6),mbhitm,bhito,otmp);
 		/* monster learns that teleportation isn't useful here */
 		if (notel_level())
-		    mtmp->mtrapseen |= (1 << (TELEP_TRAP-1));
+		    learn_trap(mtmp, TELEP_TRAP);
 		m_using = FALSE;
 		return 2;
 	case MUSE_SCR_TELEPORTATION:

@@ -6,6 +6,7 @@
 #define MONST_H
 
 #include "prop.h"
+#include "traptype.h"
 #include "attrib.h"
 #include "atkbpnames.h"
 
@@ -313,7 +314,7 @@ struct monst {
 #define STRAT_GOALX(s)	((xchar)((s & STRAT_XMASK) >> 16))
 #define STRAT_GOALY(s)	((xchar)((s & STRAT_YMASK) >> 8))
 
-	long mtrapseen;		/* bitmap of traps we've been trapped in */
+	unsigned long int mtrapseen[MTRAPSEEN_LISTSIZE];	/* bitmap of traps we've been trapped in */
 	long mlstmv;		/* for catching up with lost time */
 #ifndef GOLDOBJ
 	long mgold;

@@ -261,7 +261,7 @@ int sanctum;   /* is it the seat of the high priest? */
 		EPRI(priest)->shrpos.x = sx;
 		EPRI(priest)->shrpos.y = sy;
 		assign_level(&(EPRI(priest)->shrlevel), lvl);
-		priest->mtrapseen = ~0;	/* traps are known */
+		learn_all_traps(priest);	/* traps are known */
 		if(In_mordor_depths(&u.uz)){
 			priest->ispriest = 1;
 			priest->msleeping = 0;
@@ -939,7 +939,7 @@ boolean peaceful;
 	}
 
 	roamer->isminion = TRUE;
-	roamer->mtrapseen = ~0;		/* traps are known */
+	learn_all_traps(roamer);		/* traps are known */
 	roamer->mpeaceful = peaceful;
 	roamer->msleeping = 0;
 	set_malign(roamer); /* peaceful may have changed */

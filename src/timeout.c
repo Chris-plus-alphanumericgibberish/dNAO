@@ -2791,7 +2791,7 @@ struct obj *obj;
 	
 	
 	EMON(obj)->encouraged = mon->encouraged;
-	EMON(obj)->mtrapseen = mon->mtrapseen;
+	memcpy(EMON(obj)->mtrapseen, mon->mtrapseen, sizeof(mon->mtrapseen));
 	EMON(obj)->mfaction = mon->mfaction;
 	return obj;
 }

@@ -6,6 +6,9 @@
 
 #ifndef TRAP_H
 #define TRAP_H
+
+#include "traptype.h"
+
 struct trap_link;
 struct ls_t;
 struct timer;
@@ -130,43 +133,6 @@ extern struct trap *ftrap;
 #define AS_OK		 0	/* didn't fail */
 #define AS_NO_MON	 1	/* makemon failed */
 #define AS_MON_IS_UNIQUE 2	/* statue monster is unique */
-
-/* Note: if adding/removing a trap, adjust trap_engravings[] in mklev.c */
-
-/* unconditional traps */
-#define NO_TRAP		0
-#define ARROW_TRAP	1
-#define DART_TRAP	2
-#define ROCKTRAP	3
-#define SQKY_BOARD	4
-#define BEAR_TRAP	5
-#define LANDMINE	6
-#define ROLLING_BOULDER_TRAP	7
-#define SLP_GAS_TRAP	8
-#define RUST_TRAP	9
-#define FIRE_TRAP	10
-#define PIT		11
-#define SPIKED_PIT	12
-#define HOLE		13
-#define TRAPDOOR	14
-#define TELEP_TRAP	15
-#define LEVEL_TELEP	16
-#define MAGIC_PORTAL	17
-#define WEB		18
-#define STATUE_TRAP	19
-#define MAGIC_TRAP	20
-#define ANTI_MAGIC	21
-#define POLY_TRAP	22
-#define VIVI_TRAP	23
-#define MUMMY_TRAP	24
-#define SWITCH_TRAP	25
-#define FLESH_HOOK	26
-#define PRESSURE_PLATE 27
-#define GAS_TRAP 28
-#define WEAPON_TRAP 29
-#define LIGHT_BEAM 30
-#define TRIPWIRE_WEB 31
-#define TRAPNUM 32
 
 /* what a gas trap releases */
 #define GAS_VOLATILE 0

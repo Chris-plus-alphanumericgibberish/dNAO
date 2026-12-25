@@ -15460,16 +15460,21 @@ int faction;
 	else mtmp->female = rn2(2);	/* ignored for neuters */
 
 	// if (ptr->mtyp == urole.ldrnum)		/* leader knows about portal */
-	    // mtmp->mtrapseen |= (1L << (MAGIC_PORTAL-1));
+	    // learn_trap(mtmp, MAGIC_PORTAL);
 	// if (ptr->mtyp == PM_OONA)  /* don't trigger statue traps */
-		// mtmp->mtrapseen |= (1L << (STATUE_TRAP-1));
-	if (In_sokoban(&u.uz) && !mindless(ptr))  /* know about traps here */
-	    mtmp->mtrapseen = (1L << (PIT - 1)) | (1L << (HOLE - 1));
-	if (In_endgame(&u.uz))  /* know about fire traps here */
-	    mtmp->mtrapseen = (1L << (PIT - 1)) | (1L << (FIRE_TRAP - 1) | (1L << (MAGIC_PORTAL-1)));
+		// learn_trap(mtmp, STATUE_TRAP);
+	if (In_sokoban(&u.uz) && !mindless(ptr)) {  /* know about traps here */
+	    learn_trap(mtmp, PIT);
+	    learn_trap(mtmp, HOLE);
+	}
+	if (In_endgame(&u.uz)) {  /* know about fire traps here */
+	    learn_trap(mtmp, PIT);
+	    learn_trap(mtmp, FIRE_TRAP);
+	    learn_trap(mtmp, MAGIC_PORTAL);
+	}
 	if (ptr->mtyp == urole.ldrnum || ptr->mtyp == urole.guardnum)		/* leader and guards knows about all traps */
-	    mtmp->mtrapseen |= ~0;
-	mtmp->mtrapseen |= (1L << (STATUE_TRAP-1)); /* all monsters should avoid statue traps */
+	    learn_all_traps(mtmp);
+	learn_trap(mtmp, STATUE_TRAP); /* all monsters should avoid statue traps */
 
 	place_monster(mtmp, x, y);
 	mtmp->mpeaceful  = FALSE;
