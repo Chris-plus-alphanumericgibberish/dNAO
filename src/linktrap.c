@@ -176,33 +176,58 @@ linked_trap_busy(struct linked_trap *set)
 	return FALSE;
 }
 
-/* Returns the end of a message about a trigger at x,y being set off, which hints at what it does. */
-const char *
-trigger_message_suffix(int x, int y)
+/* Returns the DELAY_SOUND_* that setting off a trigger at x,y would start, or -1 for none. Fills in whether the trigger
+ * is linked to anything, and whether it would set something off immediately. */
+STATIC_OVL int
+trigger_delay_sound(int x, int y, boolean *linked, boolean *immediate)
 {
 	struct trap *trap;
 	struct trap_link *link;
-	boolean linked = FALSE, delayed = FALSE;
-	int sound = DELAY_SOUND_GRINDING;
+	int sound = -1;
 
+	*linked = *immediate = FALSE;
 	for (trap = ftrap; trap; trap = trap->ntrap) {
 		if (trap->tx != x || trap->ty != y || trap->pure_effector)
 			continue;
 		for (link = trap->links; link; link = link->next_for_trap) {
 			if (!link->is_trigger)
 				continue;
-			linked = TRUE;
+			*linked = TRUE;
 			if (linked_trap_busy(link->set))
 				continue;
-			if (!link->set->timing.initial_delay)
-				return "!";
-			delayed = TRUE;
+			if (!link->set->timing.initial_delay) {
+				*immediate = TRUE;
+				return -1;
+			}
 			sound = link->set->timing.delay_sound;
 		}
 	}
-	if (!delayed)
+	return sound;
+}
+
+/* Returns the end of a message about a trigger at x,y being set off, which hints at what it does. */
+const char *
+trigger_message_suffix(int x, int y)
+{
+	boolean linked, immediate;
+	int sound = trigger_delay_sound(x, y, &linked, &immediate);
+
+	if (immediate)
+		return "!";
+	if (sound < 0)
 		return linked ? "." : ", but nothing happens.";
 	return sound == DELAY_SOUND_HISSING ? ", and a faint hissing starts!" : ", and something starts grinding in the walls!";
+}
+
+/* Lets the hero hear any delayed trap that setting off a trigger at x,y would start, without revealing the trigger. */
+void
+hear_trigger_delay(int x, int y)
+{
+	boolean linked, immediate;
+	int sound = trigger_delay_sound(x, y, &linked, &immediate);
+
+	if (sound >= 0)
+		You_hear(sound == DELAY_SOUND_HISSING ? "a faint hissing start!" : "something start grinding in the walls!");
 }
 
 /* Adds the linked traps triggered by trap to primed, for the given PRIMED_BY_* reason. */

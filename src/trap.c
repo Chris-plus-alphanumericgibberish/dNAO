@@ -1188,6 +1188,8 @@ encounter_trap(struct trap *trap, unsigned trflags)
 				seetrap(trap);
 				You("block a beam of light%s", trigger_message_suffix(trap->tx, trap->ty));
 			}
+			else
+				hear_trigger_delay(trap->tx, trap->ty);
 			nomul(0, NULL);
 		break;
 

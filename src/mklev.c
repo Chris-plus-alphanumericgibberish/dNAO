@@ -195,6 +195,9 @@ STATIC_DCL void NDECL(place_random_stairs);
 STATIC_DCL void FDECL(split_rooms,(boolean *,boolean *));
 STATIC_DCL void FDECL(join_all_by_corridors,(const boolean *));
 STATIC_DCL void NDECL(join_unconnected_rooms);
+STATIC_DCL boolean FDECL(corridor_chokepoint,(int,int,int *,int *));
+STATIC_DCL void FDECL(install_beam_weapon_trap,(int,int,int,int,int,int));
+STATIC_DCL void FDECL(place_corridor_weapon_traps,(int,int,int));
 STATIC_DCL void FDECL(fill_tomb_room,(struct mkroom *));
 STATIC_DCL void NDECL(make_tomb_level);
 STATIC_DCL void NDECL(mk_healer_pet_level);
@@ -4343,6 +4346,108 @@ join_unconnected_rooms(void)
 				join(a, a + gap, FALSE);
 }
 
+/* is (x,y) part of a walled, 1-wide corridor, where nothing can get past without
+   entering it?  If so, fills in the direction of the wall on one side; there is
+   another opposite it. */
+STATIC_OVL boolean
+corridor_chokepoint(int x, int y, int *wall_dx, int *wall_dy)
+{
+	int i, dx, dy, side, typ;
+
+	if (levl[x][y].typ != ROOM)
+		return FALSE;
+	for (i = 0; i < nroom; i++)
+		if (x >= rooms[i].lx && x <= rooms[i].hx && y >= rooms[i].ly && y <= rooms[i].hy)
+			return FALSE;
+
+	for (dx = 0; dx <= 1; dx++) {
+		boolean okay = TRUE;
+
+		dy = !dx;
+		for (side = -1; side <= 1; side += 2) {
+			if (!isok(x + side * dx, y + side * dy) || !isok(x + side * dy, y + side * dx)
+				|| !IS_WALL(levl[x + side * dx][y + side * dy].typ)
+			) {
+				okay = FALSE;
+				break;
+			}
+			typ = levl[x + side * dy][y + side * dx].typ;
+			if (typ != ROOM && !IS_DOOR(typ) && typ != SDOOR)
+				okay = FALSE;
+		}
+		if (okay) {
+			*wall_dx = dx;
+			*wall_dy = dy;
+			return TRUE;
+		}
+	}
+	return FALSE;
+}
+
+/* put a light beam at (x,y), and a weapon trap in the wall in direction dx,dy
+   that strikes that square three times at once, shortly after the beam is broken */
+STATIC_OVL void
+install_beam_weapon_trap(int x, int y, int dx, int dy, int otyp, int mat)
+{
+	/* a delay of 2 gives time for one move */
+	static const struct trap_timing timing = { 2, 2, 0, DELAY_SOUND_GRINDING };
+	struct linked_trap *set;
+	struct trap *trap;
+	struct obj *weapon;
+
+	set = make_linked_trap(LINK_WEAPON, &timing);
+	if ((trap = maketrap(x + dx, y + dy, WEAPON_TRAP)) != 0) {
+		trap->pure_effector = 1;
+		trap->shotdx = -dx;
+		trap->shotdy = -dy;
+		weapon = mksobj(otyp, NO_MKOBJ_FLAGS);
+		weapon->quan = 1L;
+		set_material_gm(weapon, mat);
+		weapon->owt = weight(weapon);
+		set_trap_ammo(trap, weapon);
+		add_effector(set, trap);
+	}
+	if ((trap = maketrap(x, y, LIGHT_BEAM)) != 0)
+		add_trigger(set, trap);
+
+	if (!set->triggers || !set->effectors)
+		delete_linked_trap(set);
+}
+
+/* put up to count weapon traps, armed with weapons of the given type and
+   material, in the walls of unlit 1-wide corridors.  The corridors must already
+   have walls. */
+STATIC_OVL void
+place_corridor_weapon_traps(int count, int otyp, int mat)
+{
+	int x, y, dx, dy;
+
+	for (; count > 0; count--) {
+		int chcnt = 0, bestx = 0, besty = 0, bestdx = 0, bestdy = 0;
+
+		for (x = 1; x < COLNO; x++)
+			for (y = 0; y < ROWNO; y++) {
+				if (levl[x][y].lit || t_at(x, y) || !corridor_chokepoint(x, y, &dx, &dy))
+					continue;
+				if (rn2(2)) {
+					dx = -dx;
+					dy = -dy;
+				}
+				if (t_at(x + dx, y + dy))
+					continue;
+				if (!rn2(++chcnt)) {
+					bestx = x;
+					besty = y;
+					bestdx = dx;
+					bestdy = dy;
+				}
+			}
+		if (!chcnt)
+			return;
+		install_beam_weapon_trap(bestx, besty, bestdx, bestdy, otyp, mat);
+	}
+}
+
 STATIC_OVL void
 fill_tomb_room(struct mkroom *croom)
 {
@@ -4398,6 +4503,7 @@ make_tomb_level(void)
 			fill_tomb_room(&rooms[i]);
 
 	finish_hallways(trapped, ntrapped);
+	place_corridor_weapon_traps(rn1(3, 2), SPEAR, WOOD);
 	/* shooting traps need the finished walls */
 	for (i = 0; i < nroom; i++)
 		if (rooms[i].rtype == TRAPROOM)
