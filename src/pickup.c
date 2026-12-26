@@ -2789,23 +2789,33 @@ boolean past;
     return;
 }
 
+/* Makes a random mummy at or beside x,y. Can return null. */
+struct monst *
+raise_buried_mummy(int x, int y)
+{
+	struct permonst *ptr = mkclass(S_MUMMY, Inhell ? G_HELL : G_NOHELL);
+	struct monst *mummy;
+
+	if (!ptr || !(mummy = makemon(ptr, x, y, MM_ADJACENTOK|MM_NOGROUP)))
+		return (struct monst *)0;
+	set_malign(mummy);
+	return mummy;
+}
+
 /* Makes a random mummy rise from a container that it was buried in, which becomes an ordinary container.
  * destroyed is whether the container was broken open. */
 void
 disturb_burial(struct obj *box, boolean destroyed)
 {
-	struct permonst *ptr = mkclass(S_MUMMY, Inhell ? G_HELL : G_NOHELL);
-	struct monst *mummy = (struct monst *)0;
+	struct monst *mummy;
 	xchar ox, oy;
 
 	box->spe = 0;
 	if (get_obj_location(box, &ox, &oy, 0))
 		box->ox = ox, box->oy = oy;	/* in case it's being carried */
 
-	if (ptr)
-		mummy = makemon(ptr, box->ox, box->oy, NO_MM_FLAGS);
+	mummy = raise_buried_mummy(box->ox, box->oy);
 	if (mummy) {
-		set_malign(mummy);
 		You("disturb the occupant!");
 		if (!canspotmon(mummy))
 			You("think %s brushed against your %s.", something, body_part(HAND));
@@ -2815,6 +2825,7 @@ disturb_burial(struct obj *box, boolean destroyed)
 	else
 		pline_The("occupant of the %s has crumbled to dust.", simple_typename(box->otyp));
 	box->owt = weight(box);
+	burial_opened(box);
 }
 
 void

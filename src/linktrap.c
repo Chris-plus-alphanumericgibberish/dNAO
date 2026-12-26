@@ -42,6 +42,10 @@ STATIC_DCL int FDECL(swing_trap_weapon, (struct trap_swing *, int, int, boolean)
 STATIC_DCL boolean FDECL(can_strike, (struct trap *));
 STATIC_DCL void FDECL(swing_linked_weapons, (struct linked_trap *));
 STATIC_DCL void FDECL(roll_linked_boulders, (struct linked_trap *));
+STATIC_DCL struct obj *FDECL(trapped_sarcophagus, (struct trap *));
+STATIC_DCL int FDECL(burst_doors_around, (int, int));
+STATIC_DCL void FDECL(use_up_sarcophagus_trap, (struct trap *));
+STATIC_DCL void FDECL(spring_ambush, (struct linked_trap *));
 
 /* the current level's linked traps */
 static struct linked_trap *linked_traps = (struct linked_trap *)0;
@@ -218,7 +222,14 @@ trigger_message_suffix(int x, int y)
 		return "!";
 	if (sound < 0)
 		return linked ? "." : ", but nothing happens.";
-	return sound == DELAY_SOUND_HISSING ? ", and a faint hissing starts!" : ", and something starts grinding in the walls!";
+	switch (sound) {
+	case DELAY_SOUND_HISSING:
+		return ", and a faint hissing starts!";
+	case DELAY_SOUND_GROANING:
+		return ", and angry groaning starts all around!";
+	default:
+		return ", and something starts grinding in the walls!";
+	}
 }
 
 /* Lets the hero hear any delayed trap that setting off a trigger at x,y would start, without revealing the trigger. */
@@ -228,8 +239,19 @@ hear_trigger_delay(int x, int y)
 	boolean linked, immediate;
 	int sound = trigger_delay_sound(x, y, &linked, &immediate);
 
-	if (sound >= 0)
-		You_hear(sound == DELAY_SOUND_HISSING ? "a faint hissing start!" : "something start grinding in the walls!");
+	switch (sound) {
+	case -1:
+		break;
+	case DELAY_SOUND_HISSING:
+		You_hear("a faint hissing start!");
+		break;
+	case DELAY_SOUND_GROANING:
+		You_hear("angry groaning all around!");
+		break;
+	default:
+		You_hear("something start grinding in the walls!");
+		break;
+	}
 }
 
 /* Adds the linked traps triggered by trap to primed, for the given PRIMED_BY_* reason. */
@@ -408,6 +430,9 @@ set_off_linked_trap(struct linked_trap *set, long when)
 			break;
 		case LINK_BOULDER:
 			roll_linked_boulders(set);
+			break;
+		case LINK_AMBUSH:
+			spring_ambush(set);
 			break;
 		default:
 			impossible("linked trap of unknown type %d", set->type);
@@ -877,6 +902,185 @@ roll_linked_boulders(struct linked_trap *set)
 
 	roll_trap_boulders(rollers, nrollers);
 	free((genericptr_t)rollers);
+}
+
+/* Does the trap set off any linked traps that have a delay? */
+boolean
+triggers_delayed_trap(struct trap *trap)
+{
+	struct trap_link *link;
+
+	for (link = trap->links; link; link = link->next_for_trap)
+		if (link->is_trigger && link->set->timing.initial_delay)
+			return TRUE;
+	return FALSE;
+}
+
+/* Puts a sarcophagus trap under a sarcophagus that someone is buried in, and makes it both a trigger and an effector of set. */
+void
+add_sarcophagus_trap(struct linked_trap *set, struct obj *box)
+{
+	struct trap *trap = maketrap(box->ox, box->oy, SARCOPHAGUS_TRAP);
+
+	if (!trap)
+		return;
+	trap->statueid = box->o_id;
+	add_trigger(set, trap);
+	add_effector(set, trap);
+}
+
+/* Returns the sarcophagus trap's sarcophagus if it is still on the floor and occupied, or null. */
+STATIC_OVL struct obj *
+trapped_sarcophagus(struct trap *trap)
+{
+	struct obj *box = trap->statueid ? o_on(trap->statueid, fobj) : (struct obj *)0;
+
+	return (box && box->where == OBJ_FLOOR && Is_real_container(box) && box->spe == 10) ? box : (struct obj *)0;
+}
+
+/* Bursts open secret and closed doors within a square of x,y. Returns how many the hero saw. */
+STATIC_OVL int
+burst_doors_around(int x, int y)
+{
+	int i, j, nseen = 0;
+
+	for (i = x - 1; i <= x + 1; i++)
+		for (j = y - 1; j <= y + 1; j++) {
+			if (!isok(i, j))
+				continue;
+			if (levl[i][j].typ == SDOOR)
+				cvt_sdoor_to_door(&levl[i][j]);
+			if (!closed_door(i, j) || IS_BARS(i, j))
+				continue;
+			if (cansee(i, j))
+				nseen++;
+			levl[i][j].doormask = D_BROKEN;
+			unblock_point(i, j);
+			newsym(i, j);
+		}
+	return nseen;
+}
+
+/* Bursts open the doors around a sarcophagus trap, and sets off any linked traps that it triggers. Destroys the trap. */
+STATIC_OVL void
+use_up_sarcophagus_trap(struct trap *trap)
+{
+	struct primed_links primed;
+	int ndoors = burst_doors_around(trap->tx, trap->ty);
+
+	if (ndoors)
+		pline("%s open!", ndoors == 1 ? "A door bursts" : "Doors burst");
+	hear_trigger_delay(trap->tx, trap->ty);
+	prime_linked_traps(&primed, trap, FALSE);
+	deltrap(trap);
+	resolve_linked_traps(&primed, PRIMED_BY_TRAP);
+}
+
+/* Uses up the sarcophagus trap under box, if any, without raising a mummy. For when its occupant has already been let
+ * out. */
+void
+burial_opened(struct obj *box)
+{
+	struct trap *trap;
+
+	for (trap = ftrap; trap; trap = trap->ntrap)
+		if (trap->ttyp == SARCOPHAGUS_TRAP && trap->statueid == box->o_id)
+			break;
+	if (trap)
+		use_up_sarcophagus_trap(trap);
+}
+
+/* Starts the linked traps triggered by the sarcophagus trap under box, if any. For when box is about to be destroyed; the
+ * trap stays, and its mummy rises with the rest. */
+void
+burial_destroyed(struct obj *box)
+{
+	struct trap *trap;
+
+	for (trap = ftrap; trap; trap = trap->ntrap)
+		if (trap->ttyp == SARCOPHAGUS_TRAP && trap->statueid == box->o_id)
+			break;
+	if (!trap)
+		return;
+	hear_trigger_delay(trap->tx, trap->ty);
+	schedule_linked_traps(trap);
+}
+
+/* Applies a sarcophagus trap's own effects, and sets off any linked traps that it triggers. Destroys the trap. */
+void
+set_off_sarcophagus_trap(struct trap *trap)
+{
+	struct obj *box = trapped_sarcophagus(trap);
+	struct monst *mummy;
+
+	if (box) {
+		/* this also uses up the trap */
+		disturb_burial(box, FALSE);
+		return;
+	}
+	mummy = raise_buried_mummy(trap->tx, trap->ty);
+	if (mummy && canspotmon(mummy))
+		pline("%s rises from the dust!", Amonnam(mummy));
+	use_up_sarcophagus_trap(trap);
+}
+
+/* Raises the mummies of all of the set's mummy and sarcophagus traps, and destroys every trap in the set. */
+STATIC_OVL void
+spring_ambush(struct linked_trap *set)
+{
+	struct trap_link *link;
+	struct monst *mummy, *riser = (struct monst *)0;
+	int ndoors = 0, nrisers = 0, nhordes = 0;
+
+	for (link = set->effectors; link; link = link->next_in_set)
+		if (link->trap->ttyp == SARCOPHAGUS_TRAP)
+			ndoors += burst_doors_around(link->trap->tx, link->trap->ty);
+	if (ndoors) {
+		pline("%s open!", ndoors == 1 ? "A door bursts" : "Doors burst");
+		vision_recalc(0);
+	}
+
+	/* destroying a trap removes its links */
+	while (set->effectors) {
+		struct trap *trap = set->effectors->trap;
+		struct obj *box;
+		int x = trap->tx, y = trap->ty;
+
+		if (trap->ttyp == SARCOPHAGUS_TRAP) {
+			if ((box = trapped_sarcophagus(trap))) {
+				x = box->ox;
+				y = box->oy;
+				box->spe = 0;
+				box->olocked = 0;
+				box->owt = weight(box);
+			}
+			deltrap(trap);
+			mummy = raise_buried_mummy(x, y);
+			if (mummy && canspotmon(mummy)) {
+				riser = mummy;
+				nrisers++;
+			}
+		}
+		else {
+			if (trap->ttyp == MUMMY_TRAP) {
+				if (cansee(x, y) && !(x == u.ux && y == u.uy))
+					nhordes++;
+				raise_trap_mummies(x, y, TRUE);
+			}
+			deltrap(trap);
+		}
+	}
+	while (set->triggers)
+		deltrap(set->triggers->trap);
+
+	if (nrisers || nhordes)
+		stop_occupation();
+	if (nrisers == 1)
+		pline("%s climbs out of a sarcophagus!", Amonnam(riser));
+	else if (nrisers)
+		pline("Mummies climb out of their sarcophagi!");
+	if (nhordes)
+		pline("Mummies suddenly appear!");
 }
 
 boolean

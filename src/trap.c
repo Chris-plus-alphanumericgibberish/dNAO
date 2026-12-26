@@ -1009,6 +1009,33 @@ is_inert_magic_trap(struct trap *trap)
 	}
 }
 
+/* Makes 3-5 random mummies around x,y. If frightening, a hero at x,y without free action freezes for a moment. */
+void
+raise_trap_mummies(int x, int y, boolean frightening)
+{
+	struct permonst *ptr;
+	int cnt = rnd(3) + 2;
+
+	if (x == u.ux && y == u.uy) {
+		pline("Mummies suddenly appear around you!");
+		if (!frightening)
+			nomul(0, NULL);
+		else if (!Free_action) {
+			pline("You freeze for a moment, terrified!");
+			nomul(-rnd(2), "frozen by a trap");
+			exercise(A_DEX, FALSE);
+			nomovemsg = You_can_move_again;
+		}
+		else {
+			You("are mildly startled.");
+			nomul(0, NULL);
+		}
+	}
+	while (cnt--)
+		if ((ptr = mkclass(S_MUMMY, G_NOHELL)))
+			(void) makemon(ptr, x, y, MM_ADJACENTOK);
+}
+
 /* Returns a random kind of ordinary snake that isn't genocided or extinct, or null if there are none. */
 struct permonst *
 random_natural_snake(void)
@@ -1276,25 +1303,19 @@ encounter_trap(struct trap *trap, unsigned trflags)
 
 		case MUMMY_TRAP:	    /* step onto the mummy trap */
 			seetrap(trap);
-			register int cnt = rnd(3)+2;
-			pline("Mummies suddenly appear around you!");
-			if (!Free_action) {                        
-				pline("You freeze for a moment, terrified!");
-				nomul(-rnd(2), "frozen by a trap");
-				exercise(A_DEX, FALSE);
-				nomovemsg = You_can_move_again;
-			} else {
-				You("are mildly startled.");
-				nomul(0, NULL);
-			}
-			
-			while(cnt--)
-				(void) makemon(mkclass(S_MUMMY, G_NOHELL), u.ux, u.uy, NO_MM_FLAGS);
-
+			if (triggers_delayed_trap(trap)) {
+				raise_trap_mummies(u.ux, u.uy, FALSE);
+				hear_trigger_delay(trap->tx, trap->ty);
+			} else
+				raise_trap_mummies(u.ux, u.uy, TRUE);
 			deltrap(trap);
-			
 		break;
-		
+
+		case SARCOPHAGUS_TRAP:
+			nomul(0, NULL);
+			set_off_sarcophagus_trap(trap);
+		break;
+
 	    case SWITCH_TRAP:
 			if(Role_if(PM_NOBLEMAN) && Race_if(PM_HALF_DRAGON) && flags.initgend){
 				int ix, iy;
@@ -3408,6 +3429,7 @@ glovecheck:		    target = which_armor(mtmp, W_ARMG);
 		case SWITCH_TRAP:
 		case MUMMY_TRAP:
 		case SNAKE_HOLE:
+		case SARCOPHAGUS_TRAP:
 		// monsters can't activate these bad boys
 			*outcome = TRAP_NOT_SET_OFF;
 		break;
@@ -6395,6 +6417,7 @@ register struct trap *ttmp;
 		     (ttmp->ttyp == MAGIC_TRAP) ||
 		     (ttmp->ttyp == DETECTION_FIELD) ||
 		     (ttmp->ttyp == SNAKE_HOLE) ||
+		     (ttmp->ttyp == SARCOPHAGUS_TRAP) ||
 		     (ttmp->ttyp == ANTI_MAGIC))) {
 	    register struct monst *mtmp;
 

@@ -23,7 +23,6 @@ extern const int monstr[];
 #ifdef OVLB
 STATIC_DCL boolean FDECL(isbig, (struct mkroom *));
 STATIC_DCL int FDECL(int_sqrt, (int));
-STATIC_DCL boolean FDECL(issemispacious, (struct mkroom *));
 STATIC_DCL void NDECL(mkshop), FDECL(mkzoo,(int)), NDECL(mkswamp);
 STATIC_DCL void NDECL(mktemple);
 STATIC_DCL void NDECL(mktraproom);
@@ -125,7 +124,7 @@ register struct mkroom *sroom;
 }
 
 /* Returns true if room has both an X and Y size of at least four. */
-STATIC_OVL boolean
+boolean
 issemispacious(sroom)
 register struct mkroom *sroom;
 {
@@ -9234,24 +9233,12 @@ mksgardenstatueat(x,y)
 
 }
 
-STATIC_OVL void
-mksgarden()
+void
+fill_statue_garden(struct mkroom *sroom)
 {
-	register struct mkroom *sroom;
-	register int x, y;
+	int x, y;
 	struct obj *otmp;
-	for(sroom = &rooms[level.flags.sp_lev_nroom]; ; sroom++){
-		if(sroom->hx < 0) return;  /* from mkshop: Signifies out of rooms? */
-		if(sroom - rooms >= nroom) {
-			pline("rooms not closed by -1?");
-			return;
-		}
 
-		if(sroom->rtype != OROOM || !issemispacious(sroom))
-				continue;
-		else break;
-	}
-	sroom->rtype = STATUEGRDN;
 	/* Place statues */
 	for(x = sroom->lx; x <= sroom->hx; x++) {
 		mksgardenstatueat(x, sroom->hy);
@@ -9274,6 +9261,25 @@ mksgarden()
 		otmp = mksobj_at(FIGURINE, sroom->lx+1, y, MKOBJ_ARTIF);
 		otmp->corpsenm = rndshape((void *) 0); //Allows for mildly out of depth monsters
 	}
+}
+
+STATIC_OVL void
+mksgarden()
+{
+	register struct mkroom *sroom;
+	for(sroom = &rooms[level.flags.sp_lev_nroom]; ; sroom++){
+		if(sroom->hx < 0) return;  /* from mkshop: Signifies out of rooms? */
+		if(sroom - rooms >= nroom) {
+			pline("rooms not closed by -1?");
+			return;
+		}
+
+		if(sroom->rtype != OROOM || !issemispacious(sroom))
+				continue;
+		else break;
+	}
+	sroom->rtype = STATUEGRDN;
+	fill_statue_garden(sroom);
 }
 
 STATIC_OVL void

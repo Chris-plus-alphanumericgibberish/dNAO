@@ -1289,6 +1289,7 @@ dospinweb()
 		case ANTI_MAGIC:
 		case POLY_TRAP:
 		case MUMMY_TRAP:
+		case SARCOPHAGUS_TRAP:
 			You("have triggered a trap!");
 			dotrap(ttmp, 0);
 			return MOVE_STANDARD;

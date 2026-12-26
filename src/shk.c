@@ -1044,6 +1044,7 @@ register struct obj *obj, *merge;
 	if (obj->otyp == LEASH && obj->leashmon) o_unleash(obj);
 	if (obj->oclass == FOOD_CLASS) food_disappears(obj);
 	if (obj->oclass == SPBOOK_CLASS) book_disappears(obj);
+	if (Is_real_container(obj) && obj->spe == 10) burial_destroyed(obj);
 	if (Has_contents(obj)) delete_contents(obj);
 
 	shkp = 0;

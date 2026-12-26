@@ -24,6 +24,7 @@ STATIC_DCL void FDECL(place_trigger_columns, (int));
 STATIC_DCL void NDECL(test_light_beams);
 STATIC_DCL void NDECL(test_tripwire_webs);
 STATIC_DCL void NDECL(test_detection_fields);
+STATIC_DCL void NDECL(test_mummy_ambush);
 
 #define TEST_READOBJNAM 1
 #define TEST_LEVELGEN 2
@@ -131,13 +132,39 @@ pick_test_option(const char *prompt, const char *const *names, int nnames)
 	return i;
 }
 
+/* Puts a pressure plate two squares to your west, a mummy trap three squares to your east, and an occupied sarcophagus two
+ * squares to your north. */
+STATIC_OVL void
+test_mummy_ambush(void)
+{
+	static const struct trap_timing timing = { 2, 0, 0, DELAY_SOUND_GROANING, FALSE };
+	struct linked_trap *set;
+	struct trap *trap;
+	struct obj *box;
+
+	if (!free_test_square(u.ux - 2, u.uy) || !free_test_square(u.ux + 3, u.uy) || !free_test_square(u.ux, u.uy - 2)) {
+		pline("There isn't enough room here.");
+		return;
+	}
+	set = make_linked_trap(LINK_AMBUSH, &timing);
+	add_trigger(set, maketrap(u.ux - 2, u.uy, PRESSURE_PLATE));
+	trap = maketrap(u.ux + 3, u.uy, MUMMY_TRAP);
+	add_trigger(set, trap);
+	add_effector(set, trap);
+	box = mksobj_at(SARCOPHAGUS, u.ux, u.uy - 2, NO_MKOBJ_FLAGS);
+	box->spe = 10;
+	add_sarcophagus_trap(set, box);
+	newsym(u.ux, u.uy - 2);
+	pline("Placed a mummy ambush.");
+}
+
 STATIC_OVL void
 linked_trap_testmenu(void)
 {
 	static const char *const names[] = { "Arrow and dart traps", "Gas traps", "Weapon traps", "Swinging blades", "Rolling boulders", "Light beams", "Tripwire webs",
-		"Magical detection fields" };
+		"Magical detection fields", "Mummy ambush" };
 	static void (*const place[])(void) = { test_linked_volleys, test_linked_gas, test_linked_weapons, test_swinging_blades, test_rolling_boulders, test_light_beams, test_tripwire_webs,
-		test_detection_fields };
+		test_detection_fields, test_mummy_ambush };
 	int i = pick_test_option("Place which linked traps around you?", names, SIZE(names));
 
 	if (i >= 0)

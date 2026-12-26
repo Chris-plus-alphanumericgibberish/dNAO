@@ -202,13 +202,17 @@ STATIC_DCL int FDECL(find_boulder_crossings,(int,xchar *,xchar *,xchar *,boolean
 STATIC_DCL int FDECL(carve_boulder_niches,(int,struct hall_section *));
 STATIC_DCL void FDECL(install_hallway_boulders,(struct trapped_hallway *));
 STATIC_DCL boolean FDECL(closet_fits,(int,int));
-STATIC_DCL void FDECL(dig_burial_niche,(int,int));
+STATIC_DCL struct obj *FDECL(dig_burial_niche,(int,int));
 STATIC_DCL void FDECL(add_hallway_burials,(int,xchar *,xchar *,xchar *,boolean *));
-STATIC_DCL void FDECL(add_room_burial,(struct mkroom *));
+STATIC_DCL struct obj *FDECL(add_room_burial,(struct mkroom *));
 STATIC_DCL boolean FDECL(can_have_burials,(int));
 STATIC_DCL void FDECL(fill_guarded_room,(struct mkroom *));
 STATIC_DCL void FDECL(place_wall_snake_hole,(struct mkroom *));
 STATIC_DCL void FDECL(fill_snake_den,(struct mkroom *));
+STATIC_DCL struct trap *FDECL(place_room_trap,(struct mkroom *,int));
+STATIC_DCL void FDECL(fill_ambush_room,(struct mkroom *));
+STATIC_DCL boolean FDECL(tomb_room_fits,(struct mkroom *,int));
+STATIC_DCL int FDECL(random_tomb_room,(struct mkroom *));
 STATIC_DCL int FDECL(dress_hallways,(hallway_table,struct trapped_hallway *,int));
 STATIC_DCL int FDECL(makehallways,(struct trapped_hallway *));
 STATIC_DCL void FDECL(finish_hallways,(struct trapped_hallway *,int));
@@ -226,7 +230,6 @@ STATIC_DCL void FDECL(place_swinging_blades,(int,int,int));
 STATIC_DCL boolean FDECL(find_boulder_closet,(struct corridor_run *,coord *));
 STATIC_DCL boolean FDECL(boulder_closet_fits,(struct corridor_run *));
 STATIC_DCL void NDECL(place_corridor_boulder);
-STATIC_DCL void FDECL(fill_tomb_room,(struct mkroom *));
 STATIC_DCL void NDECL(make_tomb_level);
 STATIC_DCL void NDECL(mk_healer_pet_level);
 STATIC_DCL void FDECL(mkinvpos, (XCHAR_P,XCHAR_P,int));
@@ -3207,8 +3210,8 @@ closet_fits(int x, int y)
 }
 
 /* dig a closet at (x,y) with an occupied sarcophagus in it.  Doesn't make its
-   walls or door. */
-STATIC_OVL void
+   walls or door.  Returns the sarcophagus, or null if it couldn't be made. */
+STATIC_OVL struct obj *
 dig_burial_niche(int x, int y)
 {
 	struct obj *box, *otmp;
@@ -3216,12 +3219,13 @@ dig_burial_niche(int x, int y)
 
 	levl[x][y].typ = CORR;
 	if (!(box = mksobj_at(SARCOPHAGUS, x, y, NO_MKOBJ_FLAGS)))
-		return;
+		return (struct obj *)0;
 	box->spe = 10;	/* a mummy rises when it's opened */
 	for (i = rn2(4); i > 0; i--)
 		if ((otmp = mk_box_item()))
 			(void) add_to_container(box, otmp);
 	box->owt = weight(box);
+	return box;
 }
 
 /* add burial niches behind secret doors along a hallway, in some of the places
@@ -3245,13 +3249,13 @@ add_hallway_burials(int nlegs, xchar *lo, xchar *hi, xchar *fixed, boolean *hori
 				levl[doorx][doory].typ = SDOOR;
 				levl[doorx][doory].doormask = D_CLOSED;
 				levl[doorx][doory].horizontal = horiz[i];
-				dig_burial_niche(x, y);
+				(void) dig_burial_niche(x, y);
 			}
 }
 
 /* add a burial niche behind a secret door in one of a room's walls, if one
-   fits */
-STATIC_OVL void
+   fits.  Returns its sarcophagus, or null if there isn't one. */
+STATIC_OVL struct obj *
 add_room_burial(struct mkroom *croom)
 {
 	int x, y, dir, doorx = 0, doory = 0, bestdir = 0, chcnt = 0;
@@ -3277,9 +3281,9 @@ add_room_burial(struct mkroom *croom)
 			}
 		}
 	if (!chcnt)
-		return;
+		return (struct obj *)0;
 	dosdoor(doorx, doory, croom, SDOOR);
-	dig_burial_niche(doorx + halldx[bestdir], doory + halldy[bestdir]);
+	return dig_burial_niche(doorx + halldx[bestdir], doory + halldy[bestdir]);
 }
 
 /* dress the hallways in hallelbow to suit style (HALLWAYS_*).  Returns the
@@ -3850,12 +3854,6 @@ random_special_room()
 		switch (Role_switch)
 		{
 		case PM_ANACHRONONAUT:
-			add_rspec_room(0			, 50, TRUE);
-			break;
-		case PM_ARCHEOLOGIST:
-			add_rspec_room(TRAPROOM		, 20, TRUE);
-			add_rspec_room(MORGUE		,  5, TRUE);
-			add_rspec_room(STATUEGRDN	,  5, TRUE);
 			add_rspec_room(0			, 50, TRUE);
 			break;
 		default:
@@ -4871,21 +4869,6 @@ place_corridor_boulder(void)
 	set_boulder_launch(trap, closet.x, closet.y, x, y);
 }
 
-STATIC_OVL void
-fill_tomb_room(struct mkroom *croom)
-{
-	int i;
-
-	for (i = rnd(2); i > 0; i--)
-		(void) mkobj_at(0, somex(croom), somey(croom), MKOBJ_ARTIF);
-	if (rn2(3))
-		mktrap(0, 0, croom, (coord *)0);
-	for (i = rn2(3); i > 0; i--)
-		mktrap(MUMMY_TRAP, 0, croom, (coord *)0);
-	if (rn2(3))
-		(void) makemon(mkclass(S_SNAKE, G_NOHELL), somex(croom), somey(croom), NO_MM_FLAGS);
-}
-
 /* can this type of room have burial niches in its walls? */
 STATIC_OVL boolean
 can_have_burials(int rtype)
@@ -4964,6 +4947,96 @@ fill_snake_den(struct mkroom *croom)
 	}
 }
 
+/* make a trap on a random free square of the room that isn't beside a door.
+   Returns null if there are none. */
+STATIC_OVL struct trap *
+place_room_trap(struct mkroom *croom, int ttyp)
+{
+	int x, y, trapx = 0, trapy = 0, chcnt = 0;
+
+	for (x = croom->lx; x <= croom->hx; x++)
+		for (y = croom->ly; y <= croom->hy; y++) {
+			if (levl[x][y].typ != ROOM || t_at(x, y) || bydoor(x, y))
+				continue;
+			if (!rn2(++chcnt)) {
+				trapx = x;
+				trapy = y;
+			}
+		}
+	return chcnt ? maketrap(trapx, trapy, ttyp) : (struct trap *)0;
+}
+
+STATIC_OVL void
+fill_ambush_room(struct mkroom *croom)
+{
+	static const struct trap_timing timing = { 2, 0, 0, DELAY_SOUND_GROANING, FALSE };
+	/* light beams don't work in lit rooms, so they must come last */
+	static const int ttyps[] = { PRESSURE_PLATE, DETECTION_FIELD, LIGHT_BEAM };
+	struct linked_trap *set = make_linked_trap(LINK_AMBUSH, &timing);
+	struct trap *trap;
+	struct obj *box;
+	int i;
+
+	for (i = rnd(3); i > 0; i--)
+		if ((box = add_room_burial(croom)))
+			add_sarcophagus_trap(set, box);
+	for (i = set->effectors ? rnd(2) : 2; i > 0; i--)
+		if ((trap = place_room_trap(croom, MUMMY_TRAP))) {
+			add_trigger(set, trap);
+			add_effector(set, trap);
+		}
+	for (i = rnd(4); i > 0; i--)
+		if ((trap = place_room_trap(croom, ttyps[rn2(croom->rlit ? 2 : 3)])))
+			add_trigger(set, trap);
+
+	if (!set->effectors)
+		delete_linked_trap(set);
+}
+
+STATIC_OVL boolean
+tomb_room_fits(struct mkroom *croom, int rtype)
+{
+	switch (rtype) {
+	case TRAPROOM:
+		return !has_upstairs(croom) && !has_dnstairs(croom)
+			&& croom->hx - croom->lx >= 2 && croom->hy - croom->ly >= 2;
+	case AMBUSHROOM:
+	case MORGUE:
+		return !has_upstairs(croom);
+	case STATUEGRDN:
+		return issemispacious(croom);
+	default:
+		return TRUE;
+	}
+}
+
+/* pick a random type of tomb room that suits the room */
+STATIC_OVL int
+random_tomb_room(struct mkroom *croom)
+{
+	static const struct {
+		int rtype;
+		int weight;
+	} types[] = {
+		{ GUARDEDROOM, 30 },
+		{ SNAKEDEN, 20 },
+		{ TRAPROOM, 20 },
+		{ AMBUSHROOM, 15 },
+		{ MORGUE, 5 },
+		{ STATUEGRDN, 5 },
+	};
+	int i, total = 0, rtype = OROOM;
+
+	for (i = 0; i < SIZE(types); i++) {
+		if (!tomb_room_fits(croom, types[i].rtype))
+			continue;
+		total += types[i].weight;
+		if (rn2(total) < types[i].weight)
+			rtype = types[i].rtype;
+	}
+	return rtype;
+}
+
 /* a few rooms, with one half of the level connected by hallways and the other
    by narrow walled corridors */
 STATIC_OVL void
@@ -4975,7 +5048,6 @@ make_tomb_level(void)
 	struct trapped_hallway trapped[MAXNROFROOMS];
 	int ntrapped, x, y, i, j;
 	int target = 5 + rn2(2) + rn2(2);
-	int special;
 
 	level.flags.hardfloor = 1;
 	while (nroom < target && create_room(-1, -1, -1, -1, -1, -1, OROOM, -1))
@@ -4996,31 +5068,25 @@ make_tomb_level(void)
 	connect_by_fallback();
 	ntrapped = dress_hallways(hallelbow, trapped, HALLWAYS_TOMB);
 
-	if ((special = random_special_room()))
-		mkroom(special);
 	for (i = 0; i < nroom; i++)
-		if (rooms[i].rtype == OROOM) {
-			switch (rn2(6)) {
-			case 0:
-				rooms[i].rtype = GUARDEDROOM;
-				break;
-			case 1:
-			case 2:
-				rooms[i].rtype = SNAKEDEN;
-				break;
-			}
-		}
+		rooms[i].rtype = random_tomb_room(&rooms[i]);
+	/* morgues depend on where the doors are, so they go before the niches */
+	for (i = 0; i < nroom; i++)
+		if (rooms[i].rtype == MORGUE)
+			fill_zoo(&rooms[i]);
 	for (i = 0; i < nroom; i++)
 		if (can_have_burials(rooms[i].rtype) && !rn2(3))
 			for (j = rnd(3); j > 0; j--)
-				add_room_burial(&rooms[i]);
+				(void) add_room_burial(&rooms[i]);
 	for (i = 0; i < nroom; i++)
 		if (rooms[i].rtype == GUARDEDROOM)
 			fill_guarded_room(&rooms[i]);
 		else if (rooms[i].rtype == SNAKEDEN)
 			fill_snake_den(&rooms[i]);
-		else if (rooms[i].rtype == OROOM)
-			fill_tomb_room(&rooms[i]);
+		else if (rooms[i].rtype == AMBUSHROOM)
+			fill_ambush_room(&rooms[i]);
+		else if (rooms[i].rtype == STATUEGRDN)
+			fill_statue_garden(&rooms[i]);
 
 	finish_hallways(trapped, ntrapped);
 	place_corridor_weapon_traps(rn1(3, 2), SPEAR, WOOD);
@@ -5591,6 +5657,7 @@ coord *tm;
 		    case TRIPWIRE_WEB:
 		    case DETECTION_FIELD:
 		    case SNAKE_HOLE:
+		    case SARCOPHAGUS_TRAP:
 			kind = NO_TRAP; break;
 			case MUMMY_TRAP:
 			if (!(Is_qlocate(&u.uz) && Role_if(PM_ARCHEOLOGIST))) kind = NO_TRAP; 

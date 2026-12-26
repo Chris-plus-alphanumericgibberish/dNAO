@@ -38,7 +38,7 @@ struct trap {
 		short launch_otyp;	/* type of object to be triggered (unused) */
 		coord launch2;	/* secondary launch point (for boulders) */
 		/* statue */
-		unsigned int statueid;	/* object id of original statue trap on square to activate */
+		unsigned int statueid;	/* object id of original statue trap on square to activate, or of a sarcophagus trap's sarcophagus */
 		/* gas trap */
 		struct {
 			short fuse;		/* turns until volatile gas explodes; other gases last a little longer */
@@ -74,6 +74,7 @@ struct trap_timing {
 /* linked trap delay sounds */
 #define DELAY_SOUND_GRINDING	0
 #define DELAY_SOUND_HISSING	1
+#define DELAY_SOUND_GROANING	2
 
 /* a set of traps where any trigger going off sets off all of the effectors */
 struct linked_trap {
@@ -94,6 +95,7 @@ struct linked_trap {
 #define LINK_GAS	2	/* gas traps all release their gas */
 #define LINK_WEAPON	3	/* weapon traps all strike */
 #define LINK_BOULDER	4	/* rolling boulder traps all launch their boulders */
+#define LINK_AMBUSH	5	/* mummy and sarcophagus traps all raise their mummies, once */
 
 /* linked traps that a trap may be about to set off */
 struct primed_links {
