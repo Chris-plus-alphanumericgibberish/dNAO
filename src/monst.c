@@ -6682,7 +6682,7 @@ struct permonst _mons2[] = {
 	MB_HUMANOID|MB_STRONG /*MB*/, 0  /*MC*/, MG_NOWISH|MG_NOPOLY|MG_MERC|MG_INFRAVISIBLE|MG_COMMANDER /*MG*/,
 	MA_HUMAN /*MA*/,  MV_NORMAL /*MV*/, 0 /*MW*/, 0 /*light radius*/, CLR_GREEN),
 	MON("second-sun warrior", S_YETI,//5 /* Needs encyc entry */
-	LVL(3, 10, 0, 0), (G_LGROUP|G_NOGEN),
+	LVL(6, 12, 0, 0), (G_LGROUP|G_NOGEN),
 	DEF(NAT_AC(0)),
 	A(ATTK(AT_WEAP, AD_PHYS, 2, 4), OFFHND_ATTK(AT_CLAW, AD_SITM, 0, 0)),
 	SIZ(WT_HUMAN, 400, MS_CUSS, MZ_HUMAN), 0, 0,
@@ -6690,7 +6690,7 @@ struct permonst _mons2[] = {
 	MB_HUMANOID|MB_STRONG /*MB*/, 0  /*MC*/, MG_NOTAME|MG_NOPOLY|MG_INFRAVISIBLE /*MG*/,
 	MA_HUMAN /*MA*/,  MV_INFRAVISION|MV_NORMAL /*MV*/, 0 /*MW*/, 0 /*light radius*/, CLR_WHITE),
     MON("second-sun spearthrower", S_YETI,//8 /* Needs encyc entry */
-	LVL(6, 12, 0, 0), (G_SGROUP|G_NOGEN),
+	LVL(8, 12, 0, 0), (G_SGROUP|G_NOGEN),
 	DEF(NAT_AC(0)),
 	A(ATTK(AT_WEAP, AD_PHYS, 2, 6), OFFHND_ATTK(AT_CLAW, AD_SITM, 0, 0)),
 	SIZ(WT_HUMAN, 400, MS_CUSS, MZ_HUMAN), 0, 0,
