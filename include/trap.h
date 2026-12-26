@@ -63,10 +63,11 @@ struct trap_link {
 
 /* when a linked trap's effectors go off after one of its triggers does */
 struct trap_timing {
-	int initial_delay;	/* turns until they first go off; 0 is at once */
+	int initial_delay;	/* turns until they first go off; 0 is at once, but if continuous 0 and 1 both yield a 1-turn delay */
 	int repeats;		/* times they go off again after that */
 	int repeat_delay;	/* turns between repeats; 0 is all at once */
 	int delay_sound;	/* DELAY_SOUND_* for the initial delay */
+	boolean continuous;	/* needs no trigger; starts over with the initial delay after the last repeat */
 };
 
 /* linked trap delay sounds */

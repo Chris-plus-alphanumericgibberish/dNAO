@@ -29,6 +29,7 @@ struct trap_swing {
 	struct trap swinger;	/* a copy, to attack with */
 	struct obj *weapon;
 	int cleave_turn;	/* which side of its target to cleave first, 1 or -1 */
+	boolean announce;	/* say that it swings out, if the hero can see it */
 };
 
 STATIC_DCL boolean FDECL(attack_can_enter, (int, int));
@@ -322,6 +323,29 @@ activate_linked_trap(struct linked_trap *set)
 		set_off_linked_trap(set, monstermoves);
 }
 
+/* Starts a new cycle of a linked trap with continuous timing. Must be called once it has been set up. */
+void
+start_continuous_trap(struct linked_trap *set)
+{
+	set->repeat = 0;
+	(void) start_timer((long)max(set->timing.initial_delay, 1), TIMER_LINKED_TRAP, LINKED_TRAP_FIRE, (genericptr_t)set);
+}
+
+/* Reschedules a continuous linked trap that was due by the given turn to when a later cycle would first go off, without
+ * setting it off. */
+STATIC_OVL void
+skip_missed_cycles(struct linked_trap *set, long until)
+{
+	int repeat_time = set->timing.repeats * set->timing.repeat_delay;
+	int cycle = max(set->timing.initial_delay, 1) + repeat_time;
+	long due;
+
+	due = stop_timer(LINKED_TRAP_FIRE, set->timed) - (long)set->repeat * set->timing.repeat_delay;
+	due += ((until - due) / cycle + 1) * cycle;
+	set->repeat = 0;
+	(void) start_timer(due - monstermoves, TIMER_LINKED_TRAP, LINKED_TRAP_FIRE, (genericptr_t)set);
+}
+
 /* Timer callback: sets off a linked trap that was due at the given time. May free it. */
 void
 linked_trap_timeout(genericptr_t arg, long timeout)
@@ -335,12 +359,17 @@ linked_trap_timeout(genericptr_t arg, long timeout)
 	free_if_spent(set);
 }
 
-/* Sets off the current level's linked traps that were due by the given turn, in the order that they were due. */
+/* Sets off the current level's linked traps that were due by the given turn, in the order that they were due. Continuous
+ * ones aren't set off, only rescheduled in step. */
 void
 run_elapsed_linked_traps(long until)
 {
 	struct linked_trap *set, *next;
 	long timeout;
+
+	for (set = linked_traps; set; set = set->nlink)
+		if (set->timing.continuous && set->timed && set->timed->timeout <= until)
+			skip_missed_cycles(set, until);
 
 	/* start over each time, since going off can free linked traps or restart their timers */
 	do {
@@ -391,6 +420,8 @@ set_off_linked_trap(struct linked_trap *set, long when)
 		set->repeat++;
 		(void) start_timer(when + set->timing.repeat_delay - monstermoves, TIMER_LINKED_TRAP, LINKED_TRAP_FIRE, (genericptr_t)set);
 	}
+	else if (set->timing.continuous && set->effectors)
+		start_continuous_trap(set);
 }
 
 STATIC_OVL boolean
@@ -756,15 +787,19 @@ swing_linked_weapons(struct linked_trap *set)
 	swings = (struct trap_swing *) alloc(neffectors * sizeof(struct trap_swing));
 	for (link = set->effectors; link; link = link->next_in_set) {
 		struct trap *trap = link->trap;
+		int x = trap->tx + trap->shotdx, y = trap->ty + trap->shotdy;
+		boolean in_view = cansee(trap->tx, trap->ty) || cansee(x, y) || (x == u.ux && y == u.uy);
+		boolean beside_you = distmin(x, y, u.ux, u.uy) <= 1;
 
-		if (couldsee(trap->tx, trap->ty))
+		/* continuous ones would be too noisy from any further away */
+		if (set->timing.continuous ? beside_you : couldsee(trap->tx, trap->ty))
 			nearby = TRUE;
 		if (!can_strike(trap))
 			continue;
-		if (cansee(trap->tx, trap->ty))
+		swings[nswings].announce = announce && (!set->timing.continuous || beside_you || !trap->tseen);
+		if (cansee(trap->tx, trap->ty) || (set->timing.continuous && in_view && !Blind))
 			seetrap(trap);
-		if (cansee(trap->tx, trap->ty) || cansee(trap->tx + trap->shotdx, trap->ty + trap->shotdy)
-			|| (trap->tx + trap->shotdx == u.ux && trap->ty + trap->shotdy == u.uy))
+		if (in_view)
 			noticed = TRUE;
 		swings[nswings].trap = trap;
 		swings[nswings].weapon = unload_trap(trap, &swings[nswings].swinger);
@@ -772,13 +807,13 @@ swing_linked_weapons(struct linked_trap *set)
 		nswings++;
 	}
 
-	if (announce && nearby && !noticed)
+	if (announce && nearby && !noticed && (nswings || !set->timing.continuous))
 		You_hear(nswings ? "a loud whoosh!" : "a loud click!");
 
 	for (i = 0; i < nswings; i++) {
 		struct trap *swinger = &swings[i].swinger;
 
-		(void) swing_trap_weapon(&swings[i], swinger->tx + swinger->shotdx, swinger->ty + swinger->shotdy, announce);
+		(void) swing_trap_weapon(&swings[i], swinger->tx + swinger->shotdx, swinger->ty + swinger->shotdy, swings[i].announce);
 	}
 	free((genericptr_t)swings);
 }

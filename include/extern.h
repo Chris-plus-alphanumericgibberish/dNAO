@@ -1483,6 +1483,7 @@ E void FDECL(add_effector, (struct linked_trap *, struct trap *));
 E void FDECL(unlink_trap, (struct trap *));
 E const char *FDECL(trigger_message_suffix, (int, int));
 E void FDECL(hear_trigger_delay, (int, int));
+E void FDECL(start_continuous_trap, (struct linked_trap *));
 E void FDECL(light_beam_check, (genericptr_t, long));
 E void FDECL(prime_linked_traps, (struct primed_links *, struct trap *, boolean));
 E void FDECL(resolve_linked_traps, (struct primed_links *, int));

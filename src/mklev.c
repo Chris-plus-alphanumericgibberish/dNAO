@@ -93,6 +93,13 @@ struct hall_section {
 	boolean horiz;
 };
 
+/* a straight stretch of 1-wide corridor */
+struct corridor_run {
+	xchar x, y;		/* one end */
+	schar dx, dy;		/* direction to the other end */
+	int length;
+};
+
 /* styles of hallway dressing */
 #define HALLWAYS_ORDINARY	0
 #define HALLWAYS_TOMB		1
@@ -196,8 +203,12 @@ STATIC_DCL void FDECL(split_rooms,(boolean *,boolean *));
 STATIC_DCL void FDECL(join_all_by_corridors,(const boolean *));
 STATIC_DCL void NDECL(join_unconnected_rooms);
 STATIC_DCL boolean FDECL(corridor_chokepoint,(int,int,int *,int *));
+STATIC_DCL struct trap *FDECL(make_wall_weapon_trap,(int,int,int,int,int,int));
 STATIC_DCL void FDECL(install_beam_weapon_trap,(int,int,int,int,int,int));
 STATIC_DCL void FDECL(place_corridor_weapon_traps,(int,int,int));
+STATIC_DCL boolean FDECL(untrapped_corridor_square,(int,int,int,int));
+STATIC_DCL boolean FDECL(find_long_corridor,(int,struct corridor_run *));
+STATIC_DCL void FDECL(place_swinging_blades,(int,int,int));
 STATIC_DCL void FDECL(fill_tomb_room,(struct mkroom *));
 STATIC_DCL void NDECL(make_tomb_level);
 STATIC_DCL void NDECL(mk_healer_pet_level);
@@ -2341,6 +2352,7 @@ roll_trap_timing(struct trap_timing *timing)
 	timing->repeats = (rn2(50) < min(lev_depth, 25)) ? rnd(3) : 0;
 	timing->repeat_delay = rnd(3);
 	timing->delay_sound = DELAY_SOUND_GRINDING;
+	timing->continuous = FALSE;
 }
 
 /* put shooting traps in the walls at one or both ends of the line from x1,y1
@@ -2439,7 +2451,7 @@ STATIC_OVL void
 install_hallway_traps(struct trapped_hallway *hall)
 {
 	struct linked_trap *sets[NUM_HALL_SECTIONS];
-	struct trap_timing timing;
+	struct trap_timing timing = { 0 };
 	boolean split = hall->nlegs == 2 && rn2(3);
 	int i;
 
@@ -2739,7 +2751,7 @@ install_room_shooting_traps(struct mkroom *croom)
 	/* the linked trap for each row and column, which may all be the same one */
 	struct linked_trap *rows[ROWNO] = { 0 }, *cols[COLNO] = { 0 };
 	struct linked_trap *whole = (struct linked_trap *)0;
-	struct trap_timing timing;
+	struct trap_timing timing = { 0 };
 	int ttyp = rn2(2) ? ARROW_TRAP : DART_TRAP;
 	int pattern = !rn2(3) ? PLATES_CHECKERBOARD :
 		pick_room_plate_pattern(croom->hx - croom->lx + 1, croom->hy - croom->ly + 1, spaced, SIZE(spaced));
@@ -4384,6 +4396,29 @@ corridor_chokepoint(int x, int y, int *wall_dx, int *wall_dy)
 	return FALSE;
 }
 
+/* make a weapon trap in the wall in direction dx,dy from (x,y), which strikes
+   (x,y) with a weapon of the given type and material (0 for the usual one).
+   Returns null if it can't be made. */
+STATIC_OVL struct trap *
+make_wall_weapon_trap(int x, int y, int dx, int dy, int otyp, int mat)
+{
+	struct trap *trap;
+	struct obj *weapon;
+
+	if (!(trap = maketrap(x + dx, y + dy, WEAPON_TRAP)))
+		return (struct trap *)0;
+	trap->pure_effector = 1;
+	trap->shotdx = -dx;
+	trap->shotdy = -dy;
+	weapon = mksobj(otyp, NO_MKOBJ_FLAGS);
+	weapon->quan = 1L;
+	if (mat)
+		set_material_gm(weapon, mat);
+	weapon->owt = weight(weapon);
+	set_trap_ammo(trap, weapon);
+	return trap;
+}
+
 /* put a light beam at (x,y), and a weapon trap in the wall in direction dx,dy
    that strikes that square three times at once, shortly after the beam is broken */
 STATIC_OVL void
@@ -4393,20 +4428,10 @@ install_beam_weapon_trap(int x, int y, int dx, int dy, int otyp, int mat)
 	static const struct trap_timing timing = { 2, 2, 0, DELAY_SOUND_GRINDING };
 	struct linked_trap *set;
 	struct trap *trap;
-	struct obj *weapon;
 
 	set = make_linked_trap(LINK_WEAPON, &timing);
-	if ((trap = maketrap(x + dx, y + dy, WEAPON_TRAP)) != 0) {
-		trap->pure_effector = 1;
-		trap->shotdx = -dx;
-		trap->shotdy = -dy;
-		weapon = mksobj(otyp, NO_MKOBJ_FLAGS);
-		weapon->quan = 1L;
-		set_material_gm(weapon, mat);
-		weapon->owt = weight(weapon);
-		set_trap_ammo(trap, weapon);
+	if ((trap = make_wall_weapon_trap(x, y, dx, dy, otyp, mat)) != 0)
 		add_effector(set, trap);
-	}
 	if ((trap = maketrap(x, y, LIGHT_BEAM)) != 0)
 		add_trigger(set, trap);
 
@@ -4446,6 +4471,85 @@ place_corridor_weapon_traps(int count, int otyp, int mat)
 			return;
 		install_beam_weapon_trap(bestx, besty, bestdx, bestdy, otyp, mat);
 	}
+}
+
+/* is (x,y) an unlit chokepoint in a corridor that runs in direction dx,dy, with
+   no traps there or in the walls beside it? */
+STATIC_OVL boolean
+untrapped_corridor_square(int x, int y, int dx, int dy)
+{
+	int wall_dx, wall_dy;
+
+	return isok(x, y) && !levl[x][y].lit && corridor_chokepoint(x, y, &wall_dx, &wall_dy)
+		&& wall_dx == dy && wall_dy == dx
+		&& !t_at(x, y) && !t_at(x + dy, y + dx) && !t_at(x - dy, y - dx);
+}
+
+/* find the longest straight, unlit, trap-free stretch of walled 1-wide corridor.
+   Returns FALSE if there are none of at least the given length. */
+STATIC_OVL boolean
+find_long_corridor(int minlength, struct corridor_run *run)
+{
+	int x, y, dx, dy, length, chcnt = 0;
+
+	run->length = 0;
+	for (x = 1; x < COLNO; x++)
+		for (y = 0; y < ROWNO; y++)
+			for (dx = 0; dx <= 1; dx++) {
+				dy = !dx;
+				if (!untrapped_corridor_square(x, y, dx, dy) || untrapped_corridor_square(x - dx, y - dy, dx, dy))
+					continue;
+				for (length = 1; untrapped_corridor_square(x + length * dx, y + length * dy, dx, dy); length++)
+					;
+				if (length < minlength || length < run->length)
+					continue;
+				if (length > run->length)
+					chcnt = 0;
+				if (!rn2(++chcnt)) {
+					run->x = x;
+					run->y = y;
+					run->dx = dx;
+					run->dy = dy;
+					run->length = length;
+				}
+			}
+	return run->length > 0;
+}
+
+/* put weapon traps that never stop swinging in the walls of a long, straight
+   corridor, striking every other square.  Does nothing if there isn't room for at
+   least minblades of them. */
+STATIC_OVL void
+place_swinging_blades(int minblades, int maxblades, int otyp)
+{
+	static const struct trap_timing patterns[] = {
+		{ 3, 0, 0, DELAY_SOUND_GRINDING, TRUE },	/* pause, pause, hit */
+		{ 2, 1, 1, DELAY_SOUND_GRINDING, TRUE },	/* pause, hit, hit */
+		{ 2, 0, 0, DELAY_SOUND_GRINDING, TRUE },	/* pause, hit */
+		{ 3, 2, 1, DELAY_SOUND_GRINDING, TRUE },	/* pause, pause, hit, hit, hit */
+	};
+	static const int pattern_odds[] = { 0, 0, 1, 1, 2, 3 };
+	struct corridor_run run;
+	struct linked_trap *set;
+	struct trap *trap;
+	int nblades, start, side = rn2(2) ? 1 : -1, i, x, y;
+
+	if (!find_long_corridor(2 * minblades - 1, &run))
+		return;
+	nblades = min((run.length + 1) / 2, maxblades);
+	start = rn2(run.length - (2 * nblades - 1) + 1);
+
+	set = make_linked_trap(LINK_WEAPON, &patterns[ROLL_FROM(pattern_odds)]);
+	for (i = 0; i < nblades; i++, side = -side) {
+		x = run.x + (start + 2 * i) * run.dx;
+		y = run.y + (start + 2 * i) * run.dy;
+		if ((trap = make_wall_weapon_trap(x, y, side * run.dy, side * run.dx, otyp, 0)) != 0)
+			add_effector(set, trap);
+	}
+	if (set->effectors)
+		start_continuous_trap(set);
+	else
+		delete_linked_trap(set);
 }
 
 STATIC_OVL void
@@ -4504,6 +4608,8 @@ make_tomb_level(void)
 
 	finish_hallways(trapped, ntrapped);
 	place_corridor_weapon_traps(rn1(3, 2), SPEAR, WOOD);
+	if (rn2(2))
+		place_swinging_blades(3, rn1(3, 3), MACUAHUITL);
 	/* shooting traps need the finished walls */
 	for (i = 0; i < nroom; i++)
 		if (rooms[i].rtype == TRAPROOM)

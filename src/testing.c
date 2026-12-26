@@ -18,6 +18,7 @@ STATIC_DCL int FDECL(pick_test_weapon, (const char *));
 STATIC_DCL const struct trap_timing *FDECL(pick_test_timing, (const char *));
 STATIC_DCL void FDECL(arm_test_weapon_trap, (struct trap *, int));
 STATIC_DCL void NDECL(test_linked_weapons);
+STATIC_DCL void NDECL(test_swinging_blades);
 STATIC_DCL void FDECL(place_trigger_columns, (int));
 STATIC_DCL void NDECL(test_light_beams);
 STATIC_DCL void NDECL(test_tripwire_webs);
@@ -132,9 +133,9 @@ pick_test_option(const char *prompt, const char *const *names, int nnames)
 STATIC_OVL void
 linked_trap_testmenu(void)
 {
-	static const char *const names[] = { "Arrow and dart traps", "Gas traps", "Weapon traps", "Light beams", "Tripwire webs",
+	static const char *const names[] = { "Arrow and dart traps", "Gas traps", "Weapon traps", "Swinging blades", "Light beams", "Tripwire webs",
 		"Magical detection fields" };
-	static void (*const place[])(void) = { test_linked_volleys, test_linked_gas, test_linked_weapons, test_light_beams, test_tripwire_webs,
+	static void (*const place[])(void) = { test_linked_volleys, test_linked_gas, test_linked_weapons, test_swinging_blades, test_light_beams, test_tripwire_webs,
 		test_detection_fields };
 	int i = pick_test_option("Place which linked traps around you?", names, SIZE(names));
 
@@ -504,6 +505,46 @@ test_linked_weapons(void)
 		nplaced++;
 	}
 	pline("Placed %d weapon traps.", nplaced);
+}
+
+/* Puts three weapon traps to your northeast that never stop swinging at every other square to your east. */
+STATIC_OVL void
+test_swinging_blades(void)
+{
+	static const struct trap_timing patterns[] = {
+		{ 3, 0, 0, DELAY_SOUND_GRINDING, TRUE },
+		{ 2, 1, 1, DELAY_SOUND_GRINDING, TRUE },
+		{ 2, 0, 0, DELAY_SOUND_GRINDING, TRUE },
+		{ 3, 2, 1, DELAY_SOUND_GRINDING, TRUE },
+	};
+	static const char *const names[SIZE(patterns)] = { "pause, pause, hit", "pause, hit, hit", "pause, hit", "pause, pause, hit, hit, hit" };
+	struct linked_trap *set;
+	struct trap *trap;
+	struct obj *weapon;
+	int x, nplaced = 0;
+	int pattern = pick_test_option("Which pattern?", names, SIZE(names));
+
+	if (pattern < 0)
+		return;
+	set = make_linked_trap(LINK_WEAPON, &patterns[pattern]);
+	for (x = u.ux + 1; x <= u.ux + 5; x += 2) {
+		if (!free_test_square(x, u.uy) || !free_test_square(x, u.uy - 1))
+			continue;
+		trap = maketrap(x, u.uy - 1, WEAPON_TRAP);
+		trap->pure_effector = 1;
+		trap->shotdy = 1;
+		weapon = mksobj(MACUAHUITL, NO_MKOBJ_FLAGS);
+		weapon->quan = 1L;
+		weapon->owt = weight(weapon);
+		set_trap_ammo(trap, weapon);
+		add_effector(set, trap);
+		nplaced++;
+	}
+	if (nplaced)
+		start_continuous_trap(set);
+	else
+		delete_linked_trap(set);
+	pline("Placed %d swinging blades.", nplaced);
 }
 
 /* Puts a column of hidden triggers of the given type two squares to either side of you, linked to arrow traps in that
