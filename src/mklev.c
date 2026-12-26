@@ -4698,6 +4698,7 @@ make_tomb_level(void)
 	int target = 5 + rn2(2) + rn2(2);
 	int special;
 
+	level.flags.hardfloor = 1;
 	while (nroom < target && create_room(-1, -1, -1, -1, -1, -1, OROOM, -1))
 		;
 	sort_rooms();
@@ -4730,6 +4731,11 @@ make_tomb_level(void)
 	for (i = 0; i < nroom; i++)
 		if (rooms[i].rtype == TRAPROOM)
 			fill_traproom(&rooms[i]);
+
+	for (x = 0; x < COLNO; x++)
+		for (y = 0; y < ROWNO; y++)
+			if (IS_STWALL(levl[x][y].typ))
+				levl[x][y].wall_info |= W_NONDIGGABLE;
 }
 
 /* make a random level of the given style (GENLEV_*).  Returns FALSE if there is
