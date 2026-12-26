@@ -201,6 +201,10 @@ STATIC_DCL boolean FDECL(hallway_niches_fit,(struct hall_section *));
 STATIC_DCL int FDECL(find_boulder_crossings,(int,xchar *,xchar *,xchar *,boolean *,xchar *,struct hall_section *));
 STATIC_DCL int FDECL(carve_boulder_niches,(int,struct hall_section *));
 STATIC_DCL void FDECL(install_hallway_boulders,(struct trapped_hallway *));
+STATIC_DCL boolean FDECL(closet_fits,(int,int));
+STATIC_DCL void FDECL(dig_burial_niche,(int,int));
+STATIC_DCL void FDECL(add_hallway_burials,(int,xchar *,xchar *,xchar *,boolean *));
+STATIC_DCL void FDECL(add_room_burial,(struct mkroom *));
 STATIC_DCL int FDECL(dress_hallways,(hallway_table,struct trapped_hallway *,int));
 STATIC_DCL int FDECL(makehallways,(struct trapped_hallway *));
 STATIC_DCL void FDECL(finish_hallways,(struct trapped_hallway *,int));
@@ -3183,6 +3187,97 @@ install_hallway_boulders(struct trapped_hallway *hall)
 		delete_linked_trap(set);
 }
 
+/* could a 1-square closet be dug at (x,y) without breaking into anything? */
+STATIC_OVL boolean
+closet_fits(int x, int y)
+{
+	int i, j;
+
+	if (!isok(x, y) || levl[x][y].typ != STONE)
+		return FALSE;
+	for (i = x - 1; i <= x + 1; i++)
+		for (j = y - 1; j <= y + 1; j++)
+			if (!isok(i, j) || (levl[i][j].typ != STONE && !IS_WALL(levl[i][j].typ)))
+				return FALSE;
+	return TRUE;
+}
+
+/* dig a closet at (x,y) with an occupied sarcophagus in it.  Doesn't make its
+   walls or door. */
+STATIC_OVL void
+dig_burial_niche(int x, int y)
+{
+	struct obj *box, *otmp;
+	int i;
+
+	levl[x][y].typ = CORR;
+	if (!(box = mksobj_at(SARCOPHAGUS, x, y, NO_MKOBJ_FLAGS)))
+		return;
+	box->spe = 10;	/* a mummy rises when it's opened */
+	for (i = rn2(4); i > 0; i--)
+		if ((otmp = mk_box_item()))
+			(void) add_to_container(box, otmp);
+	box->owt = weight(box);
+}
+
+/* add burial niches behind secret doors along a hallway, in some of the places
+   that have room.  Takes the hallway's legs, as given by hallway_legs(). */
+STATIC_OVL void
+add_hallway_burials(int nlegs, xchar *lo, xchar *hi, xchar *fixed, boolean *horiz)
+{
+	int i, p, side, doorx, doory, x, y;
+
+	for (i = 0; i < nlegs; i++)
+		for (side = -1; side <= 1; side += 2)
+			for (p = lo[i]; p <= hi[i]; p++) {
+				doorx = horiz[i] ? p : fixed[i] + 2 * side;
+				doory = horiz[i] ? fixed[i] + 2 * side : p;
+				x = horiz[i] ? p : fixed[i] + 3 * side;
+				y = horiz[i] ? fixed[i] + 3 * side : p;
+				if (!isok(doorx, doory) || levl[doorx][doory].typ != STONE || !closet_fits(x, y))
+					continue;
+				if (rn2(10))
+					continue;
+				levl[doorx][doory].typ = SDOOR;
+				levl[doorx][doory].doormask = D_CLOSED;
+				levl[doorx][doory].horizontal = horiz[i];
+				dig_burial_niche(x, y);
+			}
+}
+
+/* add a burial niche behind a secret door in one of a room's walls, if one
+   fits */
+STATIC_OVL void
+add_room_burial(struct mkroom *croom)
+{
+	int x, y, dir, doorx = 0, doory = 0, bestdir = 0, chcnt = 0;
+
+	for (x = croom->lx - 1; x <= croom->hx + 1; x++)
+		for (y = croom->ly - 1; y <= croom->hy + 1; y++) {
+			if (x < croom->lx)
+				dir = HALL_W;
+			else if (x > croom->hx)
+				dir = HALL_E;
+			else if (y < croom->ly)
+				dir = HALL_N;
+			else if (y > croom->hy)
+				dir = HALL_S;
+			else
+				continue;
+			if (!okdoor(x, y) || !closet_fits(x + halldx[dir], y + halldy[dir]))
+				continue;
+			if (!rn2(++chcnt)) {
+				doorx = x;
+				doory = y;
+				bestdir = dir;
+			}
+		}
+	if (!chcnt)
+		return;
+	dosdoor(doorx, doory, croom, SDOOR);
+	dig_burial_niche(doorx + halldx[bestdir], doory + halldy[bestdir]);
+}
+
 /* dress the hallways in hallelbow to suit style (HALLWAYS_*).  Returns the
    number of hallways put in trapped, for finish_hallways(). */
 STATIC_OVL int
@@ -3381,6 +3476,9 @@ dress_hallways(hallway_table hallelbow, struct trapped_hallway *trapped, int sty
 				trappable = FALSE;
 				harmless = (pattern == PLATES_CHECKERBOARD && !rn2(6));
 			}
+
+			if (style == HALLWAYS_TOMB && !trappable && (traits & NINE_CLEAR))
+				add_hallway_burials(nlegs, lo, hi, fixed, horiz);
 
 			if (trappable || harmless) {
 				struct trapped_hallway *hall = &trapped[ntrapped++];
@@ -4685,7 +4783,7 @@ place_swinging_blades(int minblades, int maxblades, int otyp)
 STATIC_OVL boolean
 find_boulder_closet(struct corridor_run *run, coord *closet)
 {
-	int end, x, y, dx, dy, i, j, typ;
+	int end, x, y, dx, dy;
 
 	for (end = 0; end < 2; end++) {
 		if (end) {
@@ -4710,21 +4808,11 @@ find_boulder_closet(struct corridor_run *run, coord *closet)
 			continue;
 		x += dx;
 		y += dy;
-		if (!isok(x, y) || levl[x][y].typ != STONE)
-			continue;
-		for (i = x - 1; i <= x + 1; i++)
-			for (j = y - 1; j <= y + 1; j++) {
-				if (!isok(i, j))
-					goto next_end;
-				typ = levl[i][j].typ;
-				if (typ != STONE && !IS_WALL(typ))
-					goto next_end;
-			}
-		closet->x = x;
-		closet->y = y;
-		return TRUE;
-next_end:
-		;
+		if (closet_fits(x, y)) {
+			closet->x = x;
+			closet->y = y;
+			return TRUE;
+		}
 	}
 	return FALSE;
 }
@@ -4805,7 +4893,7 @@ make_tomb_level(void)
 	boolean hallways_left = rn2(2);
 	hallway_table hallelbow = { { { 0, 0, 0 } } };
 	struct trapped_hallway trapped[MAXNROFROOMS];
-	int ntrapped, x, y, i;
+	int ntrapped, x, y, i, j;
 	int target = 5 + rn2(2) + rn2(2);
 	int special;
 
@@ -4830,6 +4918,10 @@ make_tomb_level(void)
 
 	if ((special = random_special_room()))
 		mkroom(special);
+	for (i = 0; i < nroom; i++)
+		if (rooms[i].rtype == OROOM && !rn2(3))
+			for (j = rnd(3); j > 0; j--)
+				add_room_burial(&rooms[i]);
 	for (i = 0; i < nroom; i++)
 		if (rooms[i].rtype == OROOM)
 			fill_tomb_room(&rooms[i]);

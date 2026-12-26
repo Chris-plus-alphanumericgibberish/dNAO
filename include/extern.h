@@ -1771,6 +1771,7 @@ E const char *FDECL(waterbody_name, (XCHAR_P,XCHAR_P));
 E struct obj *FDECL(mkobj_at, (CHAR_P,int,int,int));
 E struct obj *FDECL(mksobj_at, (int,int,int,int));
 E struct obj *FDECL(mkobj, (CHAR_P,int));
+E struct obj *NDECL(mk_box_item);
 E struct obj *FDECL(mkwingguard, (int));
 E int NDECL(rndmonnum);
 E struct obj *FDECL(splitobj, (struct obj *,long));
@@ -2582,6 +2583,7 @@ E void FDECL(open_trophy_reliquary, (struct obj *));
 E void FDECL(open_crazy_box, (struct obj *, BOOLEAN_P));
 E boolean FDECL(open_madstuff_box, (struct obj *, BOOLEAN_P));
 E void FDECL(open_giants_sack, (struct obj *, BOOLEAN_P));
+E void FDECL(disturb_burial, (struct obj *, boolean));
 E void FDECL(kill_giants_sack, (struct obj *));
 #ifdef GOLDOBJ
 E int FDECL(collect_obj_classes,

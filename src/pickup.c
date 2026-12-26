@@ -2789,6 +2789,34 @@ boolean past;
     return;
 }
 
+/* Makes a random mummy rise from a container that it was buried in, which becomes an ordinary container.
+ * destroyed is whether the container was broken open. */
+void
+disturb_burial(struct obj *box, boolean destroyed)
+{
+	struct permonst *ptr = mkclass(S_MUMMY, Inhell ? G_HELL : G_NOHELL);
+	struct monst *mummy = (struct monst *)0;
+	xchar ox, oy;
+
+	box->spe = 0;
+	if (get_obj_location(box, &ox, &oy, 0))
+		box->ox = ox, box->oy = oy;	/* in case it's being carried */
+
+	if (ptr)
+		mummy = makemon(ptr, box->ox, box->oy, NO_MM_FLAGS);
+	if (mummy) {
+		set_malign(mummy);
+		You("disturb the occupant!");
+		if (!canspotmon(mummy))
+			You("think %s brushed against your %s.", something, body_part(HAND));
+		else
+			pline("%s rises from %s.", Amonnam(mummy), destroyed ? "the wreckage" : "its rest");
+	}
+	else
+		pline_The("occupant of the %s has crumbled to dust.", simple_typename(box->otyp));
+	box->owt = weight(box);
+}
+
 void
 open_giants_sack(box, past)
 struct obj *box;
@@ -4218,6 +4246,9 @@ register int held;
 		} else if(obj->spe == 9){
 			open_giants_sack(obj, FALSE); //FALSE: not destroyed
 			return MOVE_CONTAINER;
+		} else if(obj->spe == 10){
+			disturb_burial(obj, FALSE); //FALSE: not destroyed
+			return MOVE_CONTAINER;
 		}
 	}
 	/* Count the number of contained objects. Sometimes toss objects if a cursed magic bag. */
@@ -4947,6 +4978,13 @@ struct obj *box; /* or bag */
 			empty_it = TRUE;
 	} else if(Is_real_container(box) && box->spe == 9){
 		open_giants_sack(box, TRUE);
+
+		if (!Has_contents(box))
+			pline("%s%s is now empty.", Shk_Your(yourbuf, box), simple_typename(box->otyp));
+		else
+			empty_it = TRUE;
+	} else if(Is_real_container(box) && box->spe == 10){
+		disturb_burial(box, FALSE); //FALSE: not destroyed
 
 		if (!Has_contents(box))
 			pline("%s%s is now empty.", Shk_Your(yourbuf, box), simple_typename(box->otyp));

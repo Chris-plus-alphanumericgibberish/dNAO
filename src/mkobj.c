@@ -438,6 +438,37 @@ int mkflags;
 	return mksobj(otyp, mkflags);
 }
 
+/* Makes a random object of the kinds found in boxes and chests.  Can return null. */
+struct obj *
+mk_box_item(void)
+{
+	struct obj *otmp;
+	int tprob;
+	const struct icp *iprobs = Inhell ? hellboxiprobs : boxiprobs;
+
+	for (tprob = rnd(100); (tprob -= iprobs->iprob) > 0; iprobs++)
+		;
+	if (!(otmp = mkobj(iprobs->iclass, MKOBJ_ARTIF)))
+		return (struct obj *)0;
+
+	/* handle a couple of special cases */
+	if (otmp->oclass == COIN_CLASS) {
+		/* 2.5 x level's usual amount; weight adjusted below */
+		otmp->quan = (long)(rnd(level_difficulty()+2) * rnd(75));
+		if (uring_art(ART_RING_OF_THROR))
+			otmp->quan = 2*otmp->quan + d(2,2)-3;
+		if (otmp->quan < 1)
+			otmp->quan = 1;
+		otmp->owt = weight(otmp);
+	} else while (otmp->otyp == ROCK) {
+		otmp->otyp = rnd_class(DILITHIUM_CRYSTAL, LOADSTONE);
+		set_material_gm(otmp, objects[otmp->otyp].oc_material);
+		if (otmp->quan > 2L) otmp->quan = 1L;
+		otmp->owt = weight(otmp);
+	}
+	return otmp;
+}
+
 STATIC_OVL void
 mkbox_cnts(box)
 struct obj *box;
@@ -484,28 +515,8 @@ struct obj *box;
 				if (!(otmp = mkobj(SPBOOK_CLASS, MKOBJ_ARTIF))) continue;
 			}
 	    } else {
-		register int tprob;
-		const struct icp *iprobs = Inhell ? hellboxiprobs : boxiprobs;
+		if (!(otmp = mk_box_item())) continue;
 
-		for (tprob = rnd(100); (tprob -= iprobs->iprob) > 0; iprobs++)
-		    ;
-		if (!(otmp = mkobj(iprobs->iclass, MKOBJ_ARTIF))) continue;
-
-		/* handle a couple of special cases */
-		if (otmp->oclass == COIN_CLASS) {
-		    /* 2.5 x level's usual amount; weight adjusted below */
-		    otmp->quan = (long)(rnd(level_difficulty()+2) * rnd(75));
-			if(uring_art(ART_RING_OF_THROR))
-				otmp->quan = 2*otmp->quan + d(2,2)-3;
-			if(otmp->quan < 1)
-				otmp->quan = 1;
-		    otmp->owt = weight(otmp);
-		} else while (otmp->otyp == ROCK) {
-		    otmp->otyp = rnd_class(DILITHIUM_CRYSTAL, LOADSTONE);
-			set_material_gm(otmp, objects[otmp->otyp].oc_material);
-		    if (otmp->quan > 2L) otmp->quan = 1L;
-		    otmp->owt = weight(otmp);
-		}
 		if (box->otyp == BAG_OF_HOLDING) {
 		    if (Is_mbag(otmp)) {
 				otmp->otyp = SACK;
