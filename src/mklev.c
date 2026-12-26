@@ -205,6 +205,8 @@ STATIC_DCL boolean FDECL(closet_fits,(int,int));
 STATIC_DCL void FDECL(dig_burial_niche,(int,int));
 STATIC_DCL void FDECL(add_hallway_burials,(int,xchar *,xchar *,xchar *,boolean *));
 STATIC_DCL void FDECL(add_room_burial,(struct mkroom *));
+STATIC_DCL boolean FDECL(can_have_burials,(int));
+STATIC_DCL void FDECL(fill_guarded_room,(struct mkroom *));
 STATIC_DCL int FDECL(dress_hallways,(hallway_table,struct trapped_hallway *,int));
 STATIC_DCL int FDECL(makehallways,(struct trapped_hallway *));
 STATIC_DCL void FDECL(finish_hallways,(struct trapped_hallway *,int));
@@ -4880,8 +4882,32 @@ fill_tomb_room(struct mkroom *croom)
 		mktrap(MUMMY_TRAP, 0, croom, (coord *)0);
 	if (rn2(3))
 		(void) makemon(mkclass(S_SNAKE, G_NOHELL), somex(croom), somey(croom), NO_MM_FLAGS);
-	if (!rn2(nroom))
-		(void) makemon(mkclass(S_MUMMY, G_NOHELL), somex(croom), somey(croom), NO_MM_FLAGS);
+}
+
+/* can this type of room have burial niches in its walls? */
+STATIC_OVL boolean
+can_have_burials(int rtype)
+{
+	switch (rtype) {
+	case OROOM:
+	case GUARDEDROOM:
+	case MORGUE:
+	case STATUEGRDN:
+		return TRUE;
+	default:
+		return FALSE;
+	}
+}
+
+STATIC_OVL void
+fill_guarded_room(struct mkroom *croom)
+{
+	struct monst *mummy;
+
+	(void) mkobj_at(0, somex(croom), somey(croom), MKOBJ_ARTIF);
+	mummy = makemon(mkclass(S_MUMMY, G_NOHELL), somex(croom), somey(croom), MM_NOGROUP);
+	if (mummy)
+		mummy->msleeping = 1;
 }
 
 /* a few rooms, with one half of the level connected by hallways and the other
@@ -4919,11 +4945,16 @@ make_tomb_level(void)
 	if ((special = random_special_room()))
 		mkroom(special);
 	for (i = 0; i < nroom; i++)
-		if (rooms[i].rtype == OROOM && !rn2(3))
+		if (rooms[i].rtype == OROOM && !rn2(6))
+			rooms[i].rtype = GUARDEDROOM;
+	for (i = 0; i < nroom; i++)
+		if (can_have_burials(rooms[i].rtype) && !rn2(3))
 			for (j = rnd(3); j > 0; j--)
 				add_room_burial(&rooms[i]);
 	for (i = 0; i < nroom; i++)
-		if (rooms[i].rtype == OROOM)
+		if (rooms[i].rtype == GUARDEDROOM)
+			fill_guarded_room(&rooms[i]);
+		else if (rooms[i].rtype == OROOM)
 			fill_tomb_room(&rooms[i]);
 
 	finish_hallways(trapped, ntrapped);
