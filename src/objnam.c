@@ -5364,6 +5364,7 @@ int wishflags;
 	if (strncmpi(bp, "hunter's long-axe", 17))
 	if (strncmpi(bp, "hunter's shortsword", 19))
 	if (strncmpi(bp, "hunter's longsword", 18))
+	if (strncmpi(bp, "snake hole", 10)) /* not the "snake" monster */
 	if (strncmpi(bp, "spear of peace", 14)) /* not the "Peace" monster */
 	if (mntmp < LOW_PM && strlen(bp) > 2 &&
 	    (mntmp = name_to_mon(bp)) >= LOW_PM) {

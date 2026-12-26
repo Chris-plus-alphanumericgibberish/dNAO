@@ -46,7 +46,7 @@ struct trap {
 		};
 	};
 	struct obj* ammo;	/* stored ammo */
-	schar shotdx, shotdy;	/* direction it fires or releases gas in; 0,0 is its own square */
+	schar shotdx, shotdy;	/* direction it fires, or releases gas or snakes in; 0,0 is its own square */
 	struct trap_link *links;
 	struct ls_t *light;
 	struct timer *timed;

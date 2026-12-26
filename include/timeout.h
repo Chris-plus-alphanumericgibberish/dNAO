@@ -62,7 +62,8 @@ typedef void FDECL((*timeout_proc), (genericptr_t, long));
 #define REVERT_BLEEDING_VOID	28
 #define LINKED_TRAP_FIRE	29
 #define LIGHT_BEAM_CHECK	30
-#define NUM_TIME_FUNCS	31
+#define SNAKE_HOLE_CHECK	31
+#define NUM_TIME_FUNCS	32
 
 /* used in timeout.c */
 typedef struct timer {

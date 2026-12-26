@@ -3447,6 +3447,8 @@ E struct monst *FDECL(activate_statue_trap,
 E void FDECL(dotrap, (struct trap *, unsigned));
 E boolean FDECL(passes_tripwires, (struct monst *));
 E boolean FDECL(is_inert_magic_trap, (struct trap *));
+E struct permonst *NDECL(random_natural_snake);
+E void FDECL(snake_hole_check, (genericptr_t, long));
 E void FDECL(seetrap, (struct trap *));
 E int FDECL(mintrap_core, (struct monst *, boolean));
 E boolean FDECL(grace_escapes_trap, (struct monst *, struct trap *));

@@ -1249,6 +1249,7 @@ dospinweb()
 		case WEB: You("make the web thicker.");
 			return MOVE_STANDARD;
 		case HOLE:
+		case SNAKE_HOLE:
 		case TRAPDOOR:
 			You("web over the %s.",
 			    (ttmp->ttyp == TRAPDOOR) ? "trap door" : "hole");

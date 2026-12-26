@@ -237,6 +237,7 @@ enum {
     S_light_beam,
     S_tripwire_web,
     S_detection_field,
+    S_snake_hole,
 
 /* end traps, begin special effects */
 
@@ -280,8 +281,8 @@ enum {
     MAXPCHARS		/* maximum number of mapped characters */
 };
 #define MAXDCHARS	(S_water+1)	/* maximum of mapped dungeon characters */
-#define MAXTCHARS	(S_detection_field-S_water)	/* maximum of mapped trap characters */
-#define MAXECHARS	(S_explode9-S_detection_field)	/* maximum of mapped effects characters */
+#define MAXTCHARS	(S_snake_hole-S_water)	/* maximum of mapped trap characters */
+#define MAXECHARS	(S_explode9-S_snake_hole)	/* maximum of mapped effects characters */
 #define MAXEXPCHARS	9	/* number of explosion characters */
 
 struct symdef {

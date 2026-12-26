@@ -134,6 +134,7 @@ static struct {
 	{ "light beam",	LIGHT_BEAM },
 	{ "tripwire web",	TRIPWIRE_WEB },
 	{ "magical detection field",	DETECTION_FIELD },
+	{ "snake hole",	SNAKE_HOLE },
 	{ "rust",	RUST_TRAP },
 	{ "fire",	FIRE_TRAP },
 	{ "pit",	PIT },

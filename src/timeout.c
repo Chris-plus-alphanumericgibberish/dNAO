@@ -3296,6 +3296,7 @@ static const ttable timeout_funcs[NUM_TIME_FUNCS] = {
 	TTAB(revert_bleeding_void,	(timeout_proc)0,	"revert_bleeding_void"),
 	TTAB(linked_trap_timeout,	(timeout_proc)0,	"linked_trap_timeout"),
 	TTAB(light_beam_check,	(timeout_proc)0,	"light_beam_check"),
+	TTAB(snake_hole_check,	(timeout_proc)0,	"snake_hole_check"),
 };
 #undef TTAB
 

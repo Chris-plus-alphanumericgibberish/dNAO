@@ -329,6 +329,7 @@ const struct symdef defsyms[MAXPCHARS] = {
 	{'^', "light beam",	C(CLR_YELLOW)},	/* trap */
 	{'^', "tripwire web",	C(CLR_WHITE)},	/* trap */
 	{'^', "magical detection field",	C(CLR_BRIGHT_CYAN)},	/* trap */
+	{'^', "snake hole",	C(CLR_GREEN)},	/* trap */
 	{'|', "wall",		C(CLR_GRAY)},	/* vbeam */
 	{'-', "wall",		C(CLR_GRAY)},	/* hbeam */
 	{'\\',"wall",		C(CLR_GRAY)},	/* lslant */
@@ -461,6 +462,7 @@ const char * const symbol_names[MAXPCHARS] = {
 	"S_light_beam",
 	"S_tripwire_web",
 	"S_detection_field",
+	"S_snake_hole",
 	"S_vbeam",
 	"S_hbeam",
 	"S_lslant",
@@ -601,6 +603,7 @@ static glyph_t ibm_graphics[MAXPCHARS] = {
 	g_FILLER(S_light_beam),
 	g_FILLER(S_tripwire_web),
 	g_FILLER(S_detection_field),
+	g_FILLER(S_snake_hole),
 	0xb3,	/* S_vbeam:	meta-3, vertical rule */
 	0xc4,	/* S_hbeam:	meta-D, horizontal rule */
 	g_FILLER(S_lslant),
@@ -733,6 +736,7 @@ static glyph_t dec_graphics[MAXPCHARS] = {
 	g_FILLER(S_light_beam),
 	g_FILLER(S_tripwire_web),
 	g_FILLER(S_detection_field),
+	g_FILLER(S_snake_hole),
 	0xf8,	/* S_vbeam:	meta-x, vertical rule */
 	0xf1,	/* S_hbeam:	meta-q, horizontal rule */
 	g_FILLER(S_lslant),
@@ -863,6 +867,7 @@ static glyph_t mac_graphics[MAXPCHARS] = {
 	g_FILLER(S_light_beam),
 	g_FILLER(S_tripwire_web),
 	g_FILLER(S_detection_field),
+	g_FILLER(S_snake_hole),
 	g_FILLER(S_vbeam),
 	g_FILLER(S_hbeam),
 	g_FILLER(S_lslant),
@@ -995,6 +1000,7 @@ static glyph_t utf8_graphics[MAXPCHARS] = {
 	g_FILLER(S_light_beam),
 	g_FILLER(S_tripwire_web),
 	g_FILLER(S_detection_field),
+	g_FILLER(S_snake_hole),
 	0x2502,	/* S_vbeam:	BOX DRAWINGS LIGHT VERTICAL */
 	0x2500,	/* S_hbeam:	BOX DRAWINGS LIGHT HORIZONTAL */
 	g_FILLER(S_lslant),
@@ -1368,6 +1374,7 @@ boolean is_rlevel;
 	    showsyms[S_light_beam] = 0x04;
 	    showsyms[S_tripwire_web] = 0x04;
 	    showsyms[S_detection_field] = 0x04;
+	    showsyms[S_snake_hole] = 0x04;
 #endif
 		monsyms[S_GHOST] = showsyms[S_litroom];
 	}

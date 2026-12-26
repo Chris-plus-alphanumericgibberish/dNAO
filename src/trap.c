@@ -21,10 +21,14 @@ STATIC_DCL int FDECL(disarm_rust_trap, (struct trap *));
 STATIC_DCL int FDECL(disarm_fire_trap, (struct trap *));
 STATIC_DCL int FDECL(disarm_magic_trap, (struct trap *));
 STATIC_DCL int FDECL(disarm_landmine, (struct trap *));
+#define SNAKE_HOLE_PERIOD	3	/* turns between snakes */
+#define SNAKE_HOLE_LIMIT	8	/* no more come out while this many snakes are on the level */
+
 STATIC_DCL int FDECL(encounter_trap, (struct trap *, unsigned));
 STATIC_DCL int FDECL(mon_encounter_trap, (struct monst *, boolean, int *));
 STATIC_DCL int FDECL(disarm_squeaky_board, (struct trap *));
 STATIC_DCL int FDECL(disarm_trigger, (struct trap *));
+STATIC_DCL int FDECL(plug_snake_hole, (struct trap *));
 STATIC_DCL boolean FDECL(break_tripwires, (struct trap *, struct monst *));
 STATIC_DCL int FDECL(disarm_loaded_trap, (struct trap *));
 STATIC_DCL boolean FDECL(try_lift, (struct monst *, struct trap *, int, BOOLEAN_P));
@@ -415,6 +419,9 @@ register int x, y, typ;
 		ttmp->blocked = FALSE;
 		new_light_source(LS_TRAP, (genericptr_t)ttmp, LS_OWN_SQUARE);
 		(void) start_timer(1L, TIMER_TRAP, LIGHT_BEAM_CHECK, (genericptr_t)ttmp);
+		break;
+	    case SNAKE_HOLE:
+		(void) start_timer((long)SNAKE_HOLE_PERIOD, TIMER_TRAP, SNAKE_HOLE_CHECK, (genericptr_t)ttmp);
 		break;
 	    case RUST_TRAP:
 		if (!rn2(4)) {
@@ -1002,6 +1009,57 @@ is_inert_magic_trap(struct trap *trap)
 	}
 }
 
+/* Returns a random kind of ordinary snake that isn't genocided or extinct, or null if there are none. */
+struct permonst *
+random_natural_snake(void)
+{
+	static const int snakes[] = { PM_GARTER_SNAKE, PM_SNAKE, PM_WATER_MOCCASIN, PM_PIT_VIPER, PM_PYTHON, PM_COBRA };
+	int i, found = NON_PM, chcnt = 0;
+
+	for (i = 0; i < SIZE(snakes); i++)
+		if (!(mvitals[snakes[i]].mvflags & G_GONE) && !rn2(++chcnt))
+			found = snakes[i];
+	return found == NON_PM ? (struct permonst *)0 : &mons[found];
+}
+
+/* Timer callback: makes a snake in the square that a snake hole faces, or one beside that, then waits for the next. Nothing
+ * comes out if a boulder is there, or if the level already has enough snakes. */
+void
+snake_hole_check(genericptr_t arg, long timeout)
+{
+	struct trap *hole = (struct trap *) arg;
+	struct permonst *ptr;
+	struct monst *mon;
+	int x = hole->tx + hole->shotdx, y = hole->ty + hole->shotdy;
+	int nsnakes = 0;
+
+	(void) start_timer((long)SNAKE_HOLE_PERIOD, TIMER_TRAP, SNAKE_HOLE_CHECK, (genericptr_t)hole);
+
+	/* overdue because the hero was off the level */
+	if (timeout < monstermoves)
+		return;
+	if (boulder_at(x, y))
+		return;
+	for (mon = fmon; mon; mon = mon->nmon)
+		if (!DEADMONSTER(mon) && is_snake(mon->data))
+			nsnakes++;
+	if (nsnakes >= SNAKE_HOLE_LIMIT || !(ptr = random_natural_snake()))
+		return;
+
+	mon = makemon(ptr, x, y, MM_ADJACENTOK|MM_ADJACENTSTRICT|MM_NOCOUNTBIRTH|MM_NOGROUP);
+	if (!mon)
+		return;
+	mon->mclone = 1;
+	mon->mundetected = 0;
+	newsym(mon->mx, mon->my);
+	if (cansee(hole->tx, hole->ty) && canseemon(mon)) {
+		seetrap(hole);
+		stop_occupation();
+		pline("%s emerges from a small hole in the %s.", Amonnam(mon),
+			IS_WALL(levl[hole->tx][hole->ty].typ) ? "wall" : surface(hole->tx, hole->ty));
+	}
+}
+
 /* Destroys a tripwire web if mon, which has run into it, is able to. Returns whether it did. */
 STATIC_OVL boolean
 break_tripwires(struct trap *trap, struct monst *mon)
@@ -1035,6 +1093,13 @@ encounter_trap(struct trap *trap, unsigned trflags)
 		return TRAP_NOT_SET_OFF;
 	if (is_inert_magic_trap(trap))
 		return TRAP_NOT_SET_OFF;
+	if (ttype == SNAKE_HOLE) {
+		if (!already_seen && !Blind) {
+			seetrap(trap);
+			There("is a small hole in the %s here.", surface(trap->tx, trap->ty));
+		}
+		return TRAP_NOT_SET_OFF;
+	}
 	if (ttype == TRIPWIRE_WEB && passes_tripwires(&youmonst)) {
 		seetrap(trap);
 		You("flow through a web of tripwires.");
@@ -3342,6 +3407,7 @@ glovecheck:		    target = which_armor(mtmp, W_ARMG);
 		    break;
 		case SWITCH_TRAP:
 		case MUMMY_TRAP:
+		case SNAKE_HOLE:
 		// monsters can't activate these bad boys
 			*outcome = TRAP_NOT_SET_OFF;
 		break;
@@ -5160,7 +5226,7 @@ boolean force_failure;
 		    pline("%s %s is difficult to %s.",
 			  ttmp->madeby_u ? "Your" : under_u ? "This" : "That",
 			  defsyms[trap_to_defsym(ttype)].explanation,
-			  (ttype == WEB) ? "remove" : "disarm");
+			  (ttype == WEB) ? "remove" : (ttype == SNAKE_HOLE) ? "plug" : "disarm");
 		}
 		return 1;
 	}
@@ -5457,6 +5523,18 @@ disarm_trigger(struct trap *ttmp)
 
 	if (fails < 2) return (fails==0 ? MOVE_CANCELLED : MOVE_STANDARD);
 	You("disarm %s %s.", the_your[ttmp->madeby_u], defsyms[trap_to_defsym(ttmp->ttyp)].explanation);
+	deltrap(ttmp);
+	newsym(u.ux + u.dx, u.uy + u.dy);
+	return MOVE_STANDARD;
+}
+
+STATIC_OVL int
+plug_snake_hole(struct trap *ttmp)
+{
+	int fails = try_disarm(ttmp, FALSE);
+
+	if (fails < 2) return (fails==0 ? MOVE_CANCELLED : MOVE_STANDARD);
+	You("plug %s snake hole.", the_your[ttmp->madeby_u]);
 	deltrap(ttmp);
 	newsym(u.ux + u.dx, u.uy + u.dy);
 	return MOVE_STANDARD;
@@ -5818,6 +5896,8 @@ struct obj * tool;
 			case PRESSURE_PLATE:
 			case TRIPWIRE_WEB:
 				return disarm_trigger(ttmp);
+			case SNAKE_HOLE:
+				return plug_snake_hole(ttmp);
 			case DART_TRAP:
 				return disarm_loaded_trap(ttmp);
 			case ARROW_TRAP:
@@ -6314,6 +6394,7 @@ register struct trap *ttmp;
 		     (ttmp->ttyp == WEB) ||
 		     (ttmp->ttyp == MAGIC_TRAP) ||
 		     (ttmp->ttyp == DETECTION_FIELD) ||
+		     (ttmp->ttyp == SNAKE_HOLE) ||
 		     (ttmp->ttyp == ANTI_MAGIC))) {
 	    register struct monst *mtmp;
 

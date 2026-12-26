@@ -207,6 +207,8 @@ STATIC_DCL void FDECL(add_hallway_burials,(int,xchar *,xchar *,xchar *,boolean *
 STATIC_DCL void FDECL(add_room_burial,(struct mkroom *));
 STATIC_DCL boolean FDECL(can_have_burials,(int));
 STATIC_DCL void FDECL(fill_guarded_room,(struct mkroom *));
+STATIC_DCL void FDECL(place_wall_snake_hole,(struct mkroom *));
+STATIC_DCL void FDECL(fill_snake_den,(struct mkroom *));
 STATIC_DCL int FDECL(dress_hallways,(hallway_table,struct trapped_hallway *,int));
 STATIC_DCL int FDECL(makehallways,(struct trapped_hallway *));
 STATIC_DCL void FDECL(finish_hallways,(struct trapped_hallway *,int));
@@ -4891,6 +4893,7 @@ can_have_burials(int rtype)
 	switch (rtype) {
 	case OROOM:
 	case GUARDEDROOM:
+	case SNAKEDEN:
 	case MORGUE:
 	case STATUEGRDN:
 		return TRUE;
@@ -4908,6 +4911,57 @@ fill_guarded_room(struct mkroom *croom)
 	mummy = makemon(mkclass(S_MUMMY, G_NOHELL), somex(croom), somey(croom), MM_NOGROUP);
 	if (mummy)
 		mummy->msleeping = 1;
+}
+
+/* make a snake hole in a random part of the room's walls, facing into the room */
+STATIC_OVL void
+place_wall_snake_hole(struct mkroom *croom)
+{
+	struct trap *hole;
+	int x, y, dir, holex = 0, holey = 0, bestdir = 0, chcnt = 0;
+
+	for (x = croom->lx; x <= croom->hx; x++)
+		for (y = croom->ly; y <= croom->hy; y++)
+			for (dir = 0; dir < 4; dir++) {
+				int wx = x + halldx[dir], wy = y + halldy[dir];
+
+				if (levl[x][y].typ != ROOM || !IS_WALL(levl[wx][wy].typ) || t_at(wx, wy))
+					continue;
+				if (!rn2(++chcnt)) {
+					holex = wx;
+					holey = wy;
+					bestdir = dir;
+				}
+			}
+	if (!chcnt || !(hole = maketrap(holex, holey, SNAKE_HOLE)))
+		return;
+	hole->shotdx = -halldx[bestdir];
+	hole->shotdy = -halldy[bestdir];
+}
+
+STATIC_OVL void
+fill_snake_den(struct mkroom *croom)
+{
+	struct permonst *ptr;
+	struct monst *snake;
+	int i, x, y;
+
+	place_wall_snake_hole(croom);
+	for (i = rn1(3, 3); i > 0; i--) {
+		if (!(ptr = random_natural_snake()))
+			return;
+		/* this also makes an object, which the snake hides under */
+		snake = makemon(ptr, somex(croom), somey(croom), MM_NOGROUP);
+		if (!snake || rn2(2))
+			continue;
+		x = somex(croom);
+		y = somey(croom);
+		if (goodpos(x, y, snake, NO_MM_FLAGS) && !OBJ_AT(x, y)) {
+			remove_monster(snake->mx, snake->my);
+			place_monster(snake, x, y);
+			snake->mundetected = 0;
+		}
+	}
 }
 
 /* a few rooms, with one half of the level connected by hallways and the other
@@ -4945,8 +4999,17 @@ make_tomb_level(void)
 	if ((special = random_special_room()))
 		mkroom(special);
 	for (i = 0; i < nroom; i++)
-		if (rooms[i].rtype == OROOM && !rn2(6))
-			rooms[i].rtype = GUARDEDROOM;
+		if (rooms[i].rtype == OROOM) {
+			switch (rn2(6)) {
+			case 0:
+				rooms[i].rtype = GUARDEDROOM;
+				break;
+			case 1:
+			case 2:
+				rooms[i].rtype = SNAKEDEN;
+				break;
+			}
+		}
 	for (i = 0; i < nroom; i++)
 		if (can_have_burials(rooms[i].rtype) && !rn2(3))
 			for (j = rnd(3); j > 0; j--)
@@ -4954,6 +5017,8 @@ make_tomb_level(void)
 	for (i = 0; i < nroom; i++)
 		if (rooms[i].rtype == GUARDEDROOM)
 			fill_guarded_room(&rooms[i]);
+		else if (rooms[i].rtype == SNAKEDEN)
+			fill_snake_den(&rooms[i]);
 		else if (rooms[i].rtype == OROOM)
 			fill_tomb_room(&rooms[i]);
 
@@ -5525,6 +5590,7 @@ coord *tm;
 		    case LIGHT_BEAM:
 		    case TRIPWIRE_WEB:
 		    case DETECTION_FIELD:
+		    case SNAKE_HOLE:
 			kind = NO_TRAP; break;
 			case MUMMY_TRAP:
 			if (!(Is_qlocate(&u.uz) && Role_if(PM_ARCHEOLOGIST))) kind = NO_TRAP; 
