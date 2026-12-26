@@ -469,6 +469,7 @@ register int x, y, typ;
 	ttmp->once = 0;
 	ttmp->madeby_u = 0;
 	ttmp->pure_effector = 0;
+	ttmp->enhanced = 0;
 	ttmp->shotdx = 0;
 	ttmp->shotdy = 0;
 	ttmp->dst.dnum = -1;
@@ -2114,6 +2115,7 @@ step_launch(struct launched_obj *roll)
 	struct obj *otmp2;
 	struct trap *t;
 	struct primed_links primed;
+	boolean secret_door = FALSE;
 
 	roll->dist--;
 	roll->x += roll->dx;
@@ -2272,6 +2274,10 @@ step_launch(struct launched_obj *roll)
 			wake_nearto_noisy(bhitpos.x, bhitpos.y, 10*10);
 		}
 	}
+	if (roll->otyp == BOULDER && levl[bhitpos.x][bhitpos.y].typ == SDOOR) {
+		cvt_sdoor_to_door(&levl[bhitpos.x][bhitpos.y]);
+		secret_door = TRUE;
+	}
 	if (roll->otyp == BOULDER && closed_door(bhitpos.x,bhitpos.y)) {
 		if (IS_BARS(bhitpos.x,bhitpos.y)) {
 			if (cansee(bhitpos.x, bhitpos.y))
@@ -2280,7 +2286,7 @@ step_launch(struct launched_obj *roll)
 			if (roll->dist) unblock_point(bhitpos.x, bhitpos.y);
 		} else {
 			if (cansee(bhitpos.x, bhitpos.y))
-				pline_The("boulder crashes through a door.");
+				pline_The("boulder crashes through a %sdoor.", secret_door ? "hidden " : "");
 			levl[bhitpos.x][bhitpos.y].doormask = D_BROKEN;
 			if (roll->dist) unblock_point(bhitpos.x, bhitpos.y);
 		}

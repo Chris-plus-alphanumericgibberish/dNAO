@@ -18673,7 +18673,7 @@ hmoncore(struct monst *magr, struct monst *mdef, struct attack *attk, struct att
 			} else if (trap){
 				/* some traps deal increased damage */
 				if (trap->ttyp == ROLLING_BOULDER_TRAP)
-					bonsdmg += d(2, level_difficulty()/3+1) - 5;	/* can be negative at early depths */
+					bonsdmg += d(2, level_difficulty()/3+1) - (trap->enhanced ? 0 : 5);	/* can be negative at early depths */
 				if (trap->ttyp == ARROW_TRAP || (trap->ttyp == WEAPON_TRAP && flatbasedmg <= 0))
 					bonsdmg += d(2, level_difficulty()/4+1);
 				if (trap->ttyp == DART_TRAP)

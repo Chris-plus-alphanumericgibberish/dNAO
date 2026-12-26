@@ -213,8 +213,11 @@ STATIC_DCL struct trap *FDECL(make_wall_weapon_trap,(int,int,int,int,int,int));
 STATIC_DCL void FDECL(install_beam_weapon_trap,(int,int,int,int,int,int));
 STATIC_DCL void FDECL(place_corridor_weapon_traps,(int,int,int));
 STATIC_DCL boolean FDECL(untrapped_corridor_square,(int,int,int,int));
-STATIC_DCL boolean FDECL(find_long_corridor,(int,struct corridor_run *));
+STATIC_DCL boolean FDECL(find_long_corridor,(int,boolean (*)(struct corridor_run *),struct corridor_run *));
 STATIC_DCL void FDECL(place_swinging_blades,(int,int,int));
+STATIC_DCL boolean FDECL(find_boulder_closet,(struct corridor_run *,coord *));
+STATIC_DCL boolean FDECL(boulder_closet_fits,(struct corridor_run *));
+STATIC_DCL void NDECL(place_corridor_boulder);
 STATIC_DCL void FDECL(fill_tomb_room,(struct mkroom *));
 STATIC_DCL void NDECL(make_tomb_level);
 STATIC_DCL void NDECL(mk_healer_pet_level);
@@ -4605,11 +4608,13 @@ untrapped_corridor_square(int x, int y, int dx, int dy)
 		&& !t_at(x, y) && !t_at(x + dy, y + dx) && !t_at(x - dy, y - dx);
 }
 
-/* find the longest straight, unlit, trap-free stretch of walled 1-wide corridor.
-   Returns FALSE if there are none of at least the given length. */
+/* find the longest straight, unlit, trap-free stretch of walled 1-wide corridor
+   for which suitable, if non-null, returns TRUE.  Returns FALSE if there are none
+   of at least the given length. */
 STATIC_OVL boolean
-find_long_corridor(int minlength, struct corridor_run *run)
+find_long_corridor(int minlength, boolean (*suitable)(struct corridor_run *), struct corridor_run *run)
 {
+	struct corridor_run found;
 	int x, y, dx, dy, length, chcnt = 0;
 
 	run->length = 0;
@@ -4623,15 +4628,17 @@ find_long_corridor(int minlength, struct corridor_run *run)
 					;
 				if (length < minlength || length < run->length)
 					continue;
+				found.x = x;
+				found.y = y;
+				found.dx = dx;
+				found.dy = dy;
+				found.length = length;
+				if (suitable && !(*suitable)(&found))
+					continue;
 				if (length > run->length)
 					chcnt = 0;
-				if (!rn2(++chcnt)) {
-					run->x = x;
-					run->y = y;
-					run->dx = dx;
-					run->dy = dy;
-					run->length = length;
-				}
+				if (!rn2(++chcnt))
+					*run = found;
 			}
 	return run->length > 0;
 }
@@ -4654,7 +4661,7 @@ place_swinging_blades(int minblades, int maxblades, int otyp)
 	struct trap *trap;
 	int nblades, start, side = rn2(2) ? 1 : -1, i, x, y;
 
-	if (!find_long_corridor(2 * minblades - 1, &run))
+	if (!find_long_corridor(2 * minblades - 1, (boolean (*)(struct corridor_run *))0, &run))
 		return;
 	nblades = min((run.length + 1) / 2, maxblades);
 	start = rn2(run.length - (2 * nblades - 1) + 1);
@@ -4670,6 +4677,106 @@ place_swinging_blades(int minblades, int maxblades, int otyp)
 		start_continuous_trap(set);
 	else
 		delete_linked_trap(set);
+}
+
+/* find a place to hide a boulder in the rock beyond one end of a corridor, in
+   line with it and behind a single wall.  Turns run around if needed, so that it
+   starts from that end.  Returns FALSE if there is none. */
+STATIC_OVL boolean
+find_boulder_closet(struct corridor_run *run, coord *closet)
+{
+	int end, x, y, dx, dy, i, j, typ;
+
+	for (end = 0; end < 2; end++) {
+		if (end) {
+			run->x += (run->length - 1) * run->dx;
+			run->y += (run->length - 1) * run->dy;
+			run->dx = -run->dx;
+			run->dy = -run->dy;
+		}
+		dx = -run->dx;
+		dy = -run->dy;
+		/* the corridor may turn or branch before the wall */
+		x = run->x + dx;
+		y = run->y + dy;
+		while (isok(x, y) && levl[x][y].typ == ROOM) {
+			x += dx;
+			y += dy;
+		}
+		if (!isok(x, y) || !IS_WALL(levl[x][y].typ) || t_at(x, y)
+			|| !isok(x + dy, y + dx) || !IS_WALL(levl[x + dy][y + dx].typ)
+			|| !isok(x - dy, y - dx) || !IS_WALL(levl[x - dy][y - dx].typ)
+		)
+			continue;
+		x += dx;
+		y += dy;
+		if (!isok(x, y) || levl[x][y].typ != STONE)
+			continue;
+		for (i = x - 1; i <= x + 1; i++)
+			for (j = y - 1; j <= y + 1; j++) {
+				if (!isok(i, j))
+					goto next_end;
+				typ = levl[i][j].typ;
+				if (typ != STONE && !IS_WALL(typ))
+					goto next_end;
+			}
+		closet->x = x;
+		closet->y = y;
+		return TRUE;
+next_end:
+		;
+	}
+	return FALSE;
+}
+
+STATIC_OVL boolean
+boulder_closet_fits(struct corridor_run *run)
+{
+	struct corridor_run copy = *run;
+	coord closet;
+
+	return find_boulder_closet(&copy, &closet);
+}
+
+/* put a rolling boulder trap in a long, straight corridor.  The boulder starts
+   behind a secret door, and rolls until something solid stops it. */
+STATIC_OVL void
+place_corridor_boulder(void)
+{
+	struct corridor_run run;
+	struct trap *trap;
+	coord closet;
+	int x, y, i, j, typ;
+
+	if (!find_long_corridor(5, boulder_closet_fits, &run) || !find_boulder_closet(&run, &closet))
+		return;
+	i = run.length / 2;
+	if (!(trap = maketrap(run.x + i * run.dx, run.y + i * run.dy, ROLLING_BOULDER_TRAP)))
+		return;
+	trap->enhanced = 1;
+
+	levl[closet.x][closet.y].typ = ROOM;
+	for (i = closet.x - 1; i <= closet.x + 1; i++)
+		for (j = closet.y - 1; j <= closet.y + 1; j++)
+			if (levl[i][j].typ == STONE)
+				levl[i][j].typ = VWALL;
+	x = closet.x + run.dx;
+	y = closet.y + run.dy;
+	levl[x][y].typ = SDOOR;
+	levl[x][y].doormask = D_CLOSED;
+	levl[x][y].horizontal = (run.dx == 0);
+	wallification(1, 0, COLNO - 1, ROWNO - 1);
+
+	x = run.x + (run.length - 1) * run.dx;
+	y = run.y + (run.length - 1) * run.dy;
+	while (isok(x + run.dx, y + run.dy)) {
+		typ = levl[x + run.dx][y + run.dy].typ;
+		if (!ZAP_POS(typ) || typ == IRONBARS)
+			break;
+		x += run.dx;
+		y += run.dy;
+	}
+	set_boulder_launch(trap, closet.x, closet.y, x, y);
 }
 
 STATIC_OVL void
@@ -4731,6 +4838,8 @@ make_tomb_level(void)
 	place_corridor_weapon_traps(rn1(3, 2), SPEAR, WOOD);
 	if (rn2(2))
 		place_swinging_blades(3, rn1(3, 3), MACUAHUITL);
+	if (rn2(2))
+		place_corridor_boulder();
 	/* shooting traps need the finished walls */
 	for (i = 0; i < nroom; i++)
 		if (rooms[i].rtype == TRAPROOM)

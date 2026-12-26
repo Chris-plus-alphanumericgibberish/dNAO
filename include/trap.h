@@ -31,6 +31,7 @@ struct trap {
 	Bitfield(special,1);
 	Bitfield(pure_effector,1);	/* not set off by being stepped on */
 	Bitfield(blocked,1);	/* light beam whose square was filled at its last check */
+	Bitfield(enhanced,1);	/* has enhanced effects, such as extra damage */
 	
 	union { /* extra data for specific traps */
 		/* rolling boulder */
