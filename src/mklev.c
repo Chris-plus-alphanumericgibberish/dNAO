@@ -2741,6 +2741,10 @@ install_room_gas_traps(struct mkroom *croom)
 		gas_type = rn2(6) ? GAS_VOLATILE : GAS_ACID;
 		break;
 	}
+	if (Role_if(PM_ARCHEOLOGIST) && In_quest(&u.uz)
+		&& (gas_type == GAS_STINKING || (gas_type == GAS_VOLATILE && rn2(2)))
+	)
+		gas_type = GAS_DRYING;
 	for (link = set->effectors; link; link = link->next_in_set)
 		link->trap->gas_type = gas_type;
 
