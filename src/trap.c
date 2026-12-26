@@ -2037,28 +2037,24 @@ struct trap *trap;
 #endif /* OVLB */
 #ifdef OVL3
 
-/*
- * Move object of type otyp from one set of trap's launch coordinates to other.
- *
- * Return 0 if no object was launched.
- *        1 if an object was launched and placed somewhere.
- *        2 if an object was launched, but used up.
- */
-int
-launch_obj(otyp, trap, style)
-short otyp;
-struct trap * trap;
-int style;
+/* an object rolling between a trap's launch coordinates */
+struct launched_obj {
+	struct obj *obj;
+	struct trap *trap;	/* may be a copy */
+	int otyp, style;
+	int x, y, dx, dy;
+	int dist;		/* squares left to go */
+	int x2, y2;		/* where it will come to rest */
+	boolean used_up;
+};
+
+/* Picks up an object of type otyp from one of the trap's launch coordinates, ready to move to the other. Returns FALSE if
+ * there isn't one. */
+STATIC_OVL boolean
+begin_launch(struct launched_obj *roll, int otyp, struct trap *trap)
 {
-	register struct monst *mtmp;
-	register struct obj *otmp, *otmp2;
-	register int dx,dy;
-	struct obj *singleobj;
-	boolean used_up = FALSE;
+	struct obj *otmp, *singleobj;
 	boolean otherside = FALSE;
-	int dist;
-	int tmp;
-	int delaycnt = 0;
 	int x1 = trap->launch.x,
 		x2 = trap->launch2.x,
 		y1 = trap->launch.y,
@@ -2070,7 +2066,7 @@ int style;
 		otherside = TRUE;
 		otmp = sobj_at(otyp, x2, y2);
 	}
-	if (!otmp) return 0;
+	if (!otmp) return FALSE;
 	if (otherside) {	/* swap 'em */
 		int tx, ty;
 
@@ -2080,253 +2076,381 @@ int style;
 	}
 
 	if (otmp->quan == 1L) {
-	    obj_extract_self(otmp);
-	    singleobj = otmp;
-	    otmp = (struct obj *) 0;
+		obj_extract_self(otmp);
+		singleobj = otmp;
+		otmp = (struct obj *) 0;
 	} else {
-	    singleobj = splitobj(otmp, 1L);
-	    obj_extract_self(singleobj);
+		singleobj = splitobj(otmp, 1L);
+		obj_extract_self(singleobj);
 	}
 	newsym(x1,y1);
 	/* in case you're using a pick-axe to chop the boulder that's being
 	   launched (perhaps a monster triggered it), destroy context so that
 	   next dig attempt never thinks you're resuming previous effort */
 	if ((otyp == BOULDER || otyp == STATUE) &&
-	    singleobj->ox == digging.pos.x && singleobj->oy == digging.pos.y)
-	    (void) memset((genericptr_t)&digging, 0, sizeof digging);
+			singleobj->ox == digging.pos.x && singleobj->oy == digging.pos.y)
+		(void) memset((genericptr_t)&digging, 0, sizeof digging);
 
-	dist = distmin(x1,y1,x2,y2);
-	bhitpos.x = x1;
-	bhitpos.y = y1;
-	dx = sgn(x2 - x1);
-	dy = sgn(y2 - y1);
-	switch (style) {
-	    case ROLL|LAUNCH_UNSEEN:
-			if (otyp == BOULDER) {
-			    You_hear(Hallucination ?
-				     "someone bowling." :
-				     "rumbling in the distance.");
-			}
-			style &= ~LAUNCH_UNSEEN;
-			goto roll;
-	    case ROLL|LAUNCH_KNOWN:
-			/* use otrapped as a flag to ohitmon */
-			singleobj->otrapped = 1;
-			style &= ~LAUNCH_KNOWN;
-			/* fall through */
-	    roll:
-	    case ROLL:
-			delaycnt = 2;
-			/* fall through */
-	    default:
-			if (!delaycnt) delaycnt = 1;
-			if (!cansee(bhitpos.x,bhitpos.y)) curs_on_u();
-			tmp_at(DISP_FLASH, obj_to_glyph(singleobj));
-			tmp_at(bhitpos.x, bhitpos.y);
-	}
+	roll->obj = singleobj;
+	roll->trap = trap;
+	roll->otyp = otyp;
+	roll->style = 0;
+	roll->x = x1;
+	roll->y = y1;
+	roll->x2 = x2;
+	roll->y2 = y2;
+	roll->dx = sgn(x2 - x1);
+	roll->dy = sgn(y2 - y1);
+	roll->dist = distmin(x1,y1,x2,y2);
+	roll->used_up = FALSE;
+	return TRUE;
+}
 
-	/* Set the object in motion */
-	while(dist-- > 0 && !used_up) {
-		struct trap *t;
-		struct primed_links primed;
-		tmp_at(bhitpos.x, bhitpos.y);
-		tmp = delaycnt;
+/* Moves a launched object one square, and applies its effects there. Doesn't display it. */
+STATIC_OVL void
+step_launch(struct launched_obj *roll)
+{
+	struct monst *mtmp;
+	struct obj *otmp2;
+	struct trap *t;
+	struct primed_links primed;
 
-		/* dstage@u.washington.edu -- Delay only if hero sees it */
-		if (cansee(bhitpos.x, bhitpos.y))
-			while (tmp-- > 0) delay_output();
+	roll->dist--;
+	roll->x += roll->dx;
+	roll->y += roll->dy;
+	bhitpos.x = roll->x;
+	bhitpos.y = roll->y;
 
-		bhitpos.x += dx;
-		bhitpos.y += dy;
-		t = t_at(bhitpos.x, bhitpos.y);
-		
-		if ((mtmp = m_at(bhitpos.x, bhitpos.y)) != 0) {
-			if (otyp == BOULDER && throws_rocks(mtmp->data)) {
-			    if (rn2(3)) {
+	if ((mtmp = m_at(bhitpos.x, bhitpos.y)) != 0) {
+		if (roll->otyp == BOULDER && throws_rocks(mtmp->data)) {
+			if (rn2(3)) {
 				if (cansee(bhitpos.x, bhitpos.y))
 					pline("%s snatches the boulder.",
 						Monnam(mtmp));
 				else
-				    You_hear("a rumbling stop abruptly.");
-				singleobj->otrapped = 0;
-				(void) mpickobj(mtmp, singleobj);
-				used_up = TRUE;
-				break;
-			    }
+					You_hear("a rumbling stop abruptly.");
+				roll->obj->otrapped = 0;
+				(void) mpickobj(mtmp, roll->obj);
+				roll->used_up = TRUE;
+				return;
 			}
-			/* boulder may hit creature */
+		}
+		/* boulder may hit creature */
+		int dieroll = rnd(20);
+		int hitvalu = tohitval((struct monst *)0, mtmp, (struct attack *)0, roll->obj, roll->trap, HMON_PROJECTILE|HMON_FIRED|HMON_TRAP, 0, (int *) 0);
+		if (hitvalu > dieroll || (dieroll == 1 && hitvalu > -10)) {
+			struct obj ** sobj_p = &roll->obj;
+			hmon_with_trap(mtmp, sobj_p, roll->trap, HMON_PROJECTILE|HMON_FIRED, dieroll);
+			if(!(*sobj_p)) roll->used_up = TRUE;
+		}
+		else if (cansee(bhitpos.x, bhitpos.y))
+			miss(xname(roll->obj), mtmp);
+		if (roll->used_up)
+			return;
+	}
+	else if (bhitpos.x == u.ux && bhitpos.y == u.uy) {
+		if (multi) nomul(0, NULL);
+		if (!Invulnerable){
+			/* boulder may hit you */
 			int dieroll = rnd(20);
-			int hitvalu = tohitval((struct monst *)0, mtmp, (struct attack *)0, singleobj, trap, HMON_PROJECTILE|HMON_FIRED|HMON_TRAP, 0, (int *) 0);
+			int hitvalu = tohitval((struct monst *)0, &youmonst, (struct attack *)0, roll->obj, roll->trap, HMON_PROJECTILE|HMON_FIRED|HMON_TRAP, 0, (int *) 0);
 			if (hitvalu > dieroll || (dieroll == 1 && hitvalu > -10)) {
-				struct obj ** sobj_p = &singleobj;
-				hmon_with_trap(mtmp, sobj_p, trap, HMON_PROJECTILE|HMON_FIRED, dieroll);
-				if(!(*sobj_p)) used_up = TRUE;
+				killer = "rolling boulder trap";
+				killer_format = KILLED_BY_AN;
+				struct obj ** sobj_p = &roll->obj;
+				hmon_with_trap(&youmonst, sobj_p, roll->trap, HMON_PROJECTILE|HMON_FIRED, dieroll);
+				if(!(*sobj_p)) roll->used_up = TRUE;
 			}
-			else if (cansee(bhitpos.x, bhitpos.y))
-				miss(xname(singleobj), mtmp);
-			if (used_up)
-				break;
+			else if (!Blind)
+				pline("%s misses!", The(xname(roll->obj)));
+			else
+				pline("It misses.");
+			if (roll->used_up)
+				return;
+			stop_occupation();
 		}
-		else if (bhitpos.x == u.ux && bhitpos.y == u.uy) {
-			if (multi) nomul(0, NULL);
-			if (!Invulnerable){
-				/* boulder may hit you */
-				int dieroll = rnd(20);
-				int hitvalu = tohitval((struct monst *)0, &youmonst, (struct attack *)0, singleobj, trap, HMON_PROJECTILE|HMON_FIRED|HMON_TRAP, 0, (int *) 0);
-				if (hitvalu > dieroll || (dieroll == 1 && hitvalu > -10)) {
-					killer = "rolling boulder trap";
-					killer_format = KILLED_BY_AN;
-					struct obj ** sobj_p = &singleobj;
-					hmon_with_trap(&youmonst, sobj_p, trap, HMON_PROJECTILE|HMON_FIRED, dieroll);
-					if(!(*sobj_p)) used_up = TRUE;
-				}
-				else if (!Blind)
-					pline("%s missses!", The(xname(singleobj)));
-				else
-					pline("It misses.");
-				if (used_up)
-					break;
-				stop_occupation();
+	}
+	if (roll->style == ROLL) {
+		/* hitting something may have destroyed the trap */
+		t = t_at(bhitpos.x, bhitpos.y);
+		if (down_gate(bhitpos.x, bhitpos.y) != -1) {
+			if(ship_object(roll->obj, bhitpos.x, bhitpos.y, FALSE)){
+				roll->used_up = TRUE;
+				return;
 			}
 		}
-		if (style == ROLL) {
-		    /* hitting something may have destroyed the trap */
-		    t = t_at(bhitpos.x, bhitpos.y);
-		    if (down_gate(bhitpos.x, bhitpos.y) != -1) {
-		        if(ship_object(singleobj, bhitpos.x, bhitpos.y, FALSE)){
-				used_up = TRUE;
-				break;
-			}
-		    }
-		    if (t && otyp == BOULDER) {
+		if (t && roll->otyp == BOULDER) {
 			switch(t->ttyp) {
-			case LANDMINE:
-			    if (rn2(10) > 2) {
-			  	pline(
-				  "KAABLAMM!!!%s",
-				  cansee(bhitpos.x, bhitpos.y) ?
-					" The rolling boulder triggers a land mine." : "");
-				prime_linked_traps(&primed, t, FALSE);
-				deltrap(t);
-				del_engr_ward_at(bhitpos.x,bhitpos.y);
-				place_object(singleobj, bhitpos.x, bhitpos.y);
-				singleobj->otrapped = 0;
-				break_boulder(singleobj);
-				(void)scatter(bhitpos.x,bhitpos.y, 4,
-					MAY_DESTROY|MAY_HIT|MAY_FRACTURE|VIS_EFFECTS,
-					(struct obj *)0, (long *)0, (struct monst *)0);
-				if (cansee(bhitpos.x,bhitpos.y))
-					newsym(bhitpos.x,bhitpos.y);
-				resolve_linked_traps(&primed, PRIMED_BY_TRAP);
-			        used_up = TRUE;
-			    }
-			    break;		
-			case LEVEL_TELEP:
-			case TELEP_TRAP:
-			    if (is_inert_magic_trap(t))
-				break;
-			    if (cansee(bhitpos.x, bhitpos.y))
-			    	pline("Suddenly the rolling boulder disappears!");
-			    else
-			    	You_hear("a rumbling stop abruptly.");
-			    singleobj->otrapped = 0;
-			    prime_linked_traps(&primed, t, FALSE);
-			    if (t->ttyp == TELEP_TRAP)
-				rloco(singleobj);
-			    else {
-				int newlev = random_teleport_level();
-				d_level dest;
+				case LANDMINE:
+					if (rn2(10) > 2) {
+						pline(
+							"KAABLAMM!!!%s",
+							cansee(bhitpos.x, bhitpos.y) ?
+							" The rolling boulder triggers a land mine." : "");
+						prime_linked_traps(&primed, t, FALSE);
+						deltrap(t);
+						del_engr_ward_at(bhitpos.x,bhitpos.y);
+						place_object(roll->obj, bhitpos.x, bhitpos.y);
+						roll->obj->otrapped = 0;
+						break_boulder(roll->obj);
+						(void)scatter(bhitpos.x,bhitpos.y, 4,
+							MAY_DESTROY|MAY_HIT|MAY_FRACTURE|VIS_EFFECTS,
+							(struct obj *)0, (long *)0, (struct monst *)0);
+						if (cansee(bhitpos.x,bhitpos.y))
+							newsym(bhitpos.x,bhitpos.y);
+						resolve_linked_traps(&primed, PRIMED_BY_TRAP);
+						roll->used_up = TRUE;
+					}
+					break;
+				case LEVEL_TELEP:
+				case TELEP_TRAP:
+					if (is_inert_magic_trap(t))
+						break;
+					if (cansee(bhitpos.x, bhitpos.y))
+						pline("Suddenly the rolling boulder disappears!");
+					else
+						You_hear("a rumbling stop abruptly.");
+					roll->obj->otrapped = 0;
+					prime_linked_traps(&primed, t, FALSE);
+					if (t->ttyp == TELEP_TRAP)
+						rloco(roll->obj);
+					else {
+						int newlev = random_teleport_level();
+						d_level dest;
 
-				if (newlev == depth(&u.uz) || In_endgame(&u.uz)) {
-				    resolve_linked_traps(&primed, PRIMED_BY_TRAP);
-				    continue;
-				}
-				add_to_migration(singleobj);
-				get_level(&dest, newlev);
-				singleobj->ox = dest.dnum;
-				singleobj->oy = dest.dlevel;
-				singleobj->owornmask = (long)MIGR_RANDOM;
-			    }
-		    	    seetrap(t);
-			    resolve_linked_traps(&primed, PRIMED_BY_TRAP);
-			    used_up = TRUE;
-			    break;
-			case PIT:
-			case SPIKED_PIT:
-			case HOLE:
-			case TRAPDOOR:
-			    /* the boulder won't be used up if there is a
-			       monster in the trap; stop rolling anyway */
-			    x2 = bhitpos.x,  y2 = bhitpos.y;  /* stops here */
-			    if (flooreffects(singleobj, x2, y2, "fall"))
-				used_up = TRUE;
-			    dist = -1;	/* stop rolling immediately */
-			    break;
+						if (newlev == depth(&u.uz) || In_endgame(&u.uz)) {
+							resolve_linked_traps(&primed, PRIMED_BY_TRAP);
+							return;
+						}
+						add_to_migration(roll->obj);
+						get_level(&dest, newlev);
+						roll->obj->ox = dest.dnum;
+						roll->obj->oy = dest.dlevel;
+						roll->obj->owornmask = (long)MIGR_RANDOM;
+					}
+					seetrap(t);
+					resolve_linked_traps(&primed, PRIMED_BY_TRAP);
+					roll->used_up = TRUE;
+					break;
+				case PIT:
+				case SPIKED_PIT:
+				case HOLE:
+				case TRAPDOOR:
+					/* the boulder won't be used up if there is a
+					   monster in the trap; stop rolling anyway */
+					roll->x2 = bhitpos.x,  roll->y2 = bhitpos.y;  /* stops here */
+					if (flooreffects(roll->obj, roll->x2, roll->y2, "fall"))
+						roll->used_up = TRUE;
+					roll->dist = -1;	/* stop rolling immediately */
+					break;
 			}
-			if (used_up || dist == -1) break;
-			boulder_sets_off_trap(singleobj, bhitpos.x, bhitpos.y);
-		    }
-		    if (flooreffects(singleobj, bhitpos.x, bhitpos.y, "fall")) {
-			used_up = TRUE;
-			break;
-		    }
-		    if (otyp == BOULDER &&
-		       (otmp2 = sobj_at(BOULDER, bhitpos.x, bhitpos.y)) != 0) {/*only actual boulders*/
+			if (roll->used_up || roll->dist == -1) return;
+			boulder_sets_off_trap(roll->obj, bhitpos.x, bhitpos.y);
+		}
+		if (flooreffects(roll->obj, bhitpos.x, bhitpos.y, "fall")) {
+			roll->used_up = TRUE;
+			return;
+		}
+		if (roll->otyp == BOULDER &&
+			(otmp2 = sobj_at(BOULDER, bhitpos.x, bhitpos.y)) != 0) {/*only actual boulders*/
 			const char *bmsg =
-				     " as one boulder sets another in motion";
+				" as one boulder sets another in motion";
 
-			if (!isok(bhitpos.x + dx, bhitpos.y + dy) || !dist ||
-			    IS_ROCK(levl[bhitpos.x + dx][bhitpos.y + dy].typ))
-			    bmsg = " as one boulder hits another";
+			if (!isok(bhitpos.x + roll->dx, bhitpos.y + roll->dy) || !roll->dist ||
+					IS_ROCK(levl[bhitpos.x + roll->dx][bhitpos.y + roll->dy].typ))
+				bmsg = " as one boulder hits another";
 
 			You_hear("a loud crash%s!",
 				cansee(bhitpos.x, bhitpos.y) ? bmsg : "");
 			obj_extract_self(otmp2);
 			/* pass off the otrapped flag to the next boulder */
-			otmp2->otrapped = singleobj->otrapped;
-			singleobj->otrapped = 0;
-			place_object(singleobj, bhitpos.x, bhitpos.y);
-			singleobj = otmp2;
+			otmp2->otrapped = roll->obj->otrapped;
+			roll->obj->otrapped = 0;
+			place_object(roll->obj, bhitpos.x, bhitpos.y);
+			roll->obj = otmp2;
 			otmp2 = (struct obj *)0;
 			wake_nearto_noisy(bhitpos.x, bhitpos.y, 10*10);
-		    }
-		}
-		if (otyp == BOULDER && closed_door(bhitpos.x,bhitpos.y)) {
-			if (IS_BARS(bhitpos.x,bhitpos.y)) {
-				if (cansee(bhitpos.x, bhitpos.y))
-					pline_The("boulder smashes through a barred door.");
-				break_iron_bars(bhitpos.x, bhitpos.y, FALSE);
-				if (dist) unblock_point(bhitpos.x, bhitpos.y);
-			} else {
-				if (cansee(bhitpos.x, bhitpos.y))
-					pline_The("boulder crashes through a door.");
-				levl[bhitpos.x][bhitpos.y].doormask = D_BROKEN;
-				if (dist) unblock_point(bhitpos.x, bhitpos.y);
-			}
-		}
-
-		/* if about to hit iron bars (or a closed/locked barred door), do so now */
-		if (dist > 0 && isok(bhitpos.x + dx,bhitpos.y + dy) &&
-			IS_BARS(bhitpos.x + dx, bhitpos.y + dy)) {
-		    x2 = bhitpos.x,  y2 = bhitpos.y;	/* object stops here */
-		    if (hits_bars(&singleobj, x2, y2, !rn2(20), 0)) {
-			if (!singleobj) used_up = TRUE;
-			break;
-		    }
 		}
 	}
-	tmp_at(DISP_END, 0);
-	if (!used_up) {
-		singleobj->otrapped = 0;
-		place_object(singleobj, x2,y2);
-		newsym(x2,y2);
-		return 1;
-	} else
+	if (roll->otyp == BOULDER && closed_door(bhitpos.x,bhitpos.y)) {
+		if (IS_BARS(bhitpos.x,bhitpos.y)) {
+			if (cansee(bhitpos.x, bhitpos.y))
+				pline_The("boulder smashes through a barred door.");
+			break_iron_bars(bhitpos.x, bhitpos.y, FALSE);
+			if (roll->dist) unblock_point(bhitpos.x, bhitpos.y);
+		} else {
+			if (cansee(bhitpos.x, bhitpos.y))
+				pline_The("boulder crashes through a door.");
+			levl[bhitpos.x][bhitpos.y].doormask = D_BROKEN;
+			if (roll->dist) unblock_point(bhitpos.x, bhitpos.y);
+		}
+	}
+
+	/* if about to hit iron bars (or a closed/locked barred door), do so now */
+	if (roll->dist > 0 && isok(bhitpos.x + roll->dx,bhitpos.y + roll->dy) &&
+		IS_BARS(bhitpos.x + roll->dx, bhitpos.y + roll->dy)) {
+		roll->x2 = bhitpos.x,  roll->y2 = bhitpos.y;	/* object stops here */
+		if (hits_bars(&roll->obj, roll->x2, roll->y2, !rn2(20), 0)) {
+			if (!roll->obj) roll->used_up = TRUE;
+			roll->dist = 0;
+			return;
+		}
+	}
+}
+
+/* Puts down a launched object that has stopped. Returns 1 if it was placed, or 2 if it was used up. */
+STATIC_OVL int
+finish_launch(struct launched_obj *roll)
+{
+	if (roll->used_up)
 		return 2;
+	roll->obj->otrapped = 0;
+	place_object(roll->obj, roll->x2, roll->y2);
+	newsym(roll->x2, roll->y2);
+	return 1;
+}
+
+/*
+ * Move object of type otyp from one set of trap's launch coordinates to other.
+ *
+ * Return 0 if no object was launched.
+ *        1 if an object was launched and placed somewhere.
+ *        2 if an object was launched, but used up.
+ */
+int
+launch_obj(int otyp, struct trap *trap, int style)
+{
+	struct launched_obj roll;
+	int delaycnt = 0;
+	int tmp;
+
+	if (!begin_launch(&roll, otyp, trap))
+		return 0;
+
+	bhitpos.x = roll.x;
+	bhitpos.y = roll.y;
+	switch (style) {
+		case ROLL|LAUNCH_UNSEEN:
+			if (otyp == BOULDER) {
+				You_hear(Hallucination ?
+					"someone bowling." :
+					"rumbling in the distance.");
+			}
+			style &= ~LAUNCH_UNSEEN;
+			goto roll;
+		case ROLL|LAUNCH_KNOWN:
+			/* use otrapped as a flag to ohitmon */
+			roll.obj->otrapped = 1;
+			style &= ~LAUNCH_KNOWN;
+			/* fall through */
+		roll:
+		case ROLL:
+			delaycnt = 2;
+			/* fall through */
+		default:
+			if (!delaycnt) delaycnt = 1;
+			if (!cansee(bhitpos.x,bhitpos.y)) curs_on_u();
+			tmp_at(DISP_FLASH, obj_to_glyph(roll.obj));
+			tmp_at(bhitpos.x, bhitpos.y);
+	}
+	roll.style = style;
+
+	/* Set the object in motion */
+	while (roll.dist > 0 && !roll.used_up) {
+		tmp_at(roll.x, roll.y);
+		tmp = delaycnt;
+
+		/* dstage@u.washington.edu -- Delay only if hero sees it */
+		if (cansee(roll.x, roll.y))
+			while (tmp-- > 0) delay_output();
+
+		step_launch(&roll);
+	}
+	tmp_at(DISP_END, 0);
+	return finish_launch(&roll);
 }
 
 #endif /* OVL3 */
 #ifdef OVLB
+
+/* Makes a rolling boulder trap roll its boulder back and forth between x1,y1 and x2,y2, starting at x1,y1. */
+void
+set_boulder_launch(struct trap *trap, int x1, int y1, int x2, int y2)
+{
+	struct obj *boulder = (struct obj *)0;
+
+	/* maketrap() may have already placed one */
+	if (trap->launch.x != trap->tx || trap->launch.y != trap->ty)
+		boulder = sobj_at(BOULDER, trap->launch.x, trap->launch.y);
+	if (boulder) {
+		obj_extract_self(boulder);
+		newsym(trap->launch.x, trap->launch.y);
+	}
+	else
+		boulder = mksobj(BOULDER, NO_MKOBJ_FLAGS);
+
+	trap->launch.x = x1;
+	trap->launch.y = y1;
+	trap->launch2.x = x2;
+	trap->launch2.y = y2;
+	place_object(boulder, x1, y1);
+	newsym(x1, y1);
+}
+
+/* Rolls the boulders of n rolling boulder traps all at once. Traps without a boulder do nothing. The traps may be copies. */
+void
+roll_trap_boulders(struct trap *traps, int n)
+{
+	struct launched_obj *rolls;
+	int i, nrolls = 0;
+	boolean moving, drawn;
+
+	if (rolling_boulder_in_progress || n < 1)
+		return;
+	rolling_boulder_in_progress = TRUE;
+
+	rolls = (struct launched_obj *) alloc(n * sizeof(struct launched_obj));
+	for (i = 0; i < n; i++)
+		if (begin_launch(&rolls[nrolls], BOULDER, &traps[i]))
+			rolls[nrolls++].style = ROLL;
+
+	do {
+		moving = drawn = FALSE;
+		for (i = 0; i < nrolls; i++) {
+			if (rolls[i].dist <= 0 || rolls[i].used_up || !cansee(rolls[i].x, rolls[i].y))
+				continue;
+			show_glyph(rolls[i].x, rolls[i].y, obj_to_glyph(rolls[i].obj));
+			drawn = TRUE;
+		}
+		if (drawn) {
+			flush_screen(0);
+			delay_output();
+			delay_output();
+		}
+		for (i = 0; i < nrolls; i++) {
+			int oldx = rolls[i].x, oldy = rolls[i].y;
+
+			if (rolls[i].dist <= 0 || rolls[i].used_up)
+				continue;
+			step_launch(&rolls[i]);
+			newsym(oldx, oldy);
+			if (rolls[i].dist > 0 && !rolls[i].used_up)
+				moving = TRUE;
+			else
+				(void) finish_launch(&rolls[i]);
+		}
+	} while (moving);
+
+	free((genericptr_t)rolls);
+	rolling_boulder_in_progress = FALSE;
+}
+
+/* Is this a trap that searching and magic can't find? */
+boolean
+undetectable_trap(struct trap *trap)
+{
+	return trap->ttyp == ROLLING_BOULDER_TRAP && trap->pure_effector;
+}
 
 void
 seetrap(trap)

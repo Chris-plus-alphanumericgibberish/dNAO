@@ -1090,6 +1090,8 @@ register struct obj *sobj;
 	coord cc;
 
 	for (ttmp = ftrap; ttmp; ttmp = ttmp->ntrap) {
+	if (undetectable_trap(ttmp))
+		continue;
 	if (ttmp->tx != u.ux || ttmp->ty != u.uy)
 		goto outtrapmap;
 	else found = TRUE;
@@ -1125,6 +1127,7 @@ outtrapmap:
 	u.uinwater = 0;
 	u.usubwater = 0;
 	for (ttmp = ftrap; ttmp; ttmp = ttmp->ntrap)
+	if (!undetectable_trap(ttmp))
 	sense_trap(ttmp, 0, 0, sobj && sobj->cursed);
 
 	for (obj = fobj; obj; obj = obj->nobj)
@@ -1429,7 +1432,7 @@ genericptr_t num;
 		newsym(zx, zy);
 		(*(int*)num)++;
 	} else if ((ttmp = t_at(zx, zy)) != 0) {
-		if(!ttmp->tseen && ttmp->ttyp != STATUE_TRAP) {
+		if(!ttmp->tseen && ttmp->ttyp != STATUE_TRAP && !undetectable_trap(ttmp)) {
 			ttmp->tseen = 1;
 			newsym(zx,zy);
 			(*(int*)num)++;
@@ -1499,7 +1502,7 @@ genericptr_t num;
 		newsym(zx, zy);
 		(*(int*)num)++;
 	} else if ((ttmp = t_at(zx, zy)) != 0) {
-		if (!ttmp->tseen && ttmp->ttyp != STATUE_TRAP) {
+		if (!ttmp->tseen && ttmp->ttyp != STATUE_TRAP && !undetectable_trap(ttmp)) {
 			ttmp->tseen = 1;
 			newsym(zx,zy);
 			(*(int*)num)++;
@@ -1678,7 +1681,7 @@ register int aflag;
 				newsym(x,y);
 			}
 
-			if ((trap = t_at(x,y)) && !trap->tseen && rnl(100) < 22+fund) {
+			if ((trap = t_at(x,y)) && !trap->tseen && !undetectable_trap(trap) && rnl(100) < 22+fund) {
 				nomul(0, NULL);
 
 				if (trap->ttyp == STATUE_TRAP) {
@@ -1727,6 +1730,8 @@ sokoban_detect()
 
 	/* Map the traps */
 	for (ttmp = ftrap; ttmp; ttmp = ttmp->ntrap) {
+		if (undetectable_trap(ttmp))
+			continue;
 		ttmp->tseen = 1;
 		map_trap(ttmp, 1);
 	}

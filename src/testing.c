@@ -19,6 +19,7 @@ STATIC_DCL const struct trap_timing *FDECL(pick_test_timing, (const char *));
 STATIC_DCL void FDECL(arm_test_weapon_trap, (struct trap *, int));
 STATIC_DCL void NDECL(test_linked_weapons);
 STATIC_DCL void NDECL(test_swinging_blades);
+STATIC_DCL void NDECL(test_rolling_boulders);
 STATIC_DCL void FDECL(place_trigger_columns, (int));
 STATIC_DCL void NDECL(test_light_beams);
 STATIC_DCL void NDECL(test_tripwire_webs);
@@ -133,9 +134,9 @@ pick_test_option(const char *prompt, const char *const *names, int nnames)
 STATIC_OVL void
 linked_trap_testmenu(void)
 {
-	static const char *const names[] = { "Arrow and dart traps", "Gas traps", "Weapon traps", "Swinging blades", "Light beams", "Tripwire webs",
+	static const char *const names[] = { "Arrow and dart traps", "Gas traps", "Weapon traps", "Swinging blades", "Rolling boulders", "Light beams", "Tripwire webs",
 		"Magical detection fields" };
-	static void (*const place[])(void) = { test_linked_volleys, test_linked_gas, test_linked_weapons, test_swinging_blades, test_light_beams, test_tripwire_webs,
+	static void (*const place[])(void) = { test_linked_volleys, test_linked_gas, test_linked_weapons, test_swinging_blades, test_rolling_boulders, test_light_beams, test_tripwire_webs,
 		test_detection_fields };
 	int i = pick_test_option("Place which linked traps around you?", names, SIZE(names));
 
@@ -545,6 +546,33 @@ test_swinging_blades(void)
 	else
 		delete_linked_trap(set);
 	pline("Placed %d swinging blades.", nplaced);
+}
+
+/* Puts up to three boulders to your east that never stop rolling north and south across every other column. */
+STATIC_OVL void
+test_rolling_boulders(void)
+{
+	static const struct trap_timing timing = { 2, 0, 0, DELAY_SOUND_GRINDING, TRUE };
+	struct linked_trap *set = make_linked_trap(LINK_BOULDER, &timing);
+	struct trap *trap;
+	int x, dy, nplaced = 0;
+
+	for (x = u.ux + 2; x <= u.ux + 6; x += 2) {
+		for (dy = -2; dy <= 2; dy++)
+			if (!free_test_square(x, u.uy + dy))
+				break;
+		if (dy <= 2 || !(trap = maketrap(x, u.uy - 2, ROLLING_BOULDER_TRAP)))
+			continue;
+		trap->pure_effector = 1;
+		set_boulder_launch(trap, x, u.uy - 2, x, u.uy + 2);
+		add_effector(set, trap);
+		nplaced++;
+	}
+	if (nplaced)
+		start_continuous_trap(set);
+	else
+		delete_linked_trap(set);
+	pline("Placed %d rolling boulders. They need columns five squares high.", nplaced);
 }
 
 /* Puts a column of hidden triggers of the given type two squares to either side of you, linked to arrow traps in that

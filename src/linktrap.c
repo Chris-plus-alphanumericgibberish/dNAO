@@ -41,6 +41,7 @@ STATIC_DCL void FDECL(return_trap_weapon, (struct trap_swing *, int, int));
 STATIC_DCL int FDECL(swing_trap_weapon, (struct trap_swing *, int, int, boolean));
 STATIC_DCL boolean FDECL(can_strike, (struct trap *));
 STATIC_DCL void FDECL(swing_linked_weapons, (struct linked_trap *));
+STATIC_DCL void FDECL(roll_linked_boulders, (struct linked_trap *));
 
 /* the current level's linked traps */
 static struct linked_trap *linked_traps = (struct linked_trap *)0;
@@ -404,6 +405,9 @@ set_off_linked_trap(struct linked_trap *set, long when)
 			break;
 		case LINK_WEAPON:
 			swing_linked_weapons(set);
+			break;
+		case LINK_BOULDER:
+			roll_linked_boulders(set);
 			break;
 		default:
 			impossible("linked trap of unknown type %d", set->type);
@@ -816,6 +820,63 @@ swing_linked_weapons(struct linked_trap *set)
 		(void) swing_trap_weapon(&swings[i], swinger->tx + swinger->shotdx, swinger->ty + swinger->shotdy, swings[i].announce);
 	}
 	free((genericptr_t)swings);
+}
+
+/* Rolls the boulders of all of the set's rolling boulder traps. */
+STATIC_OVL void
+roll_linked_boulders(struct linked_trap *set)
+{
+	struct trap_link *link;
+	struct trap *rollers;
+	int neffectors = 0, nrollers = 0, nnew = 0;
+	boolean beside_you = FALSE;
+
+	for (link = set->effectors; link; link = link->next_in_set)
+		neffectors++;
+	if (!neffectors)
+		return;
+
+	/* copy them all first, since the boulders can destroy traps */
+	rollers = (struct trap *) alloc(neffectors * sizeof(struct trap));
+	for (link = set->effectors; link; link = link->next_in_set) {
+		struct trap *trap = link->trap;
+		int x = trap->launch.x, y = trap->launch.y;
+		int dx = sgn(trap->launch2.x - x), dy = sgn(trap->launch2.y - y);
+		boolean in_view = FALSE;
+
+		if (trap->ttyp != ROLLING_BOULDER_TRAP
+			|| (!sobj_at(BOULDER, x, y) && !sobj_at(BOULDER, trap->launch2.x, trap->launch2.y))
+		)
+			continue;
+		for (;; x += dx, y += dy) {
+			if (cansee(x, y))
+				in_view = TRUE;
+			if (distmin(x, y, u.ux, u.uy) <= 1)
+				beside_you = TRUE;
+			if ((x == trap->launch2.x && y == trap->launch2.y) || (!dx && !dy))
+				break;
+		}
+		/* these traps are never seen, so use once to remember that the boulder has been */
+		if (in_view && !trap->once) {
+			trap->once = 1;
+			nnew++;
+		}
+		rollers[nrollers++] = *trap;
+	}
+
+	if (nnew || beside_you)
+		stop_occupation();
+	if (nnew)
+		pline("%s across the passage!", nnew == 1 ? "A boulder rolls" : "Boulders roll");
+	else if (beside_you) {
+		if (Blind)
+			You_hear("a boulder rolling past.");
+		else
+			pline("A boulder rolls past.");
+	}
+
+	roll_trap_boulders(rollers, nrollers);
+	free((genericptr_t)rollers);
 }
 
 boolean

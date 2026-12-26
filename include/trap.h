@@ -92,6 +92,7 @@ struct linked_trap {
 #define LINK_VOLLEY	1	/* arrow and dart traps all shoot at once */
 #define LINK_GAS	2	/* gas traps all release their gas */
 #define LINK_WEAPON	3	/* weapon traps all strike */
+#define LINK_BOULDER	4	/* rolling boulder traps all launch their boulders */
 
 /* linked traps that a trap may be about to set off */
 struct primed_links {

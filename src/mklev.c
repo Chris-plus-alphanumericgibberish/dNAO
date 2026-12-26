@@ -75,6 +75,13 @@ struct group_link_end {
 #define HALL_SECTION_ELBOW	2
 #define NUM_HALL_SECTIONS	3
 
+/* a 3-wide cross-section of a hallway: its position along the direction of
+   travel, and the coordinate of its center lane */
+struct hall_section {
+	xchar pos, fixed;
+	boolean horiz;
+};
+
 /* a hallway to be trapped or given harmless lights, with its legs as given by
    hallway_legs() */
 struct trapped_hallway {
@@ -84,13 +91,8 @@ struct trapped_hallway {
 	coord entry;             /* the square just inside one of its doors */
 	int pattern;
 	boolean harmless;        /* light the pattern's squares instead of trapping them */
-};
-
-/* a 3-wide cross-section of a hallway: its position along the direction of
-   travel, and the coordinate of its center lane */
-struct hall_section {
-	xchar pos, fixed;
-	boolean horiz;
+	int ncrossings;          /* if nonzero, the only traps are boulders that roll across at crossings[] */
+	struct hall_section crossings[COLNO];
 };
 
 /* a straight stretch of 1-wide corridor */
@@ -195,6 +197,10 @@ STATIC_DCL int FDECL(group_link_contact,(int,int,int,boolean,schar [COLNO][ROWNO
 STATIC_DCL boolean NDECL(link_room_groups);
 STATIC_DCL void NDECL(connect_by_fallback);
 STATIC_DCL void NDECL(clear_greenery_by_doors);
+STATIC_DCL boolean FDECL(hallway_niches_fit,(struct hall_section *));
+STATIC_DCL int FDECL(find_boulder_crossings,(int,xchar *,xchar *,xchar *,boolean *,xchar *,struct hall_section *));
+STATIC_DCL int FDECL(carve_boulder_niches,(int,struct hall_section *));
+STATIC_DCL void FDECL(install_hallway_boulders,(struct trapped_hallway *));
 STATIC_DCL int FDECL(dress_hallways,(hallway_table,struct trapped_hallway *,int));
 STATIC_DCL int FDECL(makehallways,(struct trapped_hallway *));
 STATIC_DCL void FDECL(finish_hallways,(struct trapped_hallway *,int));
@@ -3072,6 +3078,104 @@ clear_greenery_by_doors(void)
 		}
 }
 
+/* is there room for a walled niche on each side of a hallway section? */
+STATIC_OVL boolean
+hallway_niches_fit(struct hall_section *section)
+{
+	int side, along, out, x, y, typ;
+
+	for (side = -1; side <= 1; side += 2)
+		for (along = -1; along <= 1; along++)
+			for (out = 2; out <= 3; out++) {
+				x = section->horiz ? section->pos + along : section->fixed + side * out;
+				y = section->horiz ? section->fixed + side * out : section->pos + along;
+				if (!isok(x, y))
+					return FALSE;
+				typ = levl[x][y].typ;
+				/* the niche itself must be cut from solid rock */
+				if (typ != STONE && ((!along && out == 2) || !IS_WALL(typ)))
+					return FALSE;
+			}
+	return TRUE;
+}
+
+/* find where boulders could roll across a hallway, on every other square along
+   it.  Takes the hallway's legs, as given by hallway_legs().  Fills in crossings
+   (room for COLNO entries), and returns how many there are. */
+STATIC_OVL int
+find_boulder_crossings(int nlegs, xchar *lo, xchar *hi, xchar *fixed, boolean *horiz, xchar *start, struct hall_section *crossings)
+{
+	struct hall_section section;
+	int i, p, step, end, n = 0;
+
+	for (i = 0; i < nlegs; i++) {
+		step = (start[i] == lo[i]) ? 1 : -1;
+		end = (start[i] == lo[i]) ? hi[i] : lo[i];
+		section.fixed = fixed[i];
+		section.horiz = horiz[i];
+		for (p = start[i] + step; (end - p) * step > 0 && n < COLNO; p += 2 * step) {
+			section.pos = p;
+			if (hallway_niches_fit(&section))
+				crossings[n++] = section;
+		}
+	}
+	return n;
+}
+
+/* dig the niches on each side of n boulder crossings.  Removes any crossings
+   whose niches would break into those of another, and returns how many are left. */
+STATIC_OVL int
+carve_boulder_niches(int n, struct hall_section *crossings)
+{
+	int i, side, nleft = 0;
+
+	for (i = 0; i < n; i++) {
+		struct hall_section section = crossings[i];
+
+		if (!hallway_niches_fit(&section))
+			continue;
+		for (side = -2; side <= 2; side += 4) {
+			if (section.horiz)
+				levl[section.pos][section.fixed + side].typ = CORR;
+			else
+				levl[section.fixed + side][section.pos].typ = CORR;
+		}
+		crossings[nleft++] = section;
+	}
+	return nleft;
+}
+
+/* make boulders roll back and forth forever between the niches at each of a
+   hallway's crossings */
+STATIC_OVL void
+install_hallway_boulders(struct trapped_hallway *hall)
+{
+	static const struct trap_timing timing = { 2, 0, 0, DELAY_SOUND_GRINDING, TRUE };
+	struct linked_trap *set = make_linked_trap(LINK_BOULDER, &timing);
+	struct trap *trap;
+	int i, x, y, dx, dy, side;
+
+	for (i = 0; i < hall->ncrossings; i++) {
+		struct hall_section *section = &hall->crossings[i];
+
+		side = rn2(2) ? 1 : -1;
+		x = section->horiz ? section->pos : section->fixed;
+		y = section->horiz ? section->fixed : section->pos;
+		dx = section->horiz ? 0 : side;
+		dy = section->horiz ? side : 0;
+		/* out of the way, in the wall behind one of the niches */
+		if (t_at(x + 3 * dx, y + 3 * dy) || !(trap = maketrap(x + 3 * dx, y + 3 * dy, ROLLING_BOULDER_TRAP)))
+			continue;
+		trap->pure_effector = 1;
+		set_boulder_launch(trap, x + 2 * dx, y + 2 * dy, x - 2 * dx, y - 2 * dy);
+		add_effector(set, trap);
+	}
+	if (set->effectors)
+		start_continuous_trap(set);
+	else
+		delete_linked_trap(set);
+}
+
 /* dress the hallways in hallelbow to suit style (HALLWAYS_*).  Returns the
    number of hallways put in trapped, for finish_hallways(). */
 STATIC_OVL int
@@ -3219,6 +3323,15 @@ dress_hallways(hallway_table hallelbow, struct trapped_hallway *trapped, int sty
 			nlegs = hallway_legs(ca, cb, ex, ey, lo, hi, fixed, horiz, start);
 
 			if (style == HALLWAYS_TOMB) {
+				struct trapped_hallway *hall = &trapped[ntrapped];
+
+				hall->ncrossings = find_boulder_crossings(nlegs, lo, hi, fixed, horiz, start, hall->crossings);
+				if (hall->ncrossings >= 3 && !rn2(3)) {
+					hall->ncrossings = carve_boulder_niches(hall->ncrossings, hall->crossings);
+					hall->harmless = FALSE;
+					ntrapped++;
+					continue;
+				}
 				if ((traits & (STRAIGHT | ODD)) == (STRAIGHT | ODD) && rn2(2)) {
 					statue_lined(lo[0], hi[0], fixed[0], horiz[0]);
 					pattern = PLATES_STATUES_SAFE;
@@ -3277,6 +3390,7 @@ dress_hallways(hallway_table hallelbow, struct trapped_hallway *trapped, int sty
 				hall->entry.y = horiz[0] ? fixed[0] : start[0];
 				hall->pattern = pattern;
 				hall->harmless = harmless;
+				hall->ncrossings = 0;
 			}
 		}
 	}
@@ -3307,7 +3421,9 @@ finish_hallways(struct trapped_hallway *trapped, int ntrapped)
 	while (ntrapped > 0) {
 		struct trapped_hallway *hall = &trapped[--ntrapped];
 
-		if (hall->harmless)
+		if (hall->ncrossings)
+			install_hallway_boulders(hall);
+		else if (hall->harmless)
 			light_hallway_pattern(hall);
 		else
 			install_hallway_traps(hall);
