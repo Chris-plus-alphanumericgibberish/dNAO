@@ -9581,7 +9581,7 @@ int tary;
 		spellnum == STRANGLE
 		))
 		return TRUE;
-	if (youdef ? Blinded : mdef->mblinded && (
+	if ((youdef ? Blinded : mdef->mblinded) && (
 		spellnum == BLIND_YOU
 		))
 		return TRUE;
