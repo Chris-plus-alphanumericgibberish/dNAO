@@ -175,6 +175,7 @@ curses_init_nhwindows(int *argcp, char **argv)
 void
 curses_player_selection()
 {
+    curses_refresh_nethack_windows();
     if (genl_player_setup())
         return;
 
