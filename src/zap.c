@@ -41,7 +41,7 @@ STATIC_DCL int FDECL(spell_hit_bonus, (int));
 #endif
 
 #define is_hero_spell(type)	((type) >= 10 && (type) < 20)
-#define wand_damage_die(skill)	(((skill) > 1) ? (2*(skill) + 4) : 6)
+#define zap_resist_class(ztyp)	(((ztyp) == ZAP_WAND || (ztyp) == ZAP_RAYGUN) ? WAND_CLASS : '\0')
 #define fblt_damage_die(skill)	((skill)+1)
 #define wandlevel(otyp)	(otyp == WAN_MAGIC_MISSILE ? 1 : otyp == WAN_SLEEP ? 1 : otyp == WAN_STRIKING ? 2 : otyp == WAN_FIRE ? 4 : otyp == WAN_COLD ? 4 : otyp == WAN_LIGHTNING ? 5 : otyp == WAN_DEATH ? 7 : 1)
 
@@ -4111,7 +4111,7 @@ struct zapdata * zapdata;
 
 	/* monsters can save for half damage */
 	if (mdef && !youdef) {
-		if (resist(mdef, (zapdata->ztyp == ZAP_WAND) ? WAND_CLASS : '\0', 0, NOTELL)
+		if (resist(mdef, zap_resist_class(zapdata->ztyp), 0, NOTELL)
 			)
 			dmg /= 2;
 	}
@@ -4941,7 +4941,7 @@ struct zapdata * zapdata;
 		}
 		else {
 			domsg();
-			(void)sleep_monst(mdef, sleeptime, zapdata->ztyp == ZAP_WAND ? WAND_CLASS : '\0');
+			(void)sleep_monst(mdef, sleeptime, zap_resist_class(zapdata->ztyp));
 		}
 		/* rayguns are stunrays */
 		if (zapdata->ztyp == ZAP_RAYGUN) {

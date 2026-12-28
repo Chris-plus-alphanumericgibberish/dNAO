@@ -70,18 +70,67 @@ STATIC_OVL const char * const Ronnie_ray_gun[] = {
 
 
 //ifdef FIREARMS
+/* Returns the charges used by each shot from a raygun with the given altmode. */
+int
+raygun_cost(int altmode)
+{
+	switch (altmode) {
+	case AD_DISN:
+		return 15;
+	case AD_DEAD:
+		return 10;
+	case AD_FIRE:
+		return 2;
+	default:
+		return 1;
+	}
+}
+
+/* Returns the cheapest raygun altmode that would affect mdef, or -1 if there is none. */
+int
+useful_raygun_mode(struct monst *mdef)
+{
+	boolean youdef = (mdef == &youmonst);
+
+	if (!Sleep_res(mdef) && !(youdef ? multi < 0 : (mdef->msleeping || !mdef->mcanmove)))
+		return AD_SLEE;
+	if (!immune_to_elem_at_tier(mdef, AD_FIRE, 0))
+		return AD_FIRE;
+	if (!resists_death(mdef) && !Magic_res(mdef) && !(youdef && u.sealsActive&SEAL_OSE))
+		return AD_DEAD;
+	if (!Disint_res(mdef))
+		return AD_DISN;
+	return -1;
+}
+
+/* Can raygun affect mdef with the charges that it has left? */
+boolean
+raygun_can_affect(struct obj *raygun, struct monst *mdef)
+{
+	int mode = useful_raygun_mode(mdef);
+
+	return mode >= 0 && raygun->ovar1_charges >= raygun_cost(mode);
+}
+
+/* Returns a charged raygun that mtmp is carrying, or null. If mtmp is hostile, the raygun must also be able to affect the
+ * hero. */
+struct obj *
+m_carrying_useful_raygun(struct monst *mtmp)
+{
+	struct obj *raygun = m_carrying_charged(mtmp, RAYGUN);
+
+	if (raygun && !mtmp->mtame && !mtmp->mpeaceful && !raygun_can_affect(raygun, &youmonst))
+		return (struct obj *)0;
+	return raygun;
+}
+
 int
 zap_raygun(raygun, shots, shotlimit)
 struct obj *raygun;
 int shots, shotlimit;
 {
-	int cost;
+	int cost = raygun_cost(raygun->altmode);
 	boolean clicky = FALSE;
-	
-	if(raygun->altmode == AD_DISN) cost = 15;
-	else if(raygun->altmode == AD_DEAD) cost = 10;
-	else if(raygun->altmode == AD_FIRE) cost = 2;
-	else cost = 1;
 	
 	if(raygun->ovar1_charges < shots*cost){
 		shots = raygun->ovar1_charges/cost;
@@ -98,6 +147,7 @@ int shots, shotlimit;
 		if(u.dz > 0){
 			raygun->ovar1_charges -= cost;
 			use_skill(P_FIREARM, 1);
+			use_skill(P_WAND_POWER, cost);
 			if(raygun->altmode == AD_DISN){
 				if (dighole(FALSE)){
 					Your("raygun disintegrated the floor!");
@@ -153,8 +203,9 @@ int shots, shotlimit;
 			if(Hallucination) pline1(Ronnie_ray_gun[rn2(SIZE(Ronnie_ray_gun))]);
 			raygun->ovar1_charges -= cost;
 			use_skill(P_FIREARM, 1);
+			use_skill(P_WAND_POWER, cost);
 			struct zapdata zapdata = { 0 };
-			basiczap(&zapdata, raygun->altmode, ZAP_RAYGUN, 6);
+			basiczap(&zapdata, raygun->altmode, ZAP_RAYGUN, wand_damage_die(P_SKILL(P_WAND_POWER)));
 			zap(&youmonst, u.ux, u.uy, u.dx, u.dy, 1, &zapdata);
 			return MOVE_FIRED;
 		}
@@ -170,8 +221,9 @@ int shots, shotlimit;
 		if(Hallucination) pline1(Ronnie_ray_gun[rn2(SIZE(Ronnie_ray_gun))]);
 		raygun->ovar1_charges -= cost;
 		use_skill(P_FIREARM, 1);
+		use_skill(P_WAND_POWER, cost);
 		struct zapdata zapdata = { 0 };
-		basiczap(&zapdata, raygun->altmode, ZAP_RAYGUN, 6);
+		basiczap(&zapdata, raygun->altmode, ZAP_RAYGUN, wand_damage_die(P_SKILL(P_WAND_POWER)));
 		zap(&youmonst, u.ux, u.uy, u.dx, u.dy, objects[(raygun->otyp)].oc_range, &zapdata);
 
 		shots--;

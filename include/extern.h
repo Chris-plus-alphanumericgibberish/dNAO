@@ -835,6 +835,10 @@ E void FDECL(impact_drop, (struct obj *,XCHAR_P,XCHAR_P,XCHAR_P,boolean));
 
 /* ### dothrow.c ### */
 
+E int FDECL(raygun_cost, (int));
+E int FDECL(useful_raygun_mode, (struct monst *));
+E boolean FDECL(raygun_can_affect, (struct obj *, struct monst *));
+E struct obj *FDECL(m_carrying_useful_raygun, (struct monst *));
 E int FDECL(zap_raygun, (struct obj *,int, int));
 E void FDECL(hurtle, (int,int,int,BOOLEAN_P,BOOLEAN_P));
 E void FDECL(mhurtle, (struct monst *,int,int,int,boolean));

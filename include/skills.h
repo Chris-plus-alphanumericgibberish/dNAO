@@ -199,6 +199,8 @@ struct skills {
 #define P_ADVANCE(type)		(u.weapon_skills[type].advance)
 #define OLD_P_RESTRICTED(type)	(u.weapon_skills[type].skill == P_ISRESTRICTED)
 
+#define wand_damage_die(skill)	(((skill) > 1) ? (2*(skill) + 4) : 6)
+
 #define P_SKILL_LIMIT 90	/* Max number of skill advancements (added +30 for human bonus, even though shouldnt need that many) */
 
 /* Initial skill matrix structure; used in u_init.c and weapon.c */

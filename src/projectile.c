@@ -45,6 +45,7 @@ STATIC_DCL int FDECL(projectile_attack, (struct projectile_flight *));
 STATIC_DCL void FDECL(spread_direction, (int, int *, int *));
 STATIC_DCL int FDECL(shoot_spread, (struct monst *, struct obj *, struct obj *, int, int, int, int, boolean));
 STATIC_DCL boolean FDECL(spread_endangers_friends, (struct monst *, int, int));
+STATIC_DCL boolean FDECL(mfire_raygun, (struct monst *, struct monst *, struct obj *, int, int));
 STATIC_DCL void FDECL(quest_art_swap, (struct obj **, struct monst *));
 STATIC_DCL void FDECL(sho_obj_return, (struct obj *, int, int));
 STATIC_DCL void FDECL(return_thrownobj, (struct projectile_flight *));
@@ -4107,6 +4108,27 @@ int n;	/* number to try to fire */
 	return TRUE;
 }
 
+/* A monster fires a raygun at mdef, using the cheapest setting that would affect it. Returns FALSE if it didn't fire,
+ * which is more likely if mdef has reflection. */
+STATIC_OVL boolean
+mfire_raygun(struct monst *magr, struct monst *mdef, struct obj *raygun, int dx, int dy)
+{
+	struct zapdata zapdata = { 0 };
+
+	if (!raygun_can_affect(raygun, mdef))
+		return FALSE;
+	if ((mdef == &youmonst ? Reflecting : mon_resistance(mdef, REFLECTING)) && rn2(2))
+		return FALSE;
+
+	raygun->altmode = useful_raygun_mode(mdef);
+	raygun->ovar1_charges -= raygun_cost(raygun->altmode);
+	if (canseemon(magr))
+		pline("%s fires %s!", Monnam(magr), an(xname(raygun)));
+	basiczap(&zapdata, raygun->altmode, ZAP_RAYGUN, 6);
+	zap(magr, x(magr), y(magr), dx, dy, objects[raygun->otyp].oc_range, &zapdata);
+	return TRUE;
+}
+
 /* mdofire()
  *
  * Monster attepts a ranged weapon attack against either the player or a monster
@@ -4193,10 +4215,10 @@ int tary;
 						/* no special changes required */
 						break;
 					case RAYGUN:
-						// TODO: monster raygun function
-						//if (!getdir((char *)0))
-						//	result = zap_raygun(launcher, calc_multishot(&youmonst, ammo, launcher, shotlimit), shotlimit);
-						/* fall through to error */
+						ammo = (struct obj *)0;
+						if (mdef && mfire_raygun(magr, mdef, launcher, sgn(tarx - x), sgn(tary - y)))
+							result |= MM_HIT;
+						break;
 					default:
 						ammo = (struct obj *)0;
 						impossible("Unhandled blaster %d!", launcher->otyp);

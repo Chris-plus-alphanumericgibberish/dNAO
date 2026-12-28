@@ -2112,6 +2112,13 @@ register struct monst *mtmp;
 	if((otmp = oselectBoulder(mtmp)))
 		return otmp;
 
+	if(((propellor = m_carrying_useful_raygun(mtmp)) || (propellor = m_carrying_charged(mtmp, CUTTING_LASER))) && !(
+		((otmp = MON_WEP(mtmp)) && otmp->cursed && otmp != propellor && mtmp->weapon_check == NO_WEAPON_WANTED)
+	)){
+		return propellor;
+	}
+	propellor = &zeroobj;
+
 	/* Select polearms first; they do more damage and aren't expendable */
 	/* The limit of 13 here is based on the monster polearm range limit
 	 * (defined as 5 in mthrowu.c).  5 corresponds to a distance of 2 in
