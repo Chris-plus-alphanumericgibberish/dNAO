@@ -1036,6 +1036,20 @@ raise_trap_mummies(int x, int y, boolean frightening)
 			(void) makemon(ptr, x, y, MM_ADJACENTOK);
 }
 
+/* Destroys a trap that was built into the wall at x,y, if any, and drops its ammo there. For when the wall has just been
+ * removed. */
+void
+break_wall_trap(int x, int y)
+{
+	struct trap *trap = t_at(x, y);
+
+	if (!trap || (!trap->shotdx && !trap->shotdy))
+		return;
+	if (cansee(x, y))
+		pline_The("trap in the wall breaks apart.");
+	remove_trap_ammo(trap, FALSE);
+}
+
 /* Returns a random kind of ordinary snake that isn't genocided or extinct, or null if there are none. */
 struct permonst *
 random_natural_snake(void)
@@ -2054,10 +2068,13 @@ struct obj *otmp;
 			if (!resists_magm(mtmp) && !resists_poly(mtmp->data)) {
 				if (!resist(mtmp, WAND_CLASS, 0, NOTELL)) {
 					(void) newcham(mtmp, NON_PM, FALSE, FALSE);
-					if (!can_saddle(mtmp, which_armor(mtmp, W_SADDLE)) || !can_ride(mtmp)) {
+					if (!can_saddle(mtmp, which_armor(mtmp, W_SADDLE)) || !can_ride(mtmp)
+						|| (!which_armor(mtmp, W_SADDLE) && needs_saddle(mtmp->data))
+					) {
 						dismount_steed(DISMOUNT_POLY);
 					} else {
-						You("have to adjust yourself in the saddle on %s.",
+						You("have to adjust yourself %son %s.",
+						which_armor(mtmp, W_SADDLE) ? "in the saddle " : "",
 						x_monnam(mtmp,
 						M_HAS_NAME(mtmp) ? ARTICLE_NONE : ARTICLE_A,
 						(char *)0, SUPPRESS_SADDLE, FALSE));

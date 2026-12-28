@@ -533,6 +533,7 @@ dig()
 				set_obj_quan(otmp, rn1(20, 20));
 			}
 			digtxt = "You make an opening in the wall.";
+			break_wall_trap(dpx, dpy);
 		} else if(lev->typ == SDOOR) {
 			cvt_sdoor_to_door(lev);	/* ->typ = DOOR */
 			digtxt = "You break through a secret door!";
@@ -1403,6 +1404,7 @@ badspot:
 	} else {
 		lev->typ = DOOR;
 		pline("A new door opens.");
+		break_wall_trap(x, y);
 		lev->doormask = D_ISOPEN;
 		if (Blind)
 			feel_location(x,y);	/* the hero knows she opened it  */
@@ -2405,6 +2407,7 @@ register struct monst *mtmp;
 		here->typ = DOOR;
 		here->doormask = D_NODOOR;
 	    }
+		break_wall_trap(mtmp->mx, mtmp->my);
 		if(mtmp->mtyp == PM_MANY_TALONED_THING){
 			struct engr *oep = engr_at(mtmp->mx, mtmp->my);
 			if(!oep){
@@ -2584,6 +2587,7 @@ register int zx, zy, digdepth;
 					shopwall = TRUE;
 				}
 				room->typ = ROOM;
+				break_wall_trap(zx, zy);
 				unblock_point(zx,zy); /* vision */
 				} else if (!Blind)
 				pline_The("wall glows then fades.");
@@ -2618,6 +2622,7 @@ register int zx, zy, digdepth;
 				room->typ = DOOR;
 				room->doormask = D_NODOOR;
 				}
+				break_wall_trap(zx, zy);
 				digdepth -= 2;
 			} else if (IS_TREE(room->typ)) {
 				room->typ = ROOM;

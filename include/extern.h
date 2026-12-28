@@ -1805,6 +1805,7 @@ E struct obj *FDECL(mkcorpstat,
 		(int,struct monst *,struct permonst *,int,int,BOOLEAN_P));
 E struct obj *FDECL(obj_attach_mid, (struct obj *, unsigned));
 E struct obj *FDECL(save_mtraits, (struct obj *, struct monst *));
+E void FDECL(fill_crystal_skull, (struct obj *, struct monst *));
 E struct monst *FDECL(get_mtraits, (struct obj *, BOOLEAN_P));
 E struct obj *FDECL(mk_tt_object, (int,int,int));
 E struct obj *FDECL(mk_named_object,
@@ -2261,6 +2262,7 @@ E boolean FDECL(hits_bars, (struct obj **,int,int,int,int));
 E boolean FDECL(find_defensive, (struct monst *));
 E int FDECL(use_defensive, (struct monst *));
 E int FDECL(rnd_defensive_item, (struct monst *));
+E boolean FDECL(crystal_skull_ready, (struct obj *));
 E boolean FDECL(find_offensive, (struct monst *));
 E struct permonst * FDECL(find_mask, (struct monst *));
 #ifdef USE_TRAMPOLI
@@ -2594,7 +2596,7 @@ E void FDECL(open_trophy_reliquary, (struct obj *));
 E void FDECL(open_crazy_box, (struct obj *, BOOLEAN_P));
 E boolean FDECL(open_madstuff_box, (struct obj *, BOOLEAN_P));
 E void FDECL(open_giants_sack, (struct obj *, BOOLEAN_P));
-E struct monst *FDECL(raise_buried_mummy, (int, int));
+E struct monst *FDECL(raise_buried_mummy, (int, int, int));
 E void FDECL(disturb_burial, (struct obj *, boolean));
 E void FDECL(kill_giants_sack, (struct obj *));
 #ifdef GOLDOBJ
@@ -3459,6 +3461,7 @@ E struct monst *FDECL(activate_statue_trap,
 E void FDECL(dotrap, (struct trap *, unsigned));
 E boolean FDECL(passes_tripwires, (struct monst *));
 E boolean FDECL(is_inert_magic_trap, (struct trap *));
+E void FDECL(break_wall_trap, (int, int));
 E void FDECL(raise_trap_mummies, (int, int, boolean));
 E struct permonst *NDECL(random_natural_snake);
 E void FDECL(snake_hole_check, (genericptr_t, long));
@@ -4066,6 +4069,7 @@ E boolean FDECL(get_obj_location, (struct obj *,xchar *,xchar *,int));
 E boolean FDECL(get_mon_location, (struct monst *,xchar *,xchar *,int));
 E struct monst *FDECL(get_container_location, (struct obj *obj, int *, int *));
 E struct monst *FDECL(montraits, (struct obj *,coord *));
+E int FDECL(reactivate_disk, (struct obj *, boolean));
 E struct monst *FDECL(revive, (struct obj *, boolean));
 E int FDECL(unturn_dead, (struct monst *));
 E void FDECL(cancel_item, (struct obj *));

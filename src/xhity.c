@@ -2289,6 +2289,10 @@ int * tohitmod;					/* some attacks are made with decreased accuracy */
 		}
 	}
 	
+	/* the sonic blast comes from the disk */
+	if (!by_the_book && fromlist && lost_golden_disk(magr) && attk->adtyp == AD_SONC)
+		GETNEXT
+
 	/* players sub out monster claw attacks for weapon attacks */
 	if (youagr) {
 		if (attk->polywep && (uwep || u.specialSealsActive&SEAL_BLACK_WEB)){
@@ -7084,8 +7088,12 @@ xmeleehurty_core(struct monst *magr, struct monst *mdef, struct attack *attk, st
 		return MM_HIT;
 	case AD_SONC:
 		if(!youagr && magr->mcan){
-			if(vis && dohitmsg && originalattk->aatyp == AT_HITS)
-				pline("%s emits a weak chirp.", Monnam(magr));
+			if(vis && dohitmsg && originalattk->aatyp == AT_HITS){
+				if(magr->mtyp == PM_CEBOID_MUMMY)
+					pline_The("disk ridden by %s emits a weak thrum.", mon_nam(magr));
+				else
+					pline("%s emits a weak %s.", Monnam(magr), magr->mtyp == PM_GOLDEN_DISK ? "thrum" : "chirp");
+			}
 			return MM_MISS;
 		}
 		if(originalattk->aatyp == AT_HITS){
@@ -7100,6 +7108,8 @@ xmeleehurty_core(struct monst *magr, struct monst *mdef, struct attack *attk, st
 
 			if(youagr)
 				pline("You emit a sonic blast!");
+			else if(magr->mtyp == PM_CEBOID_MUMMY && canspotmon(magr))
+				pline_The("disk ridden by %s emits a sonic blast!", mon_nam(magr));
 			else
 				pline("%s emits a sonic blast!", Monnam(magr));
 			for(int i = 0; i < 8; i++){
@@ -29702,6 +29712,7 @@ struct monst * mdef;
 			cnum = 5 + rnd(3);
 		break;
 		case PM_PHARAOH:
+		case PM_CEBOID_MUMMY:
 			cnum = 3 + rnd(3);
 		break;
 		case PM_PRIEST_MUMMY:

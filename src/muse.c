@@ -1267,6 +1267,13 @@ struct monst *mtmp;
 	return mtmp->data; //Should never reach
 }
 
+/* Is obj a crystal skull that a monster could bring something out of now? */
+boolean
+crystal_skull_ready(struct obj *obj)
+{
+	return obj->otyp == CRYSTAL_SKULL && obj->age < monstermoves && !obj_summon_out(obj) && !get_ox(obj, OX_ESUM);
+}
+
 /* Select an offensive item/action for a monster.  Returns TRUE iff one is
  * found.
  */
@@ -1333,7 +1340,7 @@ struct monst *mtmp;
 			if(m.has_offense==MUSE_MJOLLNIR) break;
 		}
 		nomore(MUSE_CRYSTAL_SKULL);
-		if(!spire && obj->otyp == CRYSTAL_SKULL && obj->age < monstermoves && is_mind_flayer(mtmp->data) && !obj_summon_out(obj) && !get_ox(obj, OX_ESUM)) {
+		if(!spire && uses_crystal_skulls(mtmp->data) && crystal_skull_ready(obj)) {
 			m.offensive = obj;
 			m.has_offense = MUSE_CRYSTAL_SKULL;
 		}

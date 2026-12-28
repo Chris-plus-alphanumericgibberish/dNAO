@@ -274,7 +274,7 @@ forcelock()	/* try to force a locked chest */
 				// Nothing. 
 			}else if(xlock.box->spe == 9){
 				open_giants_sack(xlock.box, TRUE); //TRUE: use past tense
-			}else if(xlock.box->spe == 10){
+			}else if(Is_burial(xlock.box)){
 				disturb_burial(xlock.box, TRUE); //TRUE: destroyed
 			}
 		}

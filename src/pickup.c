@@ -1708,6 +1708,11 @@ boolean noit;
 			return MOVE_CANCELLED;
 		}
 	}
+	if(Is_real_container(cobj) && cobj->spe == BURIAL_CEBOID){
+		pline_The("simian face on %s looks strangely alien.", the(xname(cobj)));
+		if(yn("Are you sure you want to open it?") != 'y')
+			return MOVE_CANCELLED;
+	}
     You("carefully open %s...", the(xname(cobj)));
     return use_container(cobj, 0);
 }
@@ -1834,6 +1839,11 @@ lootcont:
 						if(yn("Are you sure you want to open it?") != 'y'){
 							return MOVE_CANCELLED;
 						}
+					}
+					if(Is_real_container(cobj) && cobj->spe == BURIAL_CEBOID){
+						pline_The("simian face on %s looks strangely alien.", the(xname(cobj)));
+						if(yn("Are you sure you want to open it?") != 'y')
+							return MOVE_CANCELLED;
 					}
 					You("carefully open %s...", the(xname(cobj)));
 					timepassed |= use_container(cobj, 0);
@@ -2789,11 +2799,11 @@ boolean past;
     return;
 }
 
-/* Makes a random mummy at or beside x,y. Can return null. */
+/* Makes a mummy at or beside x,y, of a random kind if mtyp is NON_PM. Can return null. */
 struct monst *
-raise_buried_mummy(int x, int y)
+raise_buried_mummy(int x, int y, int mtyp)
 {
-	struct permonst *ptr = mkclass(S_MUMMY, Inhell ? G_HELL : G_NOHELL);
+	struct permonst *ptr = mtyp != NON_PM ? &mons[mtyp] : mkclass(S_MUMMY, Inhell ? G_HELL : G_NOHELL);
 	struct monst *mummy;
 
 	if (!ptr || !(mummy = makemon(ptr, x, y, MM_ADJACENTOK|MM_NOGROUP)))
@@ -2802,19 +2812,20 @@ raise_buried_mummy(int x, int y)
 	return mummy;
 }
 
-/* Makes a random mummy rise from a container that it was buried in, which becomes an ordinary container.
+/* Makes a mummy rise from a container that it was buried in, which becomes an ordinary container.
  * destroyed is whether the container was broken open. */
 void
 disturb_burial(struct obj *box, boolean destroyed)
 {
 	struct monst *mummy;
+	int mtyp = (box->spe == BURIAL_CEBOID) ? PM_CEBOID_MUMMY : NON_PM;
 	xchar ox, oy;
 
 	box->spe = 0;
 	if (get_obj_location(box, &ox, &oy, 0))
 		box->ox = ox, box->oy = oy;	/* in case it's being carried */
 
-	mummy = raise_buried_mummy(box->ox, box->oy);
+	mummy = raise_buried_mummy(box->ox, box->oy, mtyp);
 	if (mummy) {
 		You("disturb the occupant!");
 		if (!canspotmon(mummy))
@@ -4257,7 +4268,7 @@ register int held;
 		} else if(obj->spe == 9){
 			open_giants_sack(obj, FALSE); //FALSE: not destroyed
 			return MOVE_CONTAINER;
-		} else if(obj->spe == 10){
+		} else if(Is_burial(obj)){
 			disturb_burial(obj, FALSE); //FALSE: not destroyed
 			return MOVE_CONTAINER;
 		}
@@ -4994,7 +5005,7 @@ struct obj *box; /* or bag */
 			pline("%s%s is now empty.", Shk_Your(yourbuf, box), simple_typename(box->otyp));
 		else
 			empty_it = TRUE;
-	} else if(Is_real_container(box) && box->spe == 10){
+	} else if(Is_burial(box)){
 		disturb_burial(box, FALSE); //FALSE: not destroyed
 
 		if (!Has_contents(box))

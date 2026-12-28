@@ -140,6 +140,12 @@
 #define species_flies(ptr)		(((ptr)->mflagsm & MM_FLY) != 0L)
 #define species_displaces(ptr)	(((ptr)->mflagsg & MG_DISPLACEMENT) != 0L)
 #define species_floats(ptr)		(((ptr)->mflagsm & MM_FLOAT) != 0L)
+/* a ceboid mummy only floats because of its golden disk, which it leaves behind when it first dies */
+#define lost_golden_disk(mon)	((mon)->mtyp == PM_CEBOID_MUMMY && (mon)->mrevived)
+#define uses_crystal_skulls(ptr)	(is_mind_flayer(ptr) || (ptr)->mtyp == PM_CEBOID_MUMMY)
+#define needs_saddle(ptr)		((ptr)->mtyp != PM_GOLDEN_DISK)
+/* a monster's weight for working out how much it can carry */
+#define carrying_wt(ptr)		((ptr)->mtyp == PM_GOLDEN_DISK ? WT_HUGE : (ptr)->cwt)
 #define grounded(mon)			((mon) == &youmonst ? !(Flying || Levitation) \
 								 : !(mon_resistance((mon), FLYING) || mon_resistance((mon), LEVITATION)))
 #define is_trippable(mon)		(mon_body_leg_count(mon) > 0 && grounded(mon))
@@ -244,6 +250,7 @@
 #define is_gold(ptr)	((ptr)->mtyp == PM_GOLD_GOLEM || \
 				 (ptr)->mtyp == PM_GOLDEN_HEART || \
 				 (ptr)->mtyp == PM_TREASURY_GOLEM || \
+				 (ptr)->mtyp == PM_GOLDEN_DISK || \
 				 (ptr)->mtyp == PM_AURUMACH_RILMANI || \
 				 (ptr)->mtyp == PM_ARA_KAMEREL || \
 				 (ptr)->mtyp == PM_ACERERAK || \
@@ -391,7 +398,8 @@
 						 ((ptr)->mtyp == PM_STUMBLING_HORROR && u.stumbin == 3) || \
 						 ((ptr)->mtyp == PM_WANDERING_HORROR && u.wandein == 3) || \
 						 ((ptr)->mtyp == PM_GHOUL_QUEEN_NITOCRIS) || \
-						 ((ptr)->mtyp == PM_PHARAOH) \
+						 ((ptr)->mtyp == PM_PHARAOH) || \
+						 ((ptr)->mtyp == PM_CEBOID_MUMMY) \
 						)
 #define skeleton_innards(ptr)	(((ptr)->mflagsc&MC_SKELETAL) != 0)
 #define skeletal(ptr)		((ptr)->mflagsc&MC_SKELETAL)

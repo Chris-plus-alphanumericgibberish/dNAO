@@ -33,6 +33,7 @@ STATIC_DCL boolean NDECL(peacefuls_become_guecubu);
 STATIC_DCL boolean FDECL(retinue_peaceful, (struct monst *));
 STATIC_DCL int FDECL(retinue_mmflags, (struct monst *));
 STATIC_DCL void FDECL(m_initweap,(struct monst *, int, int, boolean, boolean, int));
+STATIC_DCL void FDECL(second_sun_android_initinv,(struct monst *, int));
 STATIC_DCL void FDECL(angel_initweap,(struct monst *, int, int, boolean));
 STATIC_DCL boolean FDECL(cha_angel_initinv,(struct monst *, int, int, boolean, boolean));
 STATIC_DCL boolean FDECL(neu_angel_initinv,(struct monst *, int, int, boolean, boolean));
@@ -6738,6 +6739,15 @@ int mmflags;
 		case S_ANT:
 			ant_initweap(mtmp, mkobjflags, faction, goodequip);
 		break;
+		case S_MUMMY:
+			if(mm == PM_CEBOID_MUMMY){
+				otmp = mongets(mtmp, RAYGUN, mkobjflags);
+				if(otmp) set_material_gm(otmp, GLASS);
+				otmp = mongets(mtmp, CUTTING_LASER, mkobjflags);
+				if(otmp) set_material_gm(otmp, GLASS);
+				return;//no random stuff
+			}
+			goto default_weapons;
 		case S_GHOST:{
 			switch (mm){
 			case PM_GARO:
@@ -12050,6 +12060,7 @@ int mmflags;
  *	of monsters will get a bonus chance or different selections.
  */
 	    default:
+	    default_weapons:
 	      {
 		int bias;
 
@@ -12109,6 +12120,38 @@ long amount;
     add_to_minv(mtmp, gold);
 }
 #endif
+
+/* Equips an android or gynoid that serves a ceboid mummy. Androids also get the second-sun priests' spells. */
+STATIC_OVL void
+second_sun_android_initinv(struct monst *android, int mkobjflags)
+{
+	boolean caster = (android->mtyp == PM_ANDROID);
+	struct obj *otmp;
+
+	otmp = mksobj(caster ? VIBROBLADE : FORCE_SWORD, mkobjflags);
+	set_material_gm(otmp, OBSIDIAN_MT);
+	otmp->spe = abs(otmp->spe);
+	if (caster) {
+		add_omod(otmp, OMOD_BLEED);
+		android->mvar_android_spells = ANDROID_SPELLS_SECOND_SUN;
+	}
+	else {
+		add_omod(otmp, OMOD_BLADED);
+		add_omod(otmp, OMOD_GRAZE);
+	}
+	(void) mpickobj(android, otmp);
+	if (!caster) {
+		otmp = mksobj(SQUARE_CLUB, mkobjflags);
+		set_material_gm(otmp, GLASS);
+		// add_oprop(otmp, OPROP_LESSER_ELECW); // she would wield it instead of the force sword
+		(void) mpickobj(android, otmp);
+	}
+
+	(void) mongets(android, ICHCAHUIPILLI, mkobjflags);
+	otmp = mksobj(HELMET, mkobjflags|MKOBJ_NOINIT);
+	set_material_gm(otmp, caster ? GOLD : SILVER);
+	(void) mpickobj(android, otmp);
+}
 
 STATIC_OVL void
 m_initinv(mtmp, mkobjflags, faction, goodequip, greatequip)
@@ -13120,7 +13163,7 @@ boolean greatequip;
 			otmp->spe = 7;
 			otmp->oerodeproof = TRUE;
 			(void) mpickobj(mtmp, otmp);
-		} else if(ptr->mtyp == PM_PHARAOH || ptr->mtyp == PM_PRIEST_MUMMY){
+		} else if(ptr->mtyp == PM_PHARAOH || ptr->mtyp == PM_PRIEST_MUMMY || ptr->mtyp == PM_CEBOID_MUMMY){
 			(void)mongets(mtmp, PRAYER_WARDED_WRAPPING, mkobjflags);
 		} else if(ptr->mtyp == PM_LEADEN_ANCESTOR){
 #define LEADEN_ITEM(item)	\
@@ -13264,6 +13307,19 @@ boolean greatequip;
 			curse(otmp);
 			(void) mpickobj(mtmp, otmp);
 			return; //no random junk
+		} else if(ptr->mtyp == PM_CEBOID_MUMMY){
+			(void)mongets(mtmp, CRYSTAL_HELM, mkobjflags);
+			(void)mongets(mtmp, BODYGLOVE, mkobjflags);
+			(void)mongets(mtmp, JUMPSUIT, mkobjflags);
+			otmp = mksobj(CRYSTAL_SKULL, mkobjflags|MKOBJ_NOINIT);
+			if(otmp){
+				struct monst *android = makemon(&mons[rn2(2) ? PM_ANDROID : PM_GYNOID], 0, 0, NO_MINVENT|MM_ADJACENTOK|MM_NOCOUNTBIRTH|MM_NOGROUP);
+				if(android){
+					second_sun_android_initinv(android, mkobjflags);
+					fill_crystal_skull(otmp, android);
+				}
+				(void) mpickobj(mtmp, otmp);
+			}
 		} else if(ptr->mtyp == PM_ALABASTER_MUMMY){
 			otmp = mksobj(MASK, mkobjflags);
 			otmp->corpsenm = PM_ALABASTER_ELF;
@@ -18498,6 +18554,7 @@ int type;
 		case PM_GLASS_GOLEM: return 60;
 		case PM_ARGENTUM_GOLEM: return 70;
 		case PM_IRON_GOLEM: return 80;
+		case PM_GOLDEN_DISK: return 80;
 		case PM_SEMBLANCE: return 80;
 		case PM_ARSENAL: return 88;
 		case PM_GREEN_STEEL_GOLEM: return 99;

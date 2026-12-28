@@ -175,6 +175,7 @@ int mndx;
 	case PM_DARK_FEY_RI_MUMMY:	mndx = PM_DARK_FEY_RI;  break;
 	case PM_DOKKIMAR_MUMMY:		mndx = PM_DOKKIMAR;  break;
 	case PM_ALABASTER_MUMMY: mndx = PM_ALABASTER_ELF_ELDER;  break;
+	case PM_CEBOID_MUMMY: mndx = PM_SECOND_SUN_GOD_KING;  break;
 	case PM_LEADEN_ANCESTOR:
 	case PM_MANIACAL_ANCESTOR: mndx = PM_ANCIENT_ELF;  break;
 	default:  break;
@@ -591,6 +592,7 @@ register struct monst *mtmp;
 	    case PM_AASIMAR_MUMMY:
 	    case PM_DARK_FEY_RI_MUMMY:
 	    case PM_DOKKIMAR_MUMMY:
+	    case PM_CEBOID_MUMMY:
 	    // case PM_KOBOLD_ZOMBIE:
 	    // case PM_DWARF_ZOMBIE:
 	    // case PM_GNOME_ZOMBIE:
@@ -617,6 +619,8 @@ register struct monst *mtmp;
 			break;
 		num = undead_to_corpse(mndx);
 		obj = mkcorpstat(CORPSE, mtmp, &mons[num], x, y, TRUE);
+		if (mndx == PM_CEBOID_MUMMY && !lost_golden_disk(mtmp) && !mtmp->mclone && !get_mx(mtmp, MX_ESUM))
+			(void) mksobj_at(DISCHARGED_DISK, x, y, NO_MKOBJ_FLAGS);
 		break;
 	    case PM_LEADEN_ANCESTOR:
 		if(mtmp->mpetitioner
@@ -1199,6 +1203,11 @@ register struct monst *mtmp;
 				obj = mksobj_at(LEATHER_ARMOR, x, y, NO_MKOBJ_FLAGS);
 			rem_mx(mtmp, MX_ENAM);
 		break;
+	    case PM_GOLDEN_DISK:
+			obj = mksobj_at(DISCHARGED_DISK, x, y, NO_MKOBJ_FLAGS);
+			if (obj)
+				obj = save_mtraits(obj, mtmp);
+			break;
 	    case PM_GOLD_GOLEM:
 			/* Good luck gives more coins */
 			obj = mkgold((long)(200 - rnl(101)), x, y);
@@ -2996,21 +3005,21 @@ register struct monst *mtmp;
 	}
 
 
-	if (!mdat->cwt){
+	if (!carrying_wt(mdat)){
 		maxload = (maxload * (long)mdat->msize) / MZ_HUMAN;
 		carcap = (carcap * (long)mdat->msize) / MZ_HUMAN;
 	} else if (!strongmonst(mdat)
-		|| (strongmonst(mdat) && (mdat->cwt > WT_HUMAN))
+		|| (strongmonst(mdat) && (carrying_wt(mdat) > WT_HUMAN))
 	){
-		maxload = (maxload * (long)mdat->cwt) / WT_HUMAN;
-		carcap = (carcap * (long)mdat->cwt) / WT_HUMAN;
+		maxload = (maxload * (long)carrying_wt(mdat)) / WT_HUMAN;
+		carcap = (carcap * (long)carrying_wt(mdat)) / WT_HUMAN;
 	}
 
-	if (!mdat->cwt)
+	if (!carrying_wt(mdat))
 		carcap = (carcap * (long)mdat->msize) / MZ_HUMAN;
 	else if (!strongmonst(mdat)
-		|| (strongmonst(mdat) && (mdat->cwt > WT_HUMAN)))
-		carcap = (carcap * (long)mdat->cwt / WT_HUMAN);
+		|| (strongmonst(mdat) && (carrying_wt(mdat) > WT_HUMAN)))
+		carcap = (carcap * (long)carrying_wt(mdat) / WT_HUMAN);
 	
 	if (carcap > maxload) carcap = maxload;
 
@@ -6103,6 +6112,7 @@ boolean was_swallowed;			/* digestion */
 		   || mon->data->msound == MS_NEMESIS
 		   || (mdat->geno & G_UNIQ)
 		   || has_syllable(mon->data)
+		   || (mdat->mtyp == PM_CEBOID_MUMMY && !lost_golden_disk(mon))
 		   || mdat->mtyp == PM_LEADEN_ANCESTOR
 		   || mdat->mtyp == PM_MANIACAL_ANCESTOR
 		   || mdat->mtyp == PM_RESTLESS_VOICE

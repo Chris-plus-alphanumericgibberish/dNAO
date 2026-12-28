@@ -1044,7 +1044,7 @@ register struct obj *obj, *merge;
 	if (obj->otyp == LEASH && obj->leashmon) o_unleash(obj);
 	if (obj->oclass == FOOD_CLASS) food_disappears(obj);
 	if (obj->oclass == SPBOOK_CLASS) book_disappears(obj);
-	if (Is_real_container(obj) && obj->spe == 10) burial_destroyed(obj);
+	if (Is_burial(obj)) burial_destroyed(obj);
 	if (Has_contents(obj)) delete_contents(obj);
 
 	shkp = 0;
@@ -5666,6 +5666,7 @@ shk_charge(slang, shkp)
 	char type;              /* Basic/premier service        */
 	int charge;             /* How much to charge customer  */
 	char invlet;            /* Inventory letter             */
+	boolean was_disk;
 
 	/* What type of shop are we? */
 	if (ESHK(shkp)->shoptype == WANDSHOP)
@@ -5731,7 +5732,9 @@ shk_charge(slang, shkp)
 
 	/* Do it */
 	invlet = obj->invlet;
-	recharge(obj, (type=='b') ? 0 : 1);
+	was_disk = (obj->otyp == DISCHARGED_DISK);
+	if (recharge(obj, (type=='b') ? 0 : 1) && was_disk)
+		return;
 
 	/*
 	** Did the object blow up?  We need to check this in a way

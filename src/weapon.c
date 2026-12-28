@@ -5286,6 +5286,12 @@ process_etraits(unsigned long traits, int otyp, struct obj *obj, struct monst *m
 	if(check_omod(obj, OMOD_SECONDSTRIKE)){
 		traits |= ETRAIT_SECOND;
 	}
+	if(check_omod(obj, OMOD_BLEED)){
+		traits |= ETRAIT_BLEED;
+	}
+	if(check_omod(obj, OMOD_GRAZE)){
+		traits |= ETRAIT_GRAZE;
+	}
 	if(check_oprop(obj, OPROP_RLYHW) && mon && (mon->mtyp == PM_LADY_CONSTANCE || is_mind_flayer(mon->data) || (youagr && u.sealsActive&SEAL_OSE))){
 		if(Insight >= 12)
 			traits |= ETRAIT_GRAZE;

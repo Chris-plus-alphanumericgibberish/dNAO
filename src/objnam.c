@@ -1007,7 +1007,7 @@ boolean dofull;
 		Strcat(buf, "blood-egged ");
 	}
 	
-	if (!check_oprop(obj, OPROP_NONE) && (obj->oartifact == 0 || dofull)){
+	if ((!check_oprop(obj, OPROP_NONE) || !check_omod(obj, OMOD_NONE)) && (obj->oartifact == 0 || dofull)){
 		if (obj->otyp != PEST_GLAIVE){
 			if (check_oprop(obj, OPROP_SECR_ACID) && (obj->known || Insight >= 10) && !(obj->opoisoned&OPOISON_ACID))
 				Insight < 10 ? Strcat(buf, "self-acidifying ") : Strcat(buf, "acid-secreting ");
@@ -5084,6 +5084,10 @@ int wishflags;
 			add_omod_list(omod_list, OMOD_SPIKED);
 		} else if (!strncmpi(bp, "bladed ", l=7)) {
 			add_omod_list(omod_list, OMOD_BLADED);
+		} else if (wizwish && !strncmpi(bp, "bleed-omod ", l=11)) {
+			add_omod_list(omod_list, OMOD_BLEED);
+		} else if (wizwish && !strncmpi(bp, "graze-omod ", l=11)) {
+			add_omod_list(omod_list, OMOD_GRAZE);
 		} else if (!strncmpi(bp, "aureate ", l=8)) {
 			add_oprop_list(oprop_list, OPROP_GOLDW);
 		} else if (!strncmpi(bp, "blasting ", l=9)) {

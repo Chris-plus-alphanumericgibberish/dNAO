@@ -98,7 +98,7 @@ boolean talk;
 		if (talk) {
 #ifdef STEED
 			if (u.usteed)
-				You("wobble in the saddle.");
+				You("wobble %s.", which_armor(u.usteed, W_SADDLE) ? "in the saddle" : "on your steed");
 			else
 #endif
 			You("%s...", stagger(&youmonst, "stagger"));

@@ -1039,6 +1039,8 @@ boolean dolls;
 				mtmp->mhp = eaten_stat(mtmp->mhp, obj);
 			/* track that this monster was revived at least once */
 			mtmp->mrevived = 1;
+			if (lost_golden_disk(mtmp))
+				set_mon_data(mtmp, mtmp->mtyp);
 
 			if (recorporealization) {
 				/* If mtmp is revivification of former tame ghost*/
@@ -1093,6 +1095,41 @@ boolean dolls;
 		}
 	}
 	return mtmp;
+}
+
+/* Turns a discharged disk in the hero's inventory into a golden disk (the same one, if it used to be one), which is a pet
+ * unless hostile is set. Returns 1 and uses up obj, or 0 if it fails. */
+int
+reactivate_disk(struct obj *obj, boolean hostile)
+{
+	struct monst *disk;
+	coord cc;
+
+	cc.x = u.ux;
+	cc.y = u.uy;
+	if (get_ox(obj, OX_EMON))
+		disk = montraits(obj, &cc);
+	else
+		disk = makemon(&mons[PM_GOLDEN_DISK], u.ux, u.uy, NO_MINVENT|MM_NOWAIT|MM_NOCOUNTBIRTH);
+	if (!disk) {
+		pline1(nothing_happens);
+		return 0;
+	}
+	disk->mrevived = 1;
+	if (get_mx(disk, MX_EDOG))
+		wary_dog(disk, TRUE);
+
+	pline("%s hums and rises into the air on a cushion of sonic energy!", The(xname(obj)));
+	useup(obj);
+
+	if (hostile) {
+		untame(disk, FALSE);
+		set_malign(disk);
+	}
+	else if (!disk->mtame)
+		(void) tamedog_core(disk, (struct obj *)0, TD_LOYAL);
+	newsym(disk->mx, disk->my);
+	return 1;
 }
 
 void
@@ -4433,6 +4470,7 @@ struct zapdata * zapdata;	/* lots of flags and data about the zap */
 							lev->typ = DOOR;
 							lev->doormask = D_NODOOR;
 						}
+						break_wall_trap(sx, sy);
 						range -= 2;
 						unblock_point(sx, sy);
 					}

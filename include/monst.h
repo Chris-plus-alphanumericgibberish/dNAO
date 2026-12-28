@@ -446,6 +446,8 @@ struct monst {
 #define ERINYS_ASSASSIN	4
 #define ERINYS_LADY	5
 #define	mvar_flask_charges	mvar1
+#define	mvar_android_spells	mvar1
+#define ANDROID_SPELLS_SECOND_SUN	1
 #define MAX_FLASK_CHARGES(mtmp) (mtmp->m_lev/3)
 #define	mvar_yellow_lifesaved	mvar1
 #define	mvar_twin_lifesaved	mvar1

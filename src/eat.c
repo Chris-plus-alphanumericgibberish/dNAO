@@ -1871,7 +1871,7 @@ struct obj *obj;
 		else
 		    what = "you slap against the", where =
 #ifdef STEED
-			   (u.usteed) ? "saddle" :
+			   (u.usteed) ? (which_armor(u.usteed, W_SADDLE) ? "saddle" : "steed beneath you") :
 #endif
 			   surface(u.ux,u.uy);
 		pline_The("world spins and %s %s.", what, where);

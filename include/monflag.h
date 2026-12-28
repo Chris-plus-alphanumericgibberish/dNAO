@@ -495,10 +495,15 @@
 #define DARKBOLT               BLASPHEMY+1
 #define GREEN_RAY              DARKBOLT+1
 #define LONG_ARM               GREEN_RAY+1
+//130
+#define RAIN_OF_FIRE           LONG_ARM+1
+#define HURRICANE              RAIN_OF_FIRE+1
+#define JAGUAR_RAIN            HURRICANE+1
+#define MAW_OF_CIPACTLI        JAGUAR_RAIN+1
 
 #define is_anti_syllable_spell(spell)	((spell) >= OWRK && (spell) <= UNMK)
 
-#define MON_LASTSPELL          LONG_ARM
+#define MON_LASTSPELL          MAW_OF_CIPACTLI
 //Not yet implemented
 // #define MON_FIRE               STRANGLE+1
 // #define MON_BLIZZARD           MON_FIRAGA+1

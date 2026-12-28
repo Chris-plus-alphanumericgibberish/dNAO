@@ -211,6 +211,9 @@ STATIC_DCL void FDECL(place_wall_snake_hole,(struct mkroom *));
 STATIC_DCL void FDECL(fill_snake_den,(struct mkroom *));
 STATIC_DCL struct trap *FDECL(place_room_trap,(struct mkroom *,int));
 STATIC_DCL void FDECL(fill_ambush_room,(struct mkroom *));
+STATIC_DCL boolean FDECL(find_sealed_tomb_spot,(struct mkroom *,coord *));
+STATIC_DCL void FDECL(fill_sealed_tomb,(struct mkroom *));
+STATIC_DCL boolean FDECL(in_sealed_tomb_room,(int,int));
 STATIC_DCL boolean FDECL(tomb_room_fits,(struct mkroom *,int));
 STATIC_DCL int FDECL(random_tomb_room,(struct mkroom *));
 STATIC_DCL int FDECL(dress_hallways,(hallway_table,struct trapped_hallway *,int));
@@ -3220,7 +3223,8 @@ dig_burial_niche(int x, int y)
 	levl[x][y].typ = CORR;
 	if (!(box = mksobj_at(SARCOPHAGUS, x, y, NO_MKOBJ_FLAGS)))
 		return (struct obj *)0;
-	box->spe = 10;	/* a mummy rises when it's opened */
+	set_material_gm(box, MINERAL);
+	box->spe = BURIAL_RANDOM;
 	for (i = rn2(4); i > 0; i--)
 		if ((otmp = mk_box_item()))
 			(void) add_to_container(box, otmp);
@@ -4879,6 +4883,7 @@ can_have_burials(int rtype)
 	case SNAKEDEN:
 	case MORGUE:
 	case STATUEGRDN:
+	case SEALEDTOMB:
 		return TRUE;
 	default:
 		return FALSE;
@@ -4993,9 +4998,108 @@ fill_ambush_room(struct mkroom *croom)
 		delete_linked_trap(set);
 }
 
+/* pick a center for a sealed tomb, which needs 5x5 squares of clear floor, as
+   close as possible to the middle of the room.  Returns FALSE if there isn't
+   room for one. */
+STATIC_OVL boolean
+find_sealed_tomb_spot(struct mkroom *croom, coord *center)
+{
+	int x, y, i, j, dx, dy, dist, best = -1, chcnt = 0;
+
+	for (x = croom->lx + 2; x <= croom->hx - 2; x++)
+		for (y = croom->ly + 2; y <= croom->hy - 2; y++) {
+			boolean clear = TRUE;
+
+			for (i = x - 2; i <= x + 2; i++)
+				for (j = y - 2; j <= y + 2; j++)
+					if (levl[i][j].typ != ROOM || t_at(i, j))
+						clear = FALSE;
+			if (!clear)
+				continue;
+			dx = 2*x - (croom->lx + croom->hx);
+			dy = 2*y - (croom->ly + croom->hy);
+			dist = dx*dx + dy*dy;
+			if (best < 0 || dist < best) {
+				best = dist;
+				chcnt = 0;
+			}
+			if (dist == best && !rn2(++chcnt)) {
+				center->x = x;
+				center->y = y;
+			}
+		}
+	return best >= 0;
+}
+
+/* wall in a gold sarcophagus with a ceboid mummy, with a scythe trap and a statue in every piece of
+   the wall */
+STATIC_OVL void
+fill_sealed_tomb(struct mkroom *croom)
+{
+	static const struct trap_timing timing = { 1, 0, 0, DELAY_SOUND_GRINDING, TRUE };
+	struct linked_trap *set;
+	struct trap *trap;
+	struct obj *box, *packs;
+	coord center;
+	int x, y, dx, dy;
+
+	if (!find_sealed_tomb_spot(croom, &center))
+		return;
+	set = make_linked_trap(LINK_WEAPON, &timing);
+	for (dx = -1; dx <= 1; dx++)
+		for (dy = -1; dy <= 1; dy++) {
+			if (!dx && !dy)
+				continue;
+			x = center.x + dx;
+			y = center.y + dy;
+			if (!dy)
+				levl[x][y].typ = VWALL;
+			else if (!dx)
+				levl[x][y].typ = HWALL;
+			else if (dy < 0)
+				levl[x][y].typ = dx < 0 ? TLCORNER : TRCORNER;
+			else
+				levl[x][y].typ = dx < 0 ? BLCORNER : BRCORNER;
+			levl[x][y].horizontal = (dy != 0);
+			if ((trap = make_wall_weapon_trap(x + dx, y + dy, -dx, -dy, SCYTHE, 0)))
+				add_effector(set, trap);
+			(void) mkcorpstat(STATUE, (struct monst *)0, &mons[PM_IRON_GOLEM], x, y, FALSE);
+		}
+	if (set->effectors)
+		start_continuous_trap(set);
+	else
+		delete_linked_trap(set);
+
+	if (!(box = mksobj_at(SARCOPHAGUS, center.x, center.y, NO_MKOBJ_FLAGS)))
+		return;
+	set_material_gm(box, GOLD);
+	box->spe = BURIAL_CEBOID;
+	if ((packs = mksobj(POWER_PACK, NO_MKOBJ_FLAGS))) {
+		set_material_gm(packs, GLASS);
+		(void) add_to_container(box, packs);
+	}
+	box->owt = weight(box);
+}
+
+/* is (x,y) inside a room with a sealed tomb, not counting the room's own walls? */
+STATIC_OVL boolean
+in_sealed_tomb_room(int x, int y)
+{
+	int i;
+
+	for (i = 0; i < nroom; i++)
+		if (rooms[i].rtype == SEALEDTOMB
+			&& x >= rooms[i].lx && x <= rooms[i].hx && y >= rooms[i].ly && y <= rooms[i].hy
+		)
+			return TRUE;
+	return FALSE;
+}
+
 STATIC_OVL boolean
 tomb_room_fits(struct mkroom *croom, int rtype)
 {
+	coord center;
+
 	switch (rtype) {
 	case TRAPROOM:
 		return !has_upstairs(croom) && !has_dnstairs(croom)
@@ -5005,6 +5109,8 @@ tomb_room_fits(struct mkroom *croom, int rtype)
 		return !has_upstairs(croom);
 	case STATUEGRDN:
 		return issemispacious(croom);
+	case SEALEDTOMB:
+		return find_sealed_tomb_spot(croom, &center);
 	default:
 		return TRUE;
 	}
@@ -5022,6 +5128,7 @@ random_tomb_room(struct mkroom *croom)
 		{ SNAKEDEN, 20 },
 		{ TRAPROOM, 20 },
 		{ AMBUSHROOM, 15 },
+		{ SEALEDTOMB, 10 },
 		{ MORGUE, 5 },
 		{ STATUEGRDN, 5 },
 	};
@@ -5087,6 +5194,8 @@ make_tomb_level(void)
 			fill_ambush_room(&rooms[i]);
 		else if (rooms[i].rtype == STATUEGRDN)
 			fill_statue_garden(&rooms[i]);
+		else if (rooms[i].rtype == SEALEDTOMB)
+			fill_sealed_tomb(&rooms[i]);
 
 	finish_hallways(trapped, ntrapped);
 	place_corridor_weapon_traps(rn1(3, 2), SPEAR, WOOD);
@@ -5101,7 +5210,7 @@ make_tomb_level(void)
 
 	for (x = 0; x < COLNO; x++)
 		for (y = 0; y < ROWNO; y++)
-			if (IS_STWALL(levl[x][y].typ))
+			if (IS_STWALL(levl[x][y].typ) && !in_sealed_tomb_room(x, y))
 				levl[x][y].wall_info |= W_NONDIGGABLE;
 }
 

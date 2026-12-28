@@ -908,8 +908,8 @@ set_mon_data_core(struct monst *mon, struct permonst *ptr, boolean new_form)
 
 	/* other intrinsics */
 	set_mintrinsic(species_swims(mon->data), SWIMMING);
-	set_mintrinsic((species_flies(mon->data) && (!mon->mcan || has_wings_mon(mon))), FLYING);
-	set_mintrinsic_cancelable(species_floats(mon->data), LEVITATION);
+	set_mintrinsic((species_flies(mon->data) && (!mon->mcan || has_wings_mon(mon)) && !lost_golden_disk(mon)), FLYING);
+	set_mintrinsic_cancelable(species_floats(mon->data) && !lost_golden_disk(mon), LEVITATION);
 	set_mintrinsic_cancelable(species_displaces(mon->data), DISPLACED);
 	set_mintrinsic_cancelable(species_passes_walls(mon->data), PASSES_WALLS);
 	set_mintrinsic_cancelable(species_regenerates(mon->data), REGENERATION);
@@ -4705,6 +4705,7 @@ struct attack *mattk;
     case PM_SENTINEL_OF_MITHARDIR:
     case PM_CLAY_GOLEM:
     case PM_GOLD_GOLEM:
+    case PM_GOLDEN_DISK:
     case PM_AIR_ELEMENTAL:
     case PM_POISON_PARAELEMENTAL:
     case PM_EARTH_ELEMENTAL:

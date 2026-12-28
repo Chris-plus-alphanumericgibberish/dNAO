@@ -728,6 +728,34 @@ choose_magic_special(struct monst *mtmp, struct monst *mdef, unsigned int type, 
 			break;
 		}
 	break;
+	case PM_ANDROID:
+		if (mtmp->mvar_android_spells != ANDROID_SPELLS_SECOND_SUN)
+			break;
+		/* fall through */
+	case PM_SECOND_SUN_PRIEST: {
+		static const int priest_spells[] = {
+			JAGUAR_RAIN, JAGUAR_RAIN, HURRICANE, HURRICANE, MAW_OF_CIPACTLI, MAW_OF_CIPACTLI,
+			EVIL_EYE, CURSE_ITEMS, BLIND_YOU, OPEN_WOUNDS, DARKNESS, CURE_SELF, HASTE_SELF
+		};
+		return ROLL_FROM(priest_spells);
+	}
+	case PM_CEBOID_MUMMY:
+	case PM_SECOND_SUN_GOD_KING: {
+		static const int king_spells[] = {
+			/* the ends of the four suns */
+			JAGUAR_RAIN, HURRICANE, RAIN_OF_FIRE, BLOOD_RAIN,
+			MAW_OF_CIPACTLI, DRAIN_LIFE, DARKNESS, CURE_SELF
+		};
+		return ROLL_FROM(king_spells);
+	}
+	case PM_MINION_OF_TEZCATLIPOCA:{
+		static const int minion_spells[] = {
+			/* the ends of the four suns */
+			JAGUAR_RAIN, HURRICANE, RAIN_OF_FIRE, BLOOD_RAIN,
+			MAW_OF_CIPACTLI
+		};
+		return ROLL_FROM(minion_spells);
+	}
 	case PM_STRANGER:
 		switch (clrc_spell_power % 18) {
 			case 17:
@@ -2711,7 +2739,12 @@ const char * spellname[] =
 	"BLASPHEMY",
 	"DARKBOLT",
 	"GREEN_RAY",
-	"LONG_ARM"
+	"LONG_ARM",
+	//130
+	"RAIN_OF_FIRE",
+	"HURRICANE",
+	"JAGUAR_RAIN",
+	"MAW_OF_CIPACTLI"
 };
 
 /* Returns the word the monster uses when casting a psionic spell */
@@ -5308,6 +5341,124 @@ int tary;
 		}
 		return xdamagey(magr, mdef, attk, dmg);
 
+	case RAIN_OF_FIRE:
+		if (!foundem) {
+			impossible("rain of fire with no mdef?");
+			return MM_MISS;
+		}
+		else {
+			struct obj *helm = (youdef ? uarmh : which_armor(mdef, W_ARMH));
+
+			if (youagr || youdef || canseemon(mdef))
+				pline("Fire rains down on %s!", youdef ? "you" : mon_nam(mdef));
+
+			if (helm && is_wide_helm(helm)) {
+				boolean redhot = is_metallic(helm);
+				int hatdmg = redhot ? d(2, 8) : d(6, 6);
+
+				if (!(redhot || (is_flammable(helm) && !helm->oerodeproof && !helm->oartifact)) || UseInvFire_res(mdef) || (youdef && Preservation)) {
+					if (youagr || youdef || canseemon(mdef))
+						pline("It rolls off the brim of %s %s.", youdef ? "your" : s_suffix(mon_nam(mdef)), xname(helm));
+					return MM_MISS;
+				}
+				if (redhot) {
+					if (youagr || youdef || canseemon(mdef))
+						pline("%s %s catches it, and glows red-hot!", youdef ? "Your" : s_suffix(Monnam(mdef)), xname(helm));
+				}
+				else {
+					if (youagr || youdef || canseemon(mdef))
+						pline("%s %s catches it, and burns to ashes!", youdef ? "Your" : s_suffix(Monnam(mdef)), xname(helm));
+					if (youdef) {
+						if (donning(helm))
+							cancel_don();
+						(void) Helmet_off();
+						useup(helm);
+					}
+					else
+						m_useup(mdef, helm);
+				}
+				dmg = min(dmg, hatdmg);
+			}
+			else if (!UseInvFire_res(mdef)) {
+				(void) burnarmor(mdef, FALSE);
+				destroy_item(mdef, POTION_CLASS, AD_FIRE);
+				if (!rn2(6)) destroy_item(mdef, SCROLL_CLASS, AD_FIRE);
+				if (!rn2(10)) destroy_item(mdef, SPBOOK_CLASS, AD_FIRE);
+			}
+
+			if (Fire_res(mdef)) {
+				shieldeff(x(mdef), y(mdef));
+				dmg = 0;
+			}
+			else {
+				dmg = reduce_dmg(mdef,dmg,FALSE,TRUE);
+				dmg = elemental_dmg_resistance(mdef, magr, dmg, AD_FIRE);
+			}
+
+			if (youdef) {
+				IMPURITY_UP(u.uimp_disaster)
+				burn_away_slime();
+				melt_frozen_air();
+			}
+		}
+		return xdamagey(magr, mdef, attk, dmg);
+
+	case HURRICANE:
+		if (!foundem) {
+			impossible("hurricane with no mdef?");
+			return MM_MISS;
+		}
+		else {
+			int dx = sgn(tarx - x(magr)), dy = sgn(tary - y(magr));
+			int range = rn1(4, 3);
+
+			if (youagr || youdef || canseemon(mdef))
+				pline("A howling wind hurls %s away!", youdef ? "you" : mon_nam(mdef));
+			if (youdef) {
+				IMPURITY_UP(u.uimp_disaster)
+			}
+
+			dmg = reduce_dmg(mdef,(dmg + 1)/2,TRUE,FALSE);
+			result = xdamagey(magr, mdef, attk, dmg);
+			if (result&(MM_DEF_DIED|MM_DEF_LSVD))
+				return result;
+
+			if (youdef) {
+				hurtle(dx, dy, range, FALSE, FALSE);
+				make_stunned(HStun + rnd(4), TRUE);
+			}
+			else
+				mhurtle(mdef, dx, dy, range, TRUE);
+		}
+		return result;
+
+	case MAW_OF_CIPACTLI:
+		if (!foundem) {
+			impossible("maw of Cipactli with no mdef?");
+			return MM_MISS;
+		}
+		else {
+			if (youagr || youdef || canseemon(mdef))
+				pline("Enormous jaws open in the %s and snap shut on %s!", surface(tarx, tary), youdef ? "you" : mon_nam(mdef));
+
+			dmg = reduce_dmg(mdef,d(dmn, 10),TRUE,FALSE);
+			dmg -= max(0, (youdef ? u.udr : avg_mdr(mdef)));
+			if (dmg < 1)
+				dmg = 1;
+			if (youdef) {
+				IMPURITY_UP(u.uimp_bodies)
+				set_wounded_legs(BOTH_SIDES, (int)HWounded_legs + rn1(20, 10));
+				if (dmg >= *hp(mdef)) {
+					killer_format = KILLED_BY;
+					killer = "the maw of Cipactli";
+				}
+			}
+			result = xdamagey(magr, mdef, attk, dmg);
+			if (!youdef && !(result&(MM_DEF_DIED|MM_DEF_LSVD)) && !all_visible_legs_wounded(mdef))
+				injure_random_legs(mdef, rnd(mon_visible_leg_count(mdef)), "by the jaws");
+		}
+		return result;
+
 	case BURNING_COINS:
 		if (!foundem) {
 			impossible("burning coins with no mdef?");
@@ -7642,6 +7793,55 @@ int tary;
 		}
 		return MM_HIT;
 
+	case JAGUAR_RAIN:
+		if(DimensionalLock)
+			return MM_MISS;
+		else if (!youdef || u.summonMonster || !foundem) {
+			/* only mvu allowed */
+			/* only one summon spell per global turn allowed */
+			return cast_spell(magr, mdef, attk, (foundem ? HURRICANE : CURE_SELF), tarx, tary);
+		}
+		else
+		{
+			struct attack claw = { AT_CLAW, AD_PHYS, 1, 4, .bodypart = ATKBP(ARM) };
+			struct monst *jaguars[4];
+			int i, njaguars = 0;
+
+			for (i = mlev(magr) >= 20 ? rn1(3, 2) : rnd(2); i > 0; i--) {
+				struct monst *mtmp = makemon(&mons[PM_JAGUAR], tarx, tary, summonflags|MM_ADJACENTOK|MM_NOGROUP);
+
+				if (!mtmp)
+					continue;
+				if (mtmp->m_lev < mlev(magr)/2) {
+					mtmp->m_lev = mlev(magr)/2;
+					mtmp->mhp = mtmp->mhpmax = d(mtmp->m_lev, hd_size(mtmp->data));
+				}
+				mtmp->msleeping = 0;
+				if (magr->mfaction)
+					set_faction(mtmp, magr->mfaction);
+				set_malign(mtmp);
+				mark_mon_as_summoned(mtmp, magr, rn1(11, 15), 0);
+				jaguars[njaguars++] = mtmp;
+			}
+			if (!njaguars)
+				return cast_spell(magr, mdef, attk, HURRICANE, tarx, tary);
+
+			u.summonMonster = TRUE;
+			IMPURITY_UP(u.uimp_disaster)
+			stop_occupation();
+			pline("%s out of the sky!", njaguars == 1 ? "A jaguar falls" : "Jaguars rain");
+			for (i = 0; i < njaguars; i++) {
+				if (DEADMONSTER(jaguars[i]) || distmin(x(jaguars[i]), y(jaguars[i]), u.ux, u.uy) > 1)
+					continue;
+				bhitpos.x = u.ux;
+				bhitpos.y = u.uy;
+				result = xmeleehity(jaguars[i], mdef, &claw, (struct obj **)0, VIS_MDEF|(canseemon(jaguars[i]) ? VIS_MAGR : 0), 0, FALSE, 0);
+				if (result&(MM_DEF_DIED|MM_DEF_LSVD))
+					return result;
+			}
+		}
+		return MM_HIT;
+
 	case SUMMON_TANNIN:
 		if(DimensionalLock)
 			return MM_MISS;
@@ -9065,6 +9265,9 @@ int spellnum;
 	case DARKBOLT:
 	case GREEN_RAY:
 	case LONG_ARM:
+	case RAIN_OF_FIRE:
+	case HURRICANE:
+	case MAW_OF_CIPACTLI:
 	case GOLDEN_WAVE:
 	case MON_WARP:
 	case MON_WARP_THROW:
@@ -9169,6 +9372,7 @@ int spellnum;
 	case SUMMON_ANGEL:
 	case SUMMON_ALIEN:
 	case SUMMON_YOUNG:
+	case JAGUAR_RAIN:
 	case TIME_DUPLICATE:
 	case CLONE_WIZ:
 		return TRUE;
@@ -9350,6 +9554,11 @@ int tary;
 	/* don't cast drain life, death touch, whisper word if not in melee range */
 	if ((spellnum == DRAIN_LIFE || spellnum == DEATH_TOUCH || spellnum == CLUTCH_OF_ORCUS || spellnum == MON_RED_WORD)
 		&& !(dist2(x(magr), y(magr), tarx, tary) <= 2))
+		return TRUE;
+
+	/* the maw comes up out of the ground, and can't reach anything above it */
+	if (spellnum == MAW_OF_CIPACTLI
+		&& (!grounded(mdef) || Weightless || is_pool(tarx, tary, FALSE) || is_lava(tarx, tary)))
 		return TRUE;
 
 	/* don't cast curse items from too far away */

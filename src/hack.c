@@ -458,6 +458,7 @@ still_chewing(x,y)
 	    lev->typ = DOOR;
 	    lev->doormask = D_NODOOR;
 	}
+	break_wall_trap(x, y);
     } else if (IS_TREE(lev->typ)) {
 	digtxt = "chew through the tree.";
 	lev->typ = ROOM;
@@ -3115,11 +3116,11 @@ weight_cap()
 		carrcap = 25L*(mstr + mcon) + 50L;
 		mdat = u.usteed->data;
 	}
-	if (!mdat->cwt)
+	if (!carrying_wt(mdat))
 		maxcap = (maxcap * (long)mdat->msize) / MZ_HUMAN;
 	else if (!strongmonst(mdat)
-		|| (strongmonst(mdat) && (mdat->cwt > WT_HUMAN)))
-		maxcap = (maxcap * (long)mdat->cwt / WT_HUMAN);
+		|| (strongmonst(mdat) && (carrying_wt(mdat) > WT_HUMAN)))
+		maxcap = (maxcap * (long)carrying_wt(mdat) / WT_HUMAN);
 
 	if(Race_if(PM_ORC) && !Upolyd && !u.usteed){
 		maxcap = 2*maxcap/3 + u.ulevel*maxcap/30;
@@ -3127,11 +3128,11 @@ weight_cap()
 	/* consistent with can_carry() in mon.c */
 	if (mdat->mlet == S_NYMPH)
 		carrcap = max(carrcap, MAX_CARR_CAP);
-	else if (!mdat->cwt)
+	else if (!carrying_wt(mdat))
 		carrcap = (carrcap * (long)mdat->msize) / MZ_HUMAN;
 	else if (!strongmonst(mdat)
-		|| (strongmonst(mdat) && (mdat->cwt > WT_HUMAN)))
-		carrcap = (carrcap * (long)mdat->cwt / WT_HUMAN);
+		|| (strongmonst(mdat) && (carrying_wt(mdat) > WT_HUMAN)))
+		carrcap = (carrcap * (long)carrying_wt(mdat) / WT_HUMAN);
 	if (!u.usteed && Race_if(PM_ORC) && !Upolyd){
 		carrcap = 2 * carrcap / 3 + u.ulevel*carrcap / 30;
 	}

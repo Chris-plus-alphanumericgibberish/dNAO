@@ -49,7 +49,8 @@ can_saddle(mtmp, otmp)
 				(Role_if(PM_VALKYRIE) && index(valk_steeds, ptr->mlet)) ||
 				((RACE_IF_DROW_MYRKALFR) && index(drow_steeds, ptr->mlet)) ||
 				(Race_if(PM_VAMPIRE) && is_vampire(ptr)) ||
-				(ptr->mtyp == PM_BYAKHEE)
+				(ptr->mtyp == PM_BYAKHEE) ||
+				(ptr->mtyp == PM_GOLDEN_DISK)
 			) && 
 			(ptr->msize >= MZ_MEDIUM) &&
 			!(humanoid(ptr) && ptr->mtyp != PM_SPROW) &&
@@ -209,7 +210,8 @@ can_ride(mtmp)
 	struct monst *mtmp;
 {
 	return (mtmp->mtame && humanoid(youracedata) &&
-			!verysmall(youracedata) && !bigmonst(youracedata) &&
+			(mtmp->mtyp == PM_GOLDEN_DISK ? youracedata->msize <= mtmp->data->msize :
+				(!verysmall(youracedata) && !bigmonst(youracedata))) &&
 			(!Underwater || mon_resistance(mtmp,SWIMMING)));
 }
 
@@ -384,9 +386,12 @@ mount_steed(mtmp, force)
 	    return (FALSE);
 	}
 
-	if (Upolyd && (!humanoid(youracedata) || verysmall(youracedata) ||
+	if (Upolyd && (!humanoid(youracedata) || (verysmall(youracedata) && needs_saddle(mtmp->data)) ||
 			youracedata->msize > mtmp->data->msize || slithy(youracedata))) {
-	    You("won't fit on a saddle.");
+	    if (needs_saddle(mtmp->data))
+		You("won't fit on a saddle.");
+	    else
+		You("won't fit on %s.", mon_nam(mtmp));
 	    return (FALSE);
 	}
 	if(!force && (near_capacity() > SLT_ENCUMBER)) {
@@ -413,7 +418,7 @@ mount_steed(mtmp, force)
 
 	/* Is this a valid monster? */
 	otmp = which_armor(mtmp, W_SADDLE);
-	if (!otmp) {
+	if (!otmp && needs_saddle(mtmp->data)) {
 	    pline("%s is not saddled.", Monnam(mtmp));
 	    return (FALSE);
 	}
@@ -489,7 +494,7 @@ mount_steed(mtmp, force)
 		!strncmp(s, "riding ", 7))
 		/* ... and for "riding boots" */
 		chance += 10;
-	if (!force && (otmp->cursed || chance < rnd(MAXULEV/2+5))) {
+	if (!force && ((otmp && otmp->cursed) || chance < rnd(MAXULEV/2+5))) {
 	    if (Levitation) {
 			pline("%s slips away from you.", Monnam(mtmp));
 			return FALSE;

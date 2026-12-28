@@ -1481,6 +1481,8 @@ TOOL(("portable electrode", "ball-topped spike"),/*Needs tile*/ /*Needs encyc en
 TOOL(("upgrade kit"),  1, MZ_MEDIUM, 0, 0, 0,  40, 20,  30, COPPER, HI_COPPER),/*Needs encyc entry*//*Needs tile*/
 TOOL(("power pack", "little cube"), /*Needs encyc entry*//*Needs tile*/
 								0,   MZ_TINY, 1, 1, 0,   0,  1,  300, PLASTIC, CLR_WHITE, O_MATSPEC(UNIDED)),
+TOOL(("discharged disk"), /*Needs encyc entry*//*Needs tile*/
+								1,  MZ_LARGE, 0, 1, 0,   0, 450, 800, GOLD, HI_GOLD, O_NOWISH(1)),
 TOOL(("trephination kit"),  /*Needs encyc entry*/
 								1, MZ_MEDIUM, 0, 0, 1,   5, 10,  30, METAL, HI_METAL),/*Needs encyc entry*//*Needs tile*/
 TOOL(("tin opener"),   1,   MZ_TINY, 0, 0, 0,  20,  4,  30, IRON, HI_METAL),

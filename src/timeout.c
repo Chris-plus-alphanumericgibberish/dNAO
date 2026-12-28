@@ -1569,6 +1569,13 @@ slip_or_trip()
 		}
 	    }
 #ifdef STEED
+	    else if (!which_armor(u.usteed, W_SADDLE)) {
+		if (rn2(2))
+			You("lose your balance.");
+		else
+			You("slide to one side of %s.", mon_nam(u.usteed));
+		dismount_steed(DISMOUNT_FELL);
+	    }
 	    else {
 		switch (rn2(4)) {
 		  case 1:

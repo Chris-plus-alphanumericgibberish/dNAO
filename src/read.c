@@ -1248,6 +1248,8 @@ struct obj *obj;
 	if (is_vibroweapon(obj) || obj->otyp == SEISMIC_HAMMER)
 	    return TRUE;
 //#endif
+	if (obj->otyp == DISCHARGED_DISK)
+	    return TRUE;
 	if (is_weptool(obj))	/* specific check before general tools */
 	    return FALSE;
 	if (obj->oclass == TOOL_CLASS)
@@ -1271,6 +1273,9 @@ int curse_bless;
 
 	is_cursed = curse_bless < 0;
 	is_blessed = curse_bless > 0;
+
+	if (obj->otyp == DISCHARGED_DISK)
+		return reactivate_disk(obj, is_cursed);
 
 	if (obj->oclass == WAND_CLASS) {
 	    /* undo any prior cancellation, even when is_cursed */

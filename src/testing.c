@@ -152,7 +152,7 @@ test_mummy_ambush(void)
 	add_trigger(set, trap);
 	add_effector(set, trap);
 	box = mksobj_at(SARCOPHAGUS, u.ux, u.uy - 2, NO_MKOBJ_FLAGS);
-	box->spe = 10;
+	box->spe = BURIAL_RANDOM;
 	add_sarcophagus_trap(set, box);
 	newsym(u.ux, u.uy - 2);
 	pline("Placed a mummy ambush.");

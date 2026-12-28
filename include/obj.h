@@ -143,6 +143,8 @@ enum {
 	OMOD_SPIKED,
 	OMOD_SECONDSTRIKE,
 	OMOD_SHOULDER_BARING,
+	OMOD_BLEED,
+	OMOD_GRAZE,
 	MAX_OMOD
 };
 
@@ -1497,6 +1499,10 @@ struct obj {
 			 (o)->cobj != (struct obj *)0)
 #define Is_container(o) ((o)->otyp >= BOX && (o)->otyp <= BAG_OF_TRICKS/*DISTRESSED_PRINCESS*/)
 #define Is_real_container(o) ((o)->otyp >= BOX && (o)->otyp < BAG_OF_TRICKS)
+/* spe of a container that a mummy rises from when it's opened */
+#define BURIAL_RANDOM	10
+#define BURIAL_CEBOID	11
+#define Is_burial(o)	(Is_real_container(o) && ((o)->spe == BURIAL_RANDOM || (o)->spe == BURIAL_CEBOID))
 #define Is_box(otmp)	(otmp->otyp == BOX || otmp->otyp == SARCOPHAGUS || \
 			 otmp->otyp == TROPHY_RELIQUARY || otmp->otyp == CHEST || otmp->otyp == MAGIC_CHEST)
 #define Is_mbag(otmp)	(otmp->otyp == BAG_OF_HOLDING || \

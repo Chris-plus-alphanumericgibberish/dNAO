@@ -4705,6 +4705,7 @@ winid *datawin;
 		case SENSOR_PACK:
 		case POWER_PACK:
 		case BULLET_FABBER:
+		case DISCHARGED_DISK:
 			subclass = "future-tech tool";
 			break;
 		case DIMENSIONAL_LOCK:

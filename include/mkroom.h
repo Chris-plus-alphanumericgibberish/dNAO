@@ -92,7 +92,8 @@ extern NEARDATA struct altar altars[ALTARMAX];
 #define GUARDEDROOM	28	/* tomb chamber with a sleeping mummy */
 #define SNAKEDEN	29	/* tomb chamber with snakes and a snake hole */
 #define AMBUSHROOM	30	/* tomb chamber with linked mummy traps and occupied burial niches */
-#define SHOPBASE	31	/* everything above this is a shop */
+#define SEALEDTOMB	31	/* tomb chamber with a walled-in gold sarcophagus, surrounded by weapon traps */
+#define SHOPBASE	32	/* everything above this is a shop */
 #define GENERALSHOP	SHOPBASE	/* specific shop defines for level compiler */
 #define ARMORSHOP	SHOPBASE+1	
 #define SCROLLSHOP	SHOPBASE+2

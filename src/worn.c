@@ -2624,7 +2624,7 @@ boolean polyspot;
 	    if (mon == u.usteed)
 			goto noride;
 	}
-	else if (mon == u.usteed && !can_ride(mon)) {
+	else if (mon == u.usteed && (!can_ride(mon) || (!otmp && needs_saddle(mon->data)))) {
 	noride:
 	    You("can no longer ride %s.", mon_nam(mon));
 	    if (touch_petrifies(u.usteed->data) &&

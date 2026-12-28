@@ -944,6 +944,7 @@ int dy;							/* */
 			room->typ = DOOR;
 			room->doormask = D_NODOOR;
 		}
+		break_wall_trap(newx, newy);
 		/* create rocks */
 		otmp = mksobj_at(ROCK, newx, newy, NO_MKOBJ_FLAGS);
 		otmp->quan = 20L + rnd(20);
@@ -1111,6 +1112,7 @@ int y;							/* */
 			room->typ = DOOR;
 			room->doormask = D_NODOOR;
 		}
+		break_wall_trap(x, y);
 		/* create rocks */
 		otmp = mksobj_at(ROCK, x, y, NO_MKOBJ_FLAGS);
 		otmp->quan = 20L + rnd(20);

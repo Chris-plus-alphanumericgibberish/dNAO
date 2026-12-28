@@ -759,6 +759,40 @@ register struct obj *otmp;
 #endif /* OVL1 */
 #ifdef OVLB
 
+/* Puts mon into a crystal skull, along with everything it's carrying. Removes mon from the level. */
+void
+fill_crystal_skull(struct obj *skull, struct monst *mon)
+{
+	struct obj *oinv;
+
+	if(mon->m_lev < 10){
+		mon->m_lev = 10;
+		mon->mhp = mon->mhpmax = d(10, 8);
+	}
+	if(quest_faction(mon))
+		set_faction(mon, 0);
+	for(oinv = mon->minvent; oinv; oinv = mon->minvent){
+		mon->misc_worn_check &= ~oinv->owornmask;
+		update_mon_intrinsics(mon, oinv, FALSE, FALSE);
+		if (oinv->owornmask & W_WEP){
+			setmnotwielded(mon,oinv);
+			MON_NOWEP(mon);
+		}
+		if (oinv->owornmask & W_SWAPWEP){
+			setmnotwielded(mon,oinv);
+			MON_NOSWEP(mon);
+		}
+		oinv->owornmask = 0L;
+		if(obj_is_burning(oinv))
+			end_burn(oinv, TRUE);
+		obj_extract_self(oinv);
+		add_to_container(skull, oinv);
+		container_weight(skull);
+	}
+	(void) save_mtraits(skull, mon);
+	mongone(mon);
+}
+
 struct obj *
 mksobj(otyp, mkflags)
 int otyp;
@@ -1266,8 +1300,6 @@ int mkflags;
 			}
 			case CRYSTAL_SKULL:	{
 				struct monst * mon;
-				struct obj * otmp2;
-				struct obj * oinv;
 				int skull;
 				int template = 0;
 				int extra_flags = 0;
@@ -1330,34 +1362,7 @@ int mkflags;
 				if(mon){
 					if(template)
 						set_template(mon, template);
-					if(mon->m_lev < 10){
-						mon->m_lev = 10;
-						mon->mhp = mon->mhpmax = d(10, 8);
-					}
-					if(quest_faction(mon))
-						set_faction(mon, 0);
-					for(oinv = mon->minvent; oinv; oinv = mon->minvent){
-						mon->misc_worn_check &= ~oinv->owornmask;
-						update_mon_intrinsics(mon, oinv, FALSE, FALSE);
-						if (oinv->owornmask & W_WEP){
-							setmnotwielded(mon,oinv);
-							MON_NOWEP(mon);
-						}
-						if (oinv->owornmask & W_SWAPWEP){
-							setmnotwielded(mon,oinv);
-							MON_NOSWEP(mon);
-						}
-						oinv->owornmask = 0L;
-						if(obj_is_burning(oinv))
-							end_burn(oinv, TRUE);
-						obj_extract_self(oinv);
-						add_to_container(otmp, oinv);
-						container_weight(otmp);
-					}
-					otmp2 = save_mtraits(otmp, mon);
-					if(otmp2)
-						otmp = otmp2;
-					mongone(mon);
+					fill_crystal_skull(otmp, mon);
 				}
 			}break;
 			case BELL_OF_OPENING:   otmp->spe = 3;

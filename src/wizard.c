@@ -374,6 +374,21 @@ strategy(struct monst *mtmp)
 	return(dstrat);
 }
 
+/* does the monster have a raygun or a crystal skull to use, which it can only do in line with its target? */
+STATIC_OVL boolean
+wants_line_of_fire(struct monst *mtmp)
+{
+	struct obj *otmp;
+
+	if(mon_attacktype(mtmp, AT_WEAP) && m_carrying_useful_raygun(mtmp))
+		return TRUE;
+	if(uses_crystal_skulls(mtmp->data))
+		for(otmp = mtmp->minvent; otmp; otmp = otmp->nobj)
+			if(crystal_skull_ready(otmp))
+				return TRUE;
+	return FALSE;
+}
+
 int
 tactics(mtmp)
 	register struct monst *mtmp;
@@ -533,6 +548,10 @@ tactics(mtmp)
 					mnexto(mtmp);
 				if(!mon_can_see_you(mtmp) || !couldsee(mtmp->mx, mtmp->my)) mnexto(mtmp);
 			}
+			else if(wants_line_of_fire(mtmp)){
+				monline(mtmp);
+				if(!mon_can_see_you(mtmp) || !couldsee(mtmp->mx, mtmp->my)) mnexto(mtmp);
+			}
 			else if((attacktype_fordmg(mtmp->data, AT_BREA, AD_ANY) ||
 				attacktype_fordmg(mtmp->data, AT_SPIT, AD_ANY) ||
 				attacktype_fordmg(mtmp->data, AT_ARRW, AD_ANY) ||
@@ -624,6 +643,10 @@ tactics(mtmp)
 					mofflin_close(mtmp);
 				else
 					mnexto(mtmp);
+				if(!mon_can_see_you(mtmp) || !couldsee(mtmp->mx, mtmp->my)) mnexto(mtmp);
+			}
+			else if(wants_line_of_fire(mtmp)){
+				monline(mtmp);
 				if(!mon_can_see_you(mtmp) || !couldsee(mtmp->mx, mtmp->my)) mnexto(mtmp);
 			}
 			else if((attacktype_fordmg(mtmp->data, AT_BREA, AD_ANY) ||

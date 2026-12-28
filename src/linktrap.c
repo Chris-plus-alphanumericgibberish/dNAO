@@ -935,7 +935,7 @@ trapped_sarcophagus(struct trap *trap)
 {
 	struct obj *box = trap->statueid ? o_on(trap->statueid, fobj) : (struct obj *)0;
 
-	return (box && box->where == OBJ_FLOOR && Is_real_container(box) && box->spe == 10) ? box : (struct obj *)0;
+	return (box && box->where == OBJ_FLOOR && Is_burial(box)) ? box : (struct obj *)0;
 }
 
 /* Bursts open secret and closed doors within a square of x,y. Returns how many the hero saw. */
@@ -1018,7 +1018,7 @@ set_off_sarcophagus_trap(struct trap *trap)
 		disturb_burial(box, FALSE);
 		return;
 	}
-	mummy = raise_buried_mummy(trap->tx, trap->ty);
+	mummy = raise_buried_mummy(trap->tx, trap->ty, NON_PM);
 	if (mummy && canspotmon(mummy))
 		pline("%s rises from the dust!", Amonnam(mummy));
 	use_up_sarcophagus_trap(trap);
@@ -1055,7 +1055,7 @@ spring_ambush(struct linked_trap *set)
 				box->owt = weight(box);
 			}
 			deltrap(trap);
-			mummy = raise_buried_mummy(x, y);
+			mummy = raise_buried_mummy(x, y, NON_PM);
 			if (mummy && canspotmon(mummy)) {
 				riser = mummy;
 				nrisers++;
