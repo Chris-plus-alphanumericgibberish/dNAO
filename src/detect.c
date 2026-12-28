@@ -1681,7 +1681,11 @@ register int aflag;
 				newsym(x,y);
 			}
 
-			if ((trap = t_at(x,y)) && !trap->tseen && !undetectable_trap(trap) && rnl(100) < 22+fund) {
+			/* a trap that faces another square can't be found from behind */
+			if ((trap = t_at(x,y)) && !trap->tseen && !undetectable_trap(trap)
+				&& distmin(u.ux, u.uy, x + trap->shotdx, y + trap->shotdy) <= 1
+				&& rnl(100) < 22+fund
+			) {
 				nomul(0, NULL);
 
 				if (trap->ttyp == STATUE_TRAP) {
