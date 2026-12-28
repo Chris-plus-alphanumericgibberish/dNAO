@@ -118,7 +118,7 @@ CONTAINER:'(',"chest",(41,9)
 OBJECT:'?',"resistance",contained
 OBJECT:'?',"resistance",contained
 OBJECT:'?',"resistance",contained
-CONTAINER:'#',"trapped gold box",(40,7)
+CONTAINER:'#',"trapped gold sarcophagus",(40,7)
 OBJECT:'#',"+3 cursed gold flail",contained
 OBJECT:'#',"small +3 cursed gold shepherd's crook",contained
 OBJECT:'#',"gold amulet",contained

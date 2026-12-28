@@ -654,6 +654,16 @@ fixup_special()
 			place_chaos_forest_features();
 		}
 	}
+	/* ARCHEOLOGIST QUEST: the forest maze is carved as room squares, but has a soil floor */
+	if (In_quest(&u.uz) && urole.neminum == PM_MINION_OF_TEZCATLIPOCA
+		&& !Is_qstart(&u.uz) && u.uz.dlevel < qlocate_level.dlevel
+	){
+		for (x = 0; x<COLNO; x++){
+			for (y = 0; y<ROWNO; y++){
+				if (levl[x][y].typ == ROOM) levl[x][y].typ = SOIL;
+			}
+		}
+	}
 	/*Elf huts on elf shared home*/
 	if(In_quest(&u.uz) && urole.neminum == PM_NECROMANCER){
 		place_elfquest_forest_features();

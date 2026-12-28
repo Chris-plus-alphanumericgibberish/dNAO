@@ -666,6 +666,15 @@ qt_montype(int x, int y)
 		if (qpm != NON_PM && rn2(5) && !(mvitals[qpm].mvflags & G_GONE && !In_quest(&u.uz)))
 			return (&mons[qpm]);
 		return (mkclass(S_DEMON, G_HELL));
+	} else if(Role_if(PM_ARCHEOLOGIST) && urole.neminum == PM_MINION_OF_TEZCATLIPOCA && u.uz.dlevel < qlocate_level.dlevel){
+		/* the forest above the tombs */
+		if(rn2(5))
+			return mkclass(S_SNAKE, G_NOHELL|G_HELL);
+		if(rn2(5))
+			return &mons[PM_SECOND_SUN_WARRIOR];
+		if(rn2(3))
+			return rn2(3) ? &mons[PM_SECOND_SUN_SPEARTHROWER] : &mons[PM_SECOND_SUN_PRIEST];
+		return mkclass(S_YETI, G_NOHELL|G_HELL);
 	} else if(Role_if(PM_MADMAN) && (u.uz.dlevel >= qlocate_level.dlevel)){
 		int qpm;
 		if(rn2(5)){

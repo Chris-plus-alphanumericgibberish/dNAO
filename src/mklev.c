@@ -168,7 +168,8 @@ STATIC_DCL boolean FDECL(make_shared_wall_door,(int,int));
 STATIC_DCL boolean FDECL(hallway_fallback,(int));
 STATIC_DCL void FDECL(greenway,(int,xchar *,xchar *,xchar *,boolean *,xchar *,xchar,xchar));
 STATIC_DCL void FDECL(tree_lined,(int,int,int,boolean));
-STATIC_DCL void FDECL(statue_lined,(int,int,int,boolean));
+STATIC_DCL boolean FDECL(widen_hallway,(int,int,int,boolean));
+STATIC_DCL void FDECL(statue_lined,(int,int,int,boolean,int,int));
 STATIC_DCL boolean FDECL(plate_in_pattern,(int,int,int));
 STATIC_DCL boolean FDECL(vent_in_pattern,(int,int,int));
 STATIC_DCL int FDECL(hallway_section,(struct trapped_hallway *,int,int));
@@ -2183,21 +2184,51 @@ tree_lined(int lo, int hi, int fixed, boolean horiz)
 	}
 }
 
+/* dig out a straight hallway's side walls, making it 5 wide.  Returns FALSE,
+   changing nothing, if there isn't room. */
+STATIC_OVL boolean
+widen_hallway(int lo, int hi, int fixed, boolean horiz)
+{
+	int p, side, out, x, y, typ;
+
+	for (p = lo - 1; p <= hi + 1; p++)
+		for (side = -1; side <= 1; side += 2)
+			for (out = 2; out <= 3; out++) {
+				x = horiz ? p : fixed + side * out;
+				y = horiz ? fixed + side * out : p;
+				if (!isok(x, y))
+					return FALSE;
+				typ = levl[x][y].typ;
+				/* the new floor itself must be cut from solid rock */
+				if (typ != STONE && ((out == 2 && p >= lo && p <= hi) || !IS_WALL(typ)))
+					return FALSE;
+			}
+	for (p = lo; p <= hi; p++)
+		for (side = -2; side <= 2; side += 4) {
+			if (horiz)
+				levl[p][fixed + side].typ = CORR;
+			else
+				levl[fixed + side][p].typ = CORR;
+		}
+	return TRUE;
+}
+
 /* replace a straight, odd-length hallway's two flanking cells with an
    alternating statue / plain-corridor pattern along its length (the
    center lane is always left as plain corridor floor; unlike
    tree_lined() there's no distinct "other" terrain, so the alternate
    position is just left as plain corridor floor too).  Position lo (the
    near end) always gets a statue, so a length-1 hallway is solid statues
-   and a length-3 hallway goes statue-none-statue.  Each statue's monster
-   is rndshape()'d the same way mksgardenstatueat()'s decorative statues
-   are, with a 5% chance to be gold (set_material_gm(), otherwise left the
-   default stone).  The whole 3-wide swath, center lane included, is lit.
+   and a length-3 hallway goes statue-none-statue.  The statues are of mtyp,
+   or of random monsters if that's NON_PM.  There's a 5% chance that they're
+   all gold instead of stone, in which case mtyp is changed to what it
+   would polymorph into when turned to gold, if that applies.  The hallway is
+   lit for halfwidth squares to each side of the center lane.
    Same CORR/SCORR-only guard as tree_lined()/greenway().  Caller is
    responsible for confirming the hallway is actually straight and
    odd-length before calling. */
 STATIC_OVL void
-statue_lined(int lo, int hi, int fixed, boolean horiz)
+statue_lined(int lo, int hi, int fixed, boolean horiz, int halfwidth, int mtyp)
 {
 	int p, w, x, y;
 	struct obj *otmp;
@@ -2208,20 +2239,23 @@ statue_lined(int lo, int hi, int fixed, boolean horiz)
 	for (p = lo; p <= hi; p++) {
 		boolean is_statue = !((p - lo) % 2);
 
-		for (w = -1; w <= 1; w++) {
+		for (w = -halfwidth; w <= halfwidth; w++) {
 			x = horiz ? p : fixed + w;
 			y = horiz ? fixed + w : p;
 			if (!isok(x, y))
 				continue;
 			levl[x][y].lit = TRUE;
-			if (!w || !is_statue ||
+			if (abs(w) != 1 || !is_statue ||
 					(levl[x][y].typ != CORR && levl[x][y].typ != SCORR))
 				continue;
 
 			otmp = mksobj_at(STATUE, x, y, MKOBJ_ARTIF);
 			if (otmp) {
 				t = t_at(x, y);
-				otmp->corpsenm = rndshape((void *) 0);
+				if (mtyp == NON_PM)
+					otmp->corpsenm = rndshape((void *) 0);
+				else
+					otmp->corpsenm = (gold_statues && poly_when_golded(&mons[mtyp])) ? PM_GOLD_GOLEM : mtyp;
 				if (gold_statues)
 					set_material_gm(otmp, GOLD);
 				else if(!t && 
@@ -3426,7 +3460,7 @@ dress_hallways(hallway_table hallelbow, struct trapped_hallway *trapped, int sty
 			boolean horiz[2];
 			int nlegs, traits, ca, cb, length;
 			int pattern = PLATES_CHECKERBOARD;
-			boolean trappable = FALSE, harmless = FALSE;
+			boolean trappable = FALSE, harmless = FALSE, wide = FALSE;
 
 			ex = corridor_traits[k][0];
 			ey = corridor_traits[k][1];
@@ -3447,14 +3481,16 @@ dress_hallways(hallway_table hallelbow, struct trapped_hallway *trapped, int sty
 					continue;
 				}
 				if ((traits & (STRAIGHT | ODD)) == (STRAIGHT | ODD) && rn2(2)) {
-					statue_lined(lo[0], hi[0], fixed[0], horiz[0]);
+					wide = !rn2(4) && widen_hallway(lo[0], hi[0], fixed[0], horiz[0]);
+					statue_lined(lo[0], hi[0], fixed[0], horiz[0], wide ? 2 : 1, PM_STONE_GOLEM);
 					pattern = PLATES_STATUES_SAFE;
 				}
-				trappable = TRUE;
+				/* traps only cover the middle 3 squares */
+				trappable = !wide;
 			}
 			else if ((traits & (STRAIGHT | ODD)) == (STRAIGHT | ODD)){
 				if(!rn2(4)){
-					statue_lined(lo[0], hi[0], fixed[0], horiz[0]);
+					statue_lined(lo[0], hi[0], fixed[0], horiz[0], 1, NON_PM);
 					pattern = PLATES_STATUES_SAFE;
 					trappable = TRUE;
 				}
