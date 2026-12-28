@@ -476,9 +476,9 @@ WEAPON(("hunter's longsword"),
 	1, 0,  MZ_MEDIUM,  0, 40, 20,  1, S|P,   P_LONG_SWORD, SILVER, FALSE, HI_SILVER, O_TRAITS(ETRAIT_GRAZE|ETRAIT_FOCUS_FIRE|ETRAIT_STOP_THRUST)),
 
 /* special swords set up for artifacts and future weapons*/
-WEAPON(("vibroblade", "gray short sword", "short sword"), /*Needs encyc entry*//*Needs tile*/
+WEAPON(("vibroblade", "short sword"), /*Needs encyc entry*//*Needs tile*/
 	DMG(D(6)), DMG(D(8)),
-	0, 0,  MZ_SMALL,  0,  5,1000, 0, P,   P_SHORT_SWORD, PLASTIC, FALSE, CLR_GRAY, O_MAGIC(1), O_TRAITS(ETRAIT_FOCUS_FIRE|ETRAIT_CREATE_OPENING)),
+	0, 0,  MZ_SMALL,  0,  5,1000, 0, P,   P_SHORT_SWORD, PLASTIC, UNIDED, CLR_GRAY, O_MAGIC(1), O_TRAITS(ETRAIT_FOCUS_FIRE|ETRAIT_CREATE_OPENING)),
 WEAPON(("nagamaki", "long-handled samurai-sword"),
 	DMG(D(16)), DMG(D(8), D(2,6)),
 	0, 0,   MZ_HUGE,  0, 60,500,  2, S,   P_TWO_HANDED_SWORD, METAL, FALSE, HI_METAL, O_TRAITS(ETRAIT_GRAZE|ETRAIT_HEW|ETRAIT_CLEAVE|ETRAIT_LONG_SLASH)),
@@ -493,7 +493,7 @@ WEAPON(("gold-bladed vibrosword", "black and gold sword", "long sword"), /*Needs
 	0, 0, MZ_MEDIUM,  0, 53,8000, 1, P|S, P_LONG_SWORD,    GOLD, FALSE, CLR_BLACK, O_MAGIC(1), O_TRAITS(ETRAIT_FOCUS_FIRE|ETRAIT_STOP_THRUST|ETRAIT_LUNGE)),
 WEAPON(("red-eyed vibrosword", "blue-glowing sword", "long sword"), /*Needs encyc entry*//*Needs tile*/
 	DMG(D(10)), DMG(D(12)),
-	0, 0, MZ_MEDIUM,  0, 10,8000, 1, P|S, P_LONG_SWORD, PLASTIC, FALSE, CLR_GRAY, O_MAGIC(1), O_TRAITS(ETRAIT_FOCUS_FIRE|ETRAIT_STOP_THRUST|ETRAIT_LUNGE)),
+	0, 0, MZ_MEDIUM,  0, 10,8000, 1, P|S, P_LONG_SWORD, PLASTIC, UNIDED, CLR_GRAY, O_MAGIC(1), O_TRAITS(ETRAIT_FOCUS_FIRE|ETRAIT_STOP_THRUST|ETRAIT_LUNGE)),
 WEAPON(("white vibrozanbato", "curved white sword", "long curved sword"), /*Needs encyc entry*/
 	DMG(D(16)), DMG(D(8), D(2,6)),
 	0, 0,   MZ_HUGE,  0, 60,16000,2, S,   P_TWO_HANDED_SWORD, SILVER, FALSE, CLR_WHITE, O_MAGIC(1), O_TRAITS(ETRAIT_FELL|ETRAIT_CLEAVE|ETRAIT_LONG_SLASH)),
@@ -503,15 +503,15 @@ WEAPON(("gold-bladed vibrozanbato", "curved black and gold sword", "long curved 
 
 WEAPON(("double force-blade", "double-bladed weapon"), /*Needs encyc entry*/
 	DMG(D(6)), DMG(D(4)),
-	0, 0,   MZ_HUGE,  0, 40,1000, 2, S,   P_QUARTERSTAFF, PLASTIC, FALSE, CLR_RED, O_MAGIC(1), O_TRAITS(ETRAIT_CLEAVE)),
+	0, 0,   MZ_HUGE,  0, 40,1000, 2, S,   P_QUARTERSTAFF, PLASTIC, UNIDED, CLR_RED, O_MAGIC(1), O_TRAITS(ETRAIT_CLEAVE)),
 						    /* 2x, but slower */
 WEAPON(("force blade", "latch-ended blade"),
 	DMG(D(6)), DMG(D(4)),
-	0, 0,  MZ_SMALL,  0, 20,500,  2, S,   P_SHORT_SWORD, PLASTIC, FALSE, CLR_RED, O_MAGIC(1)),
+	0, 0,  MZ_SMALL,  0, 20,500,  2, S,   P_SHORT_SWORD, PLASTIC, UNIDED, CLR_RED, O_MAGIC(1)),
 
-WEAPON(("force sword", "hard segmented sword"), /*Needs encyc entry*/
+WEAPON(("force sword", "segmented sword"), /*Needs encyc entry*/
 	DMG(D(8)), DMG(D(6)),
-	0, 0, MZ_MEDIUM,  0, 40,1000, 2, P|B, P_BROAD_SWORD, PLASTIC, FALSE, HI_SILVER, O_MAGIC(1), O_TRAITS(ETRAIT_STOP_THRUST|ETRAIT_LUNGE|ETRAIT_PENETRATE_ARMOR)),
+	0, 0, MZ_MEDIUM,  0, 40,1000, 2, P|B, P_BROAD_SWORD, PLASTIC, UNIDED, HI_SILVER, O_MAGIC(1), O_TRAITS(ETRAIT_STOP_THRUST|ETRAIT_LUNGE|ETRAIT_PENETRATE_ARMOR)),
 WEAPON(("force whip", "segmented whip"),
 	DMG(D(6)), DMG(D(4)),
 	0, 0, MZ_MEDIUM,  0, 40,1000, 2, P|S, P_WHIP, PLASTIC, FALSE, CLR_ORANGE, O_MAGIC(1), O_TRAITS(ETRAIT_PENETRATE_ARMOR)),
@@ -538,12 +538,12 @@ WEAPON(("naginata", "samurai-sword polearm"),
 WEAPON(("lance"),
 	DMG(D(6)), DMG(D(8)),
 	1, 0,  MZ_LARGE,  4, 80, 10,  0, P,   P_LANCE, IRON, FALSE, HI_METAL, O_TRAITS(ETRAIT_STOP_THRUST|ETRAIT_BRACED|ETRAIT_PENETRATE_ARMOR|ETRAIT_LUNGE)),
-WEAPON(("force pike", "long gray spear", "long spear"),/*Needs tile*/
+WEAPON(("force pike", "long spear"),/*Needs tile*/
 	DMG(D(6)), DMG(D(8)),
-	0, 0,  MZ_LARGE,  0, 30,1000, 2, P|S, P_LANCE, PLASTIC, FALSE, CLR_GRAY, O_MAGIC(1), O_TRAITS(ETRAIT_STOP_THRUST|ETRAIT_BRACED|ETRAIT_LUNGE|ETRAIT_FOCUS_FIRE)),
-WEAPON(("white vibrospear", "long white spear", "long spear"),/*Needs tile*/
+	0, 0,  MZ_LARGE,  0, 30,1000, 2, P|S, P_LANCE, PLASTIC, UNIDED, CLR_GRAY, O_MAGIC(1), O_TRAITS(ETRAIT_STOP_THRUST|ETRAIT_BRACED|ETRAIT_LUNGE|ETRAIT_FOCUS_FIRE)),
+WEAPON(("white vibrospear", "long spear"),/*Needs tile*/
 	DMG(D(6)), DMG(D(8)),
-	0, 0,  MZ_LARGE,  0, 30,1000, 2, P|S, P_LANCE, PLASTIC, FALSE, CLR_WHITE, O_MAGIC(1), O_TRAITS(ETRAIT_STOP_THRUST|ETRAIT_BRACED|ETRAIT_LUNGE|ETRAIT_FOCUS_FIRE)),
+	0, 0,  MZ_LARGE,  0, 30,1000, 2, P|S, P_LANCE, PLASTIC, UNIDED, CLR_WHITE, O_MAGIC(1), O_TRAITS(ETRAIT_STOP_THRUST|ETRAIT_BRACED|ETRAIT_LUNGE|ETRAIT_FOCUS_FIRE)),
 WEAPON(("gold-bladed vibrospear", "long black and gold spear", "long spear"),/*Needs tile*/
 	DMG(D(6)), DMG(D(8)),
 	0, 0,  MZ_LARGE,  0, 30,1000, 2, P|S, P_LANCE, GOLD, FALSE, CLR_BLACK, O_MAGIC(1), O_TRAITS(ETRAIT_STOP_THRUST|ETRAIT_BRACED|ETRAIT_LUNGE|ETRAIT_FOCUS_FIRE)),
@@ -730,14 +730,14 @@ GUN(("handgun", "unfamiliar handgun"),                0,   MZ_SMALL, 0,  12,  10
 GUN(("gun", "unfamiliar gun"),                        0,  MZ_MEDIUM, 0,  25,  250, 10,  3, -1, WP_BULLET, IRON, P_FIREARM, HI_METAL, O_NOWISH(1)),/*Needs tile*/
 GUN(("long gun", "unfamiliar long gun"),              0,    MZ_HUGE, 0,  30,  150, 22, -1,  1, WP_BULLET, IRON, P_FIREARM, HI_METAL, O_NOWISH(1)),/*Needs tile*/
 GUN(("heavy gun", "unfamiliar heavy gun"),            0,    MZ_HUGE, 0, 100, 2000, 20,  8, -4, WP_BULLET, IRON, P_FIREARM, HI_METAL, O_NOWISH(1)),/*Needs tile*/
-GUN(("hand blaster", "hard black handmirror", "hard handmirror"), 0,  MZ_MEDIUM, 0,   2, 1000, 10,  1, -5,WP_BLASTER, PLASTIC, P_FIREARM, CLR_BLACK, O_MAGIC(1)), /*Needs tile*/
-GUN(("arm blaster",  "hard white bracer", "hard bracer"),         0,   MZ_LARGE, 0,   8, 4500, 15,  6, -5,WP_BLASTER, PLASTIC, P_FIREARM, CLR_WHITE, O_MAGIC(1)), /*Needs tile*/
+GUN(("hand blaster", "handmirror"), 0,  MZ_MEDIUM, 0,   2, 1000, 10,  1, -5,WP_BLASTER, PLASTIC, P_FIREARM, CLR_BLACK, O_MAGIC(1), O_MATSPEC(UNIDED)), /*Needs tile*/
+GUN(("arm blaster",  "bracer"),         0,   MZ_LARGE, 0,   8, 4500, 15,  6, -5,WP_BLASTER, PLASTIC, P_FIREARM, CLR_WHITE, O_MAGIC(1), O_MATSPEC(UNIDED)), /*Needs tile*/
 GUN(("carcosan sting", "curved dagger"),              0,   MZ_SMALL, 0,  10, 5000,  8, 1, 0, WP_BLASTER, GOLD, P_FIREARM, HI_GOLD, O_MATSPEC(NIDED), O_TRAITS(ETRAIT_SECOND|ETRAIT_FOCUS_FIRE)), /*Needs tile*/
  /*Needs encyc entry*/
-GUN(("mass-shadow pistol",  "rectangular device"),                0,  MZ_MEDIUM, 0,   4, 4500, 10,  1,  0,WP_BLASTER, PLASTIC, P_FIREARM, CLR_GRAY, O_MAGIC(1)), /*Needs tile*/
-GUN(("cutting laser","hard tan lozenge", "hard lozenge"),         0,   MZ_SMALL, 0,   1, 1000,  3, -1,  3,WP_BLASTER, PLASTIC, P_FIREARM, CLR_YELLOW, O_MAGIC(1)), /*Needs tile*/
+GUN(("mass-shadow pistol",  "rectangular device"),                0,  MZ_MEDIUM, 0,   4, 4500, 10,  1,  0,WP_BLASTER, PLASTIC, P_FIREARM, CLR_GRAY, O_MAGIC(1), O_MATSPEC(UNIDED)), /*Needs tile*/
+GUN(("cutting laser", "lozenge"),         0,   MZ_SMALL, 0,   1, 1000,  3, -1,  3,WP_BLASTER, PLASTIC, P_FIREARM, CLR_YELLOW, O_MAGIC(1), O_MATSPEC(UNIDED)), /*Needs tile*/
 
-GUN(("raygun", "hard handle ending in glassy disks"), 0,  MZ_MEDIUM, 0,   8, 3000, 15,  1,  0,WP_BLASTER, PLASTIC, P_FIREARM, CLR_BRIGHT_CYAN, O_MAGIC(1)), /*Needs tile*/
+GUN(("raygun", "handle ending in glassy disks"), 0,  MZ_MEDIUM, 0,   8, 3000, 15,  1,  0,WP_BLASTER, PLASTIC, P_FIREARM, CLR_BRIGHT_CYAN, O_MAGIC(1), O_MATSPEC(UNIDED)), /*Needs tile*/
 GUN(("soldier's saber", "gun saber"),               0,   MZ_MEDIUM, 0,   40,  100, 15,  1,  0, WP_BULLET, METAL, P_FIREARM, HI_METAL), /*Needs tile*/
 GUN(("twingun shanta", "gun-katar"),               0,   MZ_SMALL, 0,   40,  125, 15,  2,  0, WP_BULLET, METAL, P_FIREARM, HI_METAL), /*Needs tile*/
 BULLET(("bullet", "pellet"),
@@ -871,8 +871,8 @@ HELM(("dunce cap", "conical hat"),
 		0, 1,  3, 1,  4,   1, 10, 0, 0, CLOTH, CLR_BLUE),
 HELM(("war hat", "wide helm"), /*Needs encyc entry*//*Needs tile*/
 		0, 0,  2, 0, 60,  30, 8, 4, 2, IRON, HI_METAL),
-HELM(("flack helmet", "green bowl", "bowl"), /*Needs encyc entry*/
-		0, 0,  0, 0, 10,  50, 9, 3, 1, PLASTIC, CLR_GREEN),
+HELM(("flack helmet", "bowl"), /*Needs encyc entry*/
+		0, 0,  0, 0, 10,  50, 9, 3, 1, PLASTIC, CLR_GREEN, O_MATSPEC(UNIDED)),
 HELM(("archaic helm", "helmet"),
 		0, 0,  0, 1, 30,  12, 9, 3, 0, COPPER, HI_COPPER),
 HELM(("harmonium helm", "red-lacquered spined helm", "spined helm"),
@@ -887,8 +887,8 @@ HELM(("imperial elven helm", "runed faceless helm"), /*Needs encyc entry*//*Need
 		0, 1,  0, 0, 30, 900, 8, 4, 2, WOOD, CLR_BRIGHT_GREEN),
 HELM(("droven helm", "spider-shaped helm"), /*Needs encyc entry*//*Needs tile*/
 		0, 0,  0, 1, 20,   5, 8, 4, 0, SHADOWSTEEL, CLR_BLACK),
-HELM(("plasteel helm", "white skull helm", "skull helm"), /*Needs encyc entry*//*Needs tile*/
-		0, 1,  0, 2, 25,  50, 7, 4, 2, PLASTIC, CLR_WHITE, O_POWER(INFRAVISION)),
+HELM(("plasteel helm", "skull-faced helm"), /*Needs encyc entry*//*Needs tile*/
+		0, 1,  0, 2, 25,  50, 7, 4, 2, PLASTIC, CLR_WHITE, O_MATSPEC(UNIDED), O_POWER(INFRAVISION)),
 HELM(("crystal helm", "fish bowl"), /*Needs encyc entry*//*Needs tile*/
 		0, 0,  0, 2,150, 300, 8, 5, 0, GLASS, HI_GLASS, O_MATSPEC(UNIDED)),
 HELM(("pontiff's crown", "filigreed faceless helm"), /*Needs encyc entry*//*Needs tile*/
@@ -995,8 +995,8 @@ SUIT(("silverknight armor", "filigreed armor"),
 	0, 0,   MZ_HUGE,  ARMSZ_HEAVY,  0,  5, 225,  3000,  5, 6, 3, SILVER, HI_SILVER),
 SUIT(("eilistran armor", "clockwork plate armor"),
 	0, 1,  MZ_HUGE,  ARMSZ_HEAVY,  	0,  5, 250, 2000, 5, 5, 2, SILVER, HI_SILVER, O_POWER(FLYING)),
-SUIT(("plasteel armor", "hard white armor", "armor"), /*Needs encyc entry*//*Needs tile*/
-	0, 0,   MZ_HUGE, ARMSZ_MEDIUM,  0,  5, 100,  500,  5, 5, 3, PLASTIC, CLR_WHITE),
+SUIT(("plasteel armor", "armor"), /*Needs encyc entry*//*Needs tile*/
+	0, 0,   MZ_HUGE, ARMSZ_MEDIUM,  0,  5, 100,  500,  5, 5, 3, PLASTIC, CLR_WHITE, O_MATSPEC(UNIDED)),
 // ARMOR(("force armor", "gemstone-adorned clothing"),	/* out of date structure -- rewrite if adding */
 	// 0, 0, 1, 0,	 0, 5,  50, 1000, 9, 3, ARM_SUIT, GEMSTONE, CLR_BRIGHT_GREEN),
 SUIT(("splint mail"),
@@ -1180,8 +1180,8 @@ GLOVES(("high-elven gauntlets", "runed gauntlets"), /*Needs encyc entry*//*Needs
 		0, 0,  0, 2, 15, 50, 8, 4, 0, MITHRIL, HI_MITHRIL),
 GLOVES(("imperial elven gauntlets", "runed gauntlets"), /*Needs encyc entry*//*Needs tile*/
 		0, 1,  0, 2, 15,900, 8, 4, 1, WOOD, CLR_BRIGHT_GREEN),
-GLOVES(("plasteel gauntlets", "hard white gauntlets", "gauntlets"), /*Needs encyc entry*//*Needs tile*/
-		0, 0,  0, 2, 15, 50,  8, 3, 0, PLASTIC, CLR_WHITE),
+GLOVES(("plasteel gauntlets", "gauntlets"), /*Needs encyc entry*//*Needs tile*/
+		0, 0,  0, 2, 15, 50,  8, 3, 0, PLASTIC, CLR_WHITE, O_MATSPEC(UNIDED)),
 GLOVES(("gloves", "old gloves"),
 		0, 0,  8, 1, 10,  8, 10, 1, 0, LEATHER, HI_LEATHER, O_MATSPEC(IDED)),
 GLOVES(("gauntlets of fumbling", "padded gloves"), /*"padded" should give +1 DR*/
@@ -1208,8 +1208,8 @@ BOOTS(("harmonium boots", "red-lacquered boots", "boots"),
 		0, 0,   0, 1, 95,  1,  8, 4, 1, METAL, CLR_RED),
 BOOTS(("silverknight boots", "filigreed boots"), /*Needs encyc entry*//*Needs tile*/
 		0, 0,   0, 1, 95, 80,  8, 4, 1, SILVER, HI_SILVER),
-BOOTS(("plasteel boots", "hard white boots", "boots"), /*Needs encyc entry*//*Needs tile*/
-		0, 0,   0, 2, 25, 32,  8, 3, 1, PLASTIC, CLR_WHITE),
+BOOTS(("plasteel boots", "boots"), /*Needs encyc entry*//*Needs tile*/
+		0, 0,   0, 2, 25, 32,  8, 3, 1, PLASTIC, CLR_WHITE, O_MATSPEC(UNIDED)),
 BOOTS(("stilettos", "high-heeled shoes"), /*Needs encyc entry*//*Needs tile*/
 		0, 0,   0, 1, 10, 60, 10, 0, 0, METAL, HI_METAL),
 BOOTS(("high boots", "jackboots"),
@@ -1447,11 +1447,11 @@ TOOL(("preservative engine", "infernal contraption"),
 TOOL(("armor salve", "strange shell"),
 								0,  MZ_SMALL,  0, 1, 1,   0, 10, 666, SHELL_MAT, CLR_GRAY),
 TOOL(("sensor pack", "rigid box"), /*Needs encyc entry*//*Needs tile*/
-								0,  MZ_SMALL, 0, 1, 1,   0, 15,2000, PLASTIC,CLR_WHITE),
+								0,  MZ_SMALL, 0, 1, 1,   0, 15,2000, PLASTIC,CLR_WHITE, O_MATSPEC(UNIDED)),
 TOOL(("hypospray", "hammer-shaped device"), /*Needs encyc entry*//*Needs tile*/
-								0,  MZ_SMALL, 0, 1, 0,   0, 15, 500, PLASTIC,CLR_GRAY),
-TOOL(("hypospray ampule", "hard gray bottle", "hard bottle"), /*Needs encyc entry*//*Needs tile*/
-								0,   MZ_TINY, 0, 1, 0,   0,  1,  50, PLASTIC,CLR_GRAY),
+								0,  MZ_SMALL, 0, 1, 0,   0, 15, 500, PLASTIC,CLR_GRAY, O_MATSPEC(UNIDED)),
+TOOL(("hypospray ampule", "bottle"), /*Needs encyc entry*//*Needs tile*/
+								0,   MZ_TINY, 0, 1, 0,   0,  1,  50, PLASTIC,CLR_GRAY, O_MATSPEC(UNIDED)),
 TOOL(("mask"),			1,  MZ_SMALL, 0, 0, 0,  10, 10,  80, LEATHER, CLR_WHITE),
 TOOL(("R'lyehian faceplate", "ebon pane"), /*Needs tile*/
 								0,  MZ_SMALL, 0, 1, 0,   0, 15, 200, GLASS, CLR_BLACK, O_POWER(POISON_RES, WATERPROOF)),
@@ -1472,15 +1472,15 @@ TOOL(("stethoscope"),  1,  MZ_SMALL, 0, 0, 0,  25,  4,  75, IRON, HI_METAL),
 TOOL(("tinning kit"),  1, MZ_MEDIUM, 0, 0, 1,  15,100,  30, IRON, HI_METAL),
 TOOL(("phlebotomy kit"),  1, MZ_MEDIUM, 0, 0, 1,  5,25, 500, LEATHER, CLR_BROWN),
 TOOL(("dissection kit"),  1, MZ_MEDIUM, 0, 0, 1,  0,50, 1000, CLOTH, CLR_BLACK),
-TOOL(("bullet fabber", "white box with a yellow fiddly bit", "fiddly box"),/*Needs tile*/ /*Needs encyc entry*/
-								0, MZ_MEDIUM, 0, 1, 0,   0, 20,  30, PLASTIC, CLR_WHITE),
+TOOL(("bullet fabber", "box with a yellow fiddly bit", "box with a fiddly bit"),/*Needs tile*/ /*Needs encyc entry*/
+								0, MZ_MEDIUM, 0, 1, 0,   0, 20,  30, PLASTIC, CLR_WHITE, O_MATSPEC(UNIDED)),
 TOOL(("nightmare's bullet mold", "blade-tipped mold"),/*Needs tile*/ /*Needs encyc entry*/
 								0, MZ_SMALL, 0, 1, 0,   0, 15, 300, IRON, HI_METAL),
 TOOL(("portable electrode", "ball-topped spike"),/*Needs tile*/ /*Needs encyc entry*/
 								0, MZ_SMALL, 0, 1, 0,   0, 15, 300, IRON, HI_METAL),
 TOOL(("upgrade kit"),  1, MZ_MEDIUM, 0, 0, 0,  40, 20,  30, COPPER, HI_COPPER),/*Needs encyc entry*//*Needs tile*/
-TOOL(("power pack", "little white cube", "little cube"), /*Needs encyc entry*//*Needs tile*/
-								0,   MZ_TINY, 1, 1, 0,   0,  1,  300, PLASTIC, CLR_WHITE),
+TOOL(("power pack", "little cube"), /*Needs encyc entry*//*Needs tile*/
+								0,   MZ_TINY, 1, 1, 0,   0,  1,  300, PLASTIC, CLR_WHITE, O_MATSPEC(UNIDED)),
 TOOL(("trephination kit"),  /*Needs encyc entry*/
 								1, MZ_MEDIUM, 0, 0, 1,   5, 10,  30, METAL, HI_METAL),/*Needs encyc entry*//*Needs tile*/
 TOOL(("tin opener"),   1,   MZ_TINY, 0, 0, 0,  20,  4,  30, IRON, HI_METAL),

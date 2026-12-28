@@ -1723,6 +1723,9 @@ boolean adjective;
 			return "shining mithril";
 		return "mithril";
 	case PLASTIC:
+		/* assumes that the PC doesn't know what it's made out of, and can only say that it's "hard" */
+		if (adjective && (is_future_otyp(obj->otyp) || obj->otyp == POWER_PACK) && !objects[obj->otyp].oc_name_known)
+			return "hard";
 		return "plastic";
 	case GLASS:
 		/* many glass objects are called "crystal" when known */
@@ -4502,7 +4505,7 @@ int wishflags;
 			bodytype = MB_ANIMAL|MB_LONGHEAD;
 		} else if(!strncmpi(bp, "barding ", l=6)){
 			bodytype = MB_ANIMAL|MB_LONGHEAD;
-		} else if(!strncmpi(bp, "segmented ", l=10)){
+		} else if(!strncmpi(bp, "segmented ", l=10) && strncmpi(bp, "segmented sword", 15)){
 			bodytype = MB_SLITHY;
 		} else if(!strncmpi(bp, "tubular ", l=8)){
 			bodytype = MB_SLITHY;
@@ -4763,6 +4766,10 @@ int wishflags;
 		} else if (!strncmpi(bp, "mithril ", l=8)) {
 			mat = MITHRIL;
 		} else if (!strncmpi(bp, "plastic ", l=8)
+			) {
+			mat = PLASTIC;
+		} else if (!strncmpi(bp, "hard ", l=5)
+			&& strncmpi(bp, "hard hat", 8) && strncmpi(bp, "hard shoes", 10)
 			) {
 			mat = PLASTIC;
 		} else if (!strncmpi(bp, "glass ", l=6)
