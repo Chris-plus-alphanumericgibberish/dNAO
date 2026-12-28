@@ -2506,6 +2506,60 @@ plsel_choose(int facet, boolean random_mode)
 	return (choice > 0) ? choice - 1 : choice;
 }
 
+STATIC_OVL char
+plsel_startgame_curses(void){
+	char pbuf[QBUFSZ];
+	char *prompt = build_plselection_prompt(pbuf, QBUFSZ, ROLE, RACE, DESC, GEND, ALGN);
+	menu_item *selected;
+	winid win;
+	anything any;
+	any.a_void = 0;
+	int n = 0;
+
+	win = create_nhwindow(NHW_MENU);
+	start_menu(win);
+	any.a_int = 1;
+	add_menu(win, NO_GLYPH, &any, 'y', 0, ATR_NONE, "yes", MENU_UNSELECTED);
+
+	any.a_int = 2;
+	add_menu(win, NO_GLYPH, &any, 'n', 0, ATR_NONE, "no", MENU_UNSELECTED);
+
+	any.a_int = 3;
+	add_menu(win, NO_GLYPH, &any, 'a', 0, ATR_NONE, "yes and start without confirming", MENU_UNSELECTED);
+
+	any.a_int = 4;
+	add_menu(win, NO_GLYPH, &any, 'q', 0, ATR_NONE, "quit", MENU_UNSELECTED);
+	end_menu(win, prompt);
+
+	n = select_menu(win, PICK_ONE, &selected);
+	destroy_nhwindow(win);
+
+	/* y: pick randomly, then confirm; n: choose from menus;
+		* a: pick randomly and start without confirming; q: quit */
+	if(n > 0){
+		return (selected[0].item.a_int == 1) ? 'y' : (selected[0].item.a_int == 2) ? 'n' : (selected[0].item.a_int == 3) ? 'a' : 'q';
+	} else {
+		return 'q';
+	}
+}
+
+STATIC_OVL char
+plsel_startgame_tty(void){
+	char pbuf[QBUFSZ];
+	char *prompt = build_plselection_prompt(pbuf, QBUFSZ, ROLE, RACE, DESC, GEND, ALGN);
+	char *p;
+
+	/* strip "[ynq] "; yn_function() shows the choices, including 'a' */
+	if ((p = rindex(prompt, '[')) != 0) {
+		while (p > prompt && p[-1] == ' ')
+			p--;
+		*p = '\0';
+	}
+	/* y: pick randomly, then confirm; n: choose from menus;
+		* a: pick randomly and start without confirming; q: quit */
+	return yn_function(prompt, ynaqchars, 'y');
+}
+
 /* Let the player choose the character's role, race, gender, alignment, and
  * background, setting flags.initrole, initrace, initgend, initalign, and
  * descendant, u.uroleplay's pauper, nudist, and blind, and preferred_pet.
@@ -2537,18 +2591,15 @@ genl_player_setup(void)
 	if (!flags.randomall
 	    && (ROLE == ROLE_NONE || RACE == ROLE_NONE || GEND == ROLE_NONE || ALGN == ROLE_NONE)
 	) {
-		char *prompt = build_plselection_prompt(pbuf, QBUFSZ, ROLE, RACE, DESC, GEND, ALGN);
-		char *p;
-
-		/* strip "[ynq] "; yn_function() shows the choices, including 'a' */
-		if ((p = rindex(prompt, '[')) != 0) {
-			while (p > prompt && p[-1] == ' ')
-				p--;
-			*p = '\0';
+		if (strncmpi("curses", windowprocs.name, 6) == 0) {
+			pick4u = plsel_startgame_curses();
+		} else if (strncmpi("tty", windowprocs.name, 3) == 0) {
+			pick4u = plsel_startgame_tty();
+		} else {
+			/* default to tty behavior for other window ports */
+			pick4u = plsel_startgame_tty();
 		}
-		/* y: pick randomly, then confirm; n: choose from menus;
-		 * a: pick randomly and start without confirming; q: quit */
-		pick4u = yn_function(prompt, ynaqchars, 'y');
+
 		if (pick4u != 'y' && pick4u != 'n' && pick4u != 'a')
 			return FALSE;
 	}
